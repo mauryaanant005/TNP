@@ -1167,7 +1167,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["reports_companies_retrieve"];
+        get: operations["reports_companies_list"];
         put?: never;
         post: operations["reports_companies_create"];
         delete?: never;
@@ -1183,13 +1183,133 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["reports_companies_retrieve_2"];
+        get: operations["reports_companies_retrieve"];
         put: operations["reports_companies_update"];
         post?: never;
         delete: operations["reports_companies_destroy"];
         options?: never;
         head?: never;
         patch: operations["reports_companies_partial_update"];
+        trace?: never;
+    };
+    "/api/reports/generate-from-db/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Generate/refresh a 4-sheet report directly from live portal Student, Offer, and Drive records. */
+        post: operations["reports_generate_from_db_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/master-upload/{job_id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Cancel an in-progress chunked upload and clean up temporary chunks. */
+        post: operations["reports_master_upload_cancel_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/master-upload/{job_id}/chunk/{chunk_index}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Receive one binary or multipart chunk without holding DB row locks across parallel workers. */
+        put: operations["reports_master_upload_chunk_update"];
+        /** @description Receive one binary or multipart chunk without holding DB row locks across parallel workers. */
+        post: operations["reports_master_upload_chunk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/master-upload/{job_id}/complete/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Assemble uploaded chunks, validate file signature, and enqueue background parser & calculation. */
+        post: operations["reports_master_upload_complete_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/master-upload/{job_id}/status/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Poll status and calculated department report summaries for an upload job. */
+        get: operations["reports_master_upload_status_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/master-upload/init/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Initialize a <=500 MB chunked master database upload job. */
+        post: operations["reports_master_upload_init_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/options/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Return canonical TCET departments, available batches, and existing report summaries. */
+        get: operations["reports_options_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/reports/reports/": {
@@ -1199,7 +1319,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["reports_reports_retrieve"];
+        get: operations["reports_reports_list"];
         put?: never;
         post: operations["reports_reports_create"];
         delete?: never;
@@ -1215,13 +1335,30 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["reports_reports_retrieve_2"];
+        get: operations["reports_reports_retrieve"];
         put: operations["reports_reports_update"];
         post?: never;
         delete: operations["reports_reports_destroy"];
         options?: never;
         head?: never;
         patch: operations["reports_reports_partial_update"];
+        trace?: never;
+    };
+    "/api/reports/reports/{report_pk}/companies/bulk/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Replace all CompanyRecord rows scoped to the given report. */
+        post: operations["reports_reports_companies_bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/reports/reports/{report_pk}/entries/": {
@@ -1231,7 +1368,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["reports_reports_entries_retrieve"];
+        get: operations["reports_reports_entries_list"];
         put?: never;
         post: operations["reports_reports_entries_create"];
         delete?: never;
@@ -1247,7 +1384,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["reports_reports_entries_retrieve_2"];
+        get: operations["reports_reports_entries_retrieve"];
         put: operations["reports_reports_entries_update"];
         post?: never;
         delete: operations["reports_reports_entries_destroy"];
@@ -1273,6 +1410,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reports/reports/{report_pk}/export-xlsx/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Export the official 4-sheet Excel (.xlsx) workbook with embedded statistics bar charts. */
+        get: operations["reports_reports_export_xlsx_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reports/reports/{report_pk}/phases/": {
         parameters: {
             query?: never;
@@ -1280,7 +1434,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["reports_reports_phases_retrieve"];
+        get: operations["reports_reports_phases_list"];
         put?: never;
         post: operations["reports_reports_phases_create"];
         delete?: never;
@@ -1296,13 +1450,47 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["reports_reports_phases_retrieve_2"];
+        get: operations["reports_reports_phases_retrieve"];
         put: operations["reports_reports_phases_update"];
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch: operations["reports_reports_phases_partial_update"];
+        trace?: never;
+    };
+    "/api/reports/reports/{report_pk}/phases/bulk/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Upsert Phase I, II, and III reports for a PlacementReport. */
+        post: operations["reports_reports_phases_bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/reports/{report_pk}/recalculate/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Recalculate Dual Offers, Phase-I processes, Phase-Wise breakdown, and Company records from Register. */
+        post: operations["reports_reports_recalculate_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/reports/reports/by-batch/": {
@@ -1312,7 +1500,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Get report by batch+program, or return 404. */
+        /** @description Get report by batch + program (case-insensitive fallback), or return 404. */
         get: operations["reports_reports_by_batch_retrieve"];
         put?: never;
         post?: never;
@@ -2534,6 +2722,12 @@ export interface components {
         /** @enum {unknown} */
         BlankEnum: "";
         /**
+         * @description * `ON` - On Campus
+         *     * `OFF` - Off Campus
+         * @enum {string}
+         */
+        CampusOnOffEnum: "ON" | "OFF";
+        /**
          * @description * `Green` - Green
          *     * `Yellow` - Yellow
          *     * `Orange` - Orange
@@ -2550,6 +2744,38 @@ export interface components {
          * @enum {string}
          */
         CategoryEnum: "general" | "training" | "placement" | "internship" | "resource";
+        CompanyRecord: {
+            readonly id: number;
+            company_name: string;
+            first_visit_year?: string;
+            mnc_status?: components["schemas"]["MncStatusEnum"] | components["schemas"]["BlankEnum"];
+            criteria_yes_no?: string;
+            technical_yes_no?: string;
+            batch_data?: unknown;
+            notes?: string;
+            is_current_batch?: boolean;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            report?: number | null;
+        };
+        CompanyRecordRequest: {
+            company_name: string;
+            first_visit_year?: string;
+            mnc_status?: components["schemas"]["MncStatusEnum"] | components["schemas"]["BlankEnum"];
+            criteria_yes_no?: string;
+            technical_yes_no?: string;
+            batch_data?: unknown;
+            notes?: string;
+            is_current_batch?: boolean;
+            report?: number | null;
+        };
+        CompanyRecordsBulkRequestRequest: {
+            companies?: {
+                [key: string]: unknown;
+            }[];
+        };
         /**
          * @description * `placement` - placement
          *     * `placement+aedp/pli` - placement+aedp/pli
@@ -2602,6 +2828,13 @@ export interface components {
             readonly training_performance: components["schemas"]["TrainingPerformance"][];
             readonly internship_acceptances: components["schemas"]["InternshipAcceptance"][];
         };
+        /**
+         * @description * `CAT-1` - CAT-1 (Super Dream)
+         *     * `CAT-2` - CAT-2 (Dream)
+         *     * `CAT-3` - CAT-3 (Normal)
+         * @enum {string}
+         */
+        EmployerCategoryEnum: "CAT-1" | "CAT-2" | "CAT-3";
         /** @description A drive: the company, its notice and its roles, written in one request. */
         FormData: {
             readonly id: number;
@@ -2635,6 +2868,17 @@ export interface components {
             notice: components["schemas"]["NoticeRequest"];
             job_offers: components["schemas"]["JobOfferRequest"][];
         };
+        GenerateFromDbRequestRequest: {
+            batch: string;
+            /** @default ALL */
+            program: string;
+        };
+        /**
+         * @description * `replace` - replace
+         *     * `merge` - merge
+         * @enum {string}
+         */
+        ImportModeEnum: "replace" | "merge";
         InterestedStudentApplication: {
             /** Format: uuid */
             application_id: string;
@@ -2673,6 +2917,55 @@ export interface components {
             salary: string;
             skills: string;
         };
+        /** @description Serializer for chunked master database upload job state. */
+        MasterReportUploadJob: {
+            /** Format: uuid */
+            readonly id: string;
+            readonly file_name: string;
+            readonly file_size: number;
+            readonly total_chunks: number;
+            readonly received_chunks: unknown;
+            readonly target_batch: string;
+            readonly target_program: string;
+            readonly import_mode: string;
+            readonly status: components["schemas"]["MasterReportUploadJobStatusEnum"];
+            readonly progress_pct: number;
+            readonly progress_message: string;
+            readonly summary: unknown;
+            readonly error_message: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            /** Format: date-time */
+            readonly completed_at: string | null;
+        };
+        /**
+         * @description * `UPLOADING` - Uploading Chunks
+         *     * `PROCESSING` - Processing & Calculating
+         *     * `COMPLETED` - Completed
+         *     * `FAILED` - Failed
+         * @enum {string}
+         */
+        MasterReportUploadJobStatusEnum: "UPLOADING" | "PROCESSING" | "COMPLETED" | "FAILED";
+        MasterUploadInitRequest: {
+            file_name: string;
+            file_size: number;
+            total_chunks: number;
+            /** @default  */
+            target_batch: string;
+            /** @default AUTO */
+            target_program: string;
+            /** @default replace */
+            import_mode: components["schemas"]["ImportModeEnum"];
+        };
+        /**
+         * @description * `MNCs` - MNCs
+         *     * `Indian Company` - Indian Company
+         *     * `` - —
+         * @enum {string}
+         */
+        MncStatusEnum: "MNCs" | "Indian Company";
         NotInterestedStudentApplication: {
             /** Format: uuid */
             readonly id: string;
@@ -2932,6 +3225,17 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["StudentAnalytics"][];
         };
+        PatchedCompanyRecordRequest: {
+            company_name?: string;
+            first_visit_year?: string;
+            mnc_status?: components["schemas"]["MncStatusEnum"] | components["schemas"]["BlankEnum"];
+            criteria_yes_no?: string;
+            technical_yes_no?: string;
+            batch_data?: unknown;
+            notes?: string;
+            is_current_batch?: boolean;
+            report?: number | null;
+        };
         /** @description A drive: the company, its notice and its roles, written in one request. */
         PatchedFormDataRequest: {
             name?: string;
@@ -2983,6 +3287,85 @@ export interface components {
             /** Format: uuid */
             updated_by?: string | null;
         };
+        PatchedPhaseWiseReportRequest: {
+            phase?: components["schemas"]["PhaseEnum"];
+            /** Format: int64 */
+            total_admitted?: number;
+            /** Format: int64 */
+            opt_out?: number;
+            /** Format: int64 */
+            opted_higher_studies?: number;
+            /** Format: int64 */
+            interested?: number;
+            /** Format: int64 */
+            eligible?: number;
+            /** Format: int64 */
+            companies_visited?: number;
+            /** Format: int64 */
+            students_placed?: number;
+            monthly_data?: unknown;
+            /** Format: int64 */
+            off_campus_placed?: number;
+            /** Format: date */
+            due_date?: string | null;
+            /** Format: date */
+            completion_date?: string | null;
+            reason_if_late?: string;
+            report?: number;
+        };
+        PatchedPlacementRegisterEntryRequest: {
+            /** Format: int64 */
+            sr_no?: number;
+            branch?: string;
+            division?: string;
+            tnp_uid?: string;
+            student_name?: string;
+            employer_visit_date?: string;
+            employer_category?: components["schemas"]["EmployerCategoryEnum"];
+            placement_type?: components["schemas"]["PlacementTypeEnum"];
+            employer_name?: string;
+            stipend_offered?: string;
+            /** Format: double */
+            salary_lpa?: number | null;
+            /** Format: int64 */
+            num_offers?: number | null;
+            remark?: string;
+            dual_offer?: boolean;
+            campus_on_off?: components["schemas"]["CampusOnOffEnum"];
+            /** Format: date */
+            date_of_joining?: string | null;
+            report?: number;
+        };
+        PatchedPlacementReportRequest: {
+            batch?: string;
+            /** @default MCA */
+            program: string;
+            ref_no?: string;
+            report_no?: string;
+            revision?: components["schemas"]["RevisionEnum"];
+            /** Format: date */
+            report_date?: string | null;
+            /** Format: int64 */
+            admitted_final_year?: number;
+            /** Format: int64 */
+            opt_out?: number;
+            /** Format: int64 */
+            interested?: number;
+            /** Format: int64 */
+            eligible?: number;
+            /** Format: int64 */
+            not_eligible?: number;
+            /** Format: date */
+            due_date?: string | null;
+            /** Format: date */
+            completion_date?: string | null;
+            reason_if_late?: string;
+            signatories?: unknown;
+            copy_to?: unknown;
+            phase1_processes?: unknown;
+            extra_metadata?: unknown;
+            is_draft?: boolean;
+        };
         PatchedStudentRequest: {
             uid?: string;
             department?: string;
@@ -3010,6 +3393,73 @@ export interface components {
             is_blacklisted?: boolean;
             joined_company?: boolean;
         };
+        /**
+         * @description * `I` - Phase I (A)
+         *     * `II` - Phase II (B)
+         *     * `III` - Phase III (C)
+         * @enum {string}
+         */
+        PhaseEnum: "I" | "II" | "III";
+        PhaseWiseBulkRequestRequest: {
+            phases?: {
+                [key: string]: unknown;
+            }[];
+        };
+        PhaseWiseReport: {
+            readonly id: number;
+            readonly sub_total: string;
+            readonly placement_percentage: string;
+            phase: components["schemas"]["PhaseEnum"];
+            /** Format: int64 */
+            total_admitted?: number;
+            /** Format: int64 */
+            opt_out?: number;
+            /** Format: int64 */
+            opted_higher_studies?: number;
+            /** Format: int64 */
+            interested?: number;
+            /** Format: int64 */
+            eligible?: number;
+            /** Format: int64 */
+            companies_visited?: number;
+            /** Format: int64 */
+            students_placed?: number;
+            monthly_data?: unknown;
+            /** Format: int64 */
+            off_campus_placed?: number;
+            /** Format: date */
+            due_date?: string | null;
+            /** Format: date */
+            completion_date?: string | null;
+            reason_if_late?: string;
+            report: number;
+        };
+        PhaseWiseReportRequest: {
+            phase: components["schemas"]["PhaseEnum"];
+            /** Format: int64 */
+            total_admitted?: number;
+            /** Format: int64 */
+            opt_out?: number;
+            /** Format: int64 */
+            opted_higher_studies?: number;
+            /** Format: int64 */
+            interested?: number;
+            /** Format: int64 */
+            eligible?: number;
+            /** Format: int64 */
+            companies_visited?: number;
+            /** Format: int64 */
+            students_placed?: number;
+            monthly_data?: unknown;
+            /** Format: int64 */
+            off_campus_placed?: number;
+            /** Format: date */
+            due_date?: string | null;
+            /** Format: date */
+            completion_date?: string | null;
+            reason_if_late?: string;
+            report: number;
+        };
         PlacementCompanyProgress: {
             registered?: boolean;
             aptitude_test?: boolean;
@@ -3019,6 +3469,158 @@ export interface components {
             gd?: boolean;
             final_result?: string;
         };
+        PlacementRegisterEntry: {
+            readonly id: number;
+            /** Format: int64 */
+            sr_no: number;
+            branch: string;
+            division?: string;
+            tnp_uid: string;
+            student_name: string;
+            employer_visit_date?: string;
+            employer_category?: components["schemas"]["EmployerCategoryEnum"];
+            placement_type?: components["schemas"]["PlacementTypeEnum"];
+            employer_name: string;
+            stipend_offered?: string;
+            /** Format: double */
+            salary_lpa?: number | null;
+            /** Format: int64 */
+            num_offers?: number | null;
+            remark?: string;
+            dual_offer?: boolean;
+            campus_on_off?: components["schemas"]["CampusOnOffEnum"];
+            /** Format: date */
+            date_of_joining?: string | null;
+            report: number;
+        };
+        PlacementRegisterEntryRequest: {
+            /** Format: int64 */
+            sr_no: number;
+            branch: string;
+            division?: string;
+            tnp_uid: string;
+            student_name: string;
+            employer_visit_date?: string;
+            employer_category?: components["schemas"]["EmployerCategoryEnum"];
+            placement_type?: components["schemas"]["PlacementTypeEnum"];
+            employer_name: string;
+            stipend_offered?: string;
+            /** Format: double */
+            salary_lpa?: number | null;
+            /** Format: int64 */
+            num_offers?: number | null;
+            remark?: string;
+            dual_offer?: boolean;
+            campus_on_off?: components["schemas"]["CampusOnOffEnum"];
+            /** Format: date */
+            date_of_joining?: string | null;
+            report: number;
+        };
+        PlacementReport: {
+            readonly id: number;
+            readonly register_entries: components["schemas"]["PlacementRegisterEntry"][];
+            readonly phase_reports: components["schemas"]["PhaseWiseReport"][];
+            readonly company_records: components["schemas"]["CompanyRecord"][];
+            readonly statistics: string;
+            batch: string;
+            /** @default MCA */
+            program: string;
+            ref_no?: string;
+            report_no?: string;
+            revision?: components["schemas"]["RevisionEnum"];
+            /** Format: date */
+            report_date?: string | null;
+            /** Format: int64 */
+            admitted_final_year?: number;
+            /** Format: int64 */
+            opt_out?: number;
+            /** Format: int64 */
+            interested?: number;
+            /** Format: int64 */
+            eligible?: number;
+            /** Format: int64 */
+            not_eligible?: number;
+            /** Format: date */
+            due_date?: string | null;
+            /** Format: date */
+            completion_date?: string | null;
+            reason_if_late?: string;
+            signatories?: unknown;
+            copy_to?: unknown;
+            phase1_processes?: unknown;
+            extra_metadata?: unknown;
+            is_draft?: boolean;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        /** @description Lightweight serializer for list views. */
+        PlacementReportList: {
+            readonly id: number;
+            batch: string;
+            /** @default MCA */
+            program: string;
+            ref_no?: string;
+            report_no?: string;
+            /** Format: date */
+            report_date?: string | null;
+            is_draft?: boolean;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        PlacementReportRequest: {
+            batch: string;
+            /** @default MCA */
+            program: string;
+            ref_no?: string;
+            report_no?: string;
+            revision?: components["schemas"]["RevisionEnum"];
+            /** Format: date */
+            report_date?: string | null;
+            /** Format: int64 */
+            admitted_final_year?: number;
+            /** Format: int64 */
+            opt_out?: number;
+            /** Format: int64 */
+            interested?: number;
+            /** Format: int64 */
+            eligible?: number;
+            /** Format: int64 */
+            not_eligible?: number;
+            /** Format: date */
+            due_date?: string | null;
+            /** Format: date */
+            completion_date?: string | null;
+            reason_if_late?: string;
+            signatories?: unknown;
+            copy_to?: unknown;
+            phase1_processes?: unknown;
+            extra_metadata?: unknown;
+            is_draft?: boolean;
+        };
+        /**
+         * @description * `Regular` - Regular
+         *     * `HackwithInfy` - HackwithInfy
+         *     * `AEDP` - AEDP
+         *     * `PLI` - PLI
+         *     * `OJT` - OJT
+         *     * `Off-Campus` - Off-Campus
+         * @enum {string}
+         */
+        PlacementTypeEnum: "Regular" | "HackwithInfy" | "AEDP" | "PLI" | "OJT" | "Off-Campus";
+        RegisterEntriesBulkRequestRequest: {
+            entries?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /**
+         * @description * `A` - A
+         *     * `B` - B
+         *     * `C` - C
+         * @enum {string}
+         */
+        RevisionEnum: "A" | "B" | "C";
         /**
          * @description * `student` - student
          *     * `system_admin` - system_admin
@@ -4409,43 +5011,61 @@ export interface operations {
             };
         };
     };
-    reports_companies_retrieve: {
+    reports_companies_list: {
         parameters: {
-            query?: never;
+            query?: {
+                current_batch_only?: string;
+                program?: string;
+                report_id?: number;
+                search?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CompanyRecord"][];
+                };
             };
         };
     };
     reports_companies_create: {
         parameters: {
-            query?: never;
+            query?: {
+                current_batch_only?: string;
+                program?: string;
+                report_id?: number;
+                search?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyRecordRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CompanyRecordRequest"];
+                "multipart/form-data": components["schemas"]["CompanyRecordRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CompanyRecord"][];
+                };
             };
         };
     };
-    reports_companies_retrieve_2: {
+    reports_companies_retrieve: {
         parameters: {
             query?: never;
             header?: never;
@@ -4456,12 +5076,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CompanyRecord"];
+                };
             };
         };
     };
@@ -4474,14 +5095,21 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyRecordRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CompanyRecordRequest"];
+                "multipart/form-data": components["schemas"]["CompanyRecordRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CompanyRecord"];
+                };
             };
         };
     };
@@ -4514,18 +5142,198 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedCompanyRecordRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedCompanyRecordRequest"];
+                "multipart/form-data": components["schemas"]["PatchedCompanyRecordRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CompanyRecord"];
+                };
             };
         };
     };
-    reports_reports_retrieve: {
+    reports_generate_from_db_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateFromDbRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["GenerateFromDbRequestRequest"];
+                "multipart/form-data": components["schemas"]["GenerateFromDbRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    reports_master_upload_cancel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterReportUploadJob"];
+                };
+            };
+        };
+    };
+    reports_master_upload_chunk_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chunk_index: number;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": string;
+                "application/x-www-form-urlencoded": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    reports_master_upload_chunk_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chunk_index: number;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": string;
+                "application/x-www-form-urlencoded": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    reports_master_upload_complete_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterReportUploadJob"];
+                };
+            };
+        };
+    };
+    reports_master_upload_status_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterReportUploadJob"];
+                };
+            };
+        };
+    };
+    reports_master_upload_init_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MasterUploadInitRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MasterUploadInitRequest"];
+                "multipart/form-data": components["schemas"]["MasterUploadInitRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterReportUploadJob"];
+                };
+            };
+        };
+    };
+    reports_options_retrieve: {
         parameters: {
             query?: never;
             header?: never;
@@ -4534,34 +5342,69 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    reports_reports_list: {
+        parameters: {
+            query?: {
+                batch?: string;
+                program?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacementReportList"][];
+                };
             };
         };
     };
     reports_reports_create: {
         parameters: {
-            query?: never;
+            query?: {
+                batch?: string;
+                program?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlacementReportRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PlacementReportRequest"];
+                "multipart/form-data": components["schemas"]["PlacementReportRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PlacementReportList"][];
+                };
             };
         };
     };
-    reports_reports_retrieve_2: {
+    reports_reports_retrieve: {
         parameters: {
             query?: never;
             header?: never;
@@ -4572,12 +5415,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PlacementReport"];
+                };
             };
         };
     };
@@ -4590,14 +5434,21 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlacementReportRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PlacementReportRequest"];
+                "multipart/form-data": components["schemas"]["PlacementReportRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PlacementReport"];
+                };
             };
         };
     };
@@ -4630,18 +5481,52 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedPlacementReportRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedPlacementReportRequest"];
+                "multipart/form-data": components["schemas"]["PatchedPlacementReportRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PlacementReport"];
+                };
             };
         };
     };
-    reports_reports_entries_retrieve: {
+    reports_reports_companies_bulk_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CompanyRecordsBulkRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CompanyRecordsBulkRequestRequest"];
+                "multipart/form-data": components["schemas"]["CompanyRecordsBulkRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyRecord"][];
+                };
+            };
+        };
+    };
+    reports_reports_entries_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -4652,12 +5537,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PlacementRegisterEntry"][];
+                };
             };
         };
     };
@@ -4670,18 +5556,25 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlacementRegisterEntryRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PlacementRegisterEntryRequest"];
+                "multipart/form-data": components["schemas"]["PlacementRegisterEntryRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PlacementRegisterEntry"][];
+                };
             };
         };
     };
-    reports_reports_entries_retrieve_2: {
+    reports_reports_entries_retrieve: {
         parameters: {
             query?: never;
             header?: never;
@@ -4693,12 +5586,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PlacementRegisterEntry"];
+                };
             };
         };
     };
@@ -4712,14 +5606,21 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlacementRegisterEntryRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PlacementRegisterEntryRequest"];
+                "multipart/form-data": components["schemas"]["PlacementRegisterEntryRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PlacementRegisterEntry"];
+                };
             };
         };
     };
@@ -4754,14 +5655,21 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedPlacementRegisterEntryRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedPlacementRegisterEntryRequest"];
+                "multipart/form-data": components["schemas"]["PatchedPlacementRegisterEntryRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PlacementRegisterEntry"];
+                };
             };
         };
     };
@@ -4774,18 +5682,25 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RegisterEntriesBulkRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RegisterEntriesBulkRequestRequest"];
+                "multipart/form-data": components["schemas"]["RegisterEntriesBulkRequestRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PlacementRegisterEntry"][];
+                };
             };
         };
     };
-    reports_reports_phases_retrieve: {
+    reports_reports_export_xlsx_retrieve: {
         parameters: {
             query?: never;
             header?: never;
@@ -4796,12 +5711,34 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
+    reports_reports_phases_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhaseWiseReport"][];
+                };
             };
         };
     };
@@ -4814,18 +5751,25 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhaseWiseReportRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PhaseWiseReportRequest"];
+                "multipart/form-data": components["schemas"]["PhaseWiseReportRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PhaseWiseReport"][];
+                };
             };
         };
     };
-    reports_reports_phases_retrieve_2: {
+    reports_reports_phases_retrieve: {
         parameters: {
             query?: never;
             header?: never;
@@ -4837,12 +5781,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PhaseWiseReport"];
+                };
             };
         };
     };
@@ -4856,14 +5801,21 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhaseWiseReportRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PhaseWiseReportRequest"];
+                "multipart/form-data": components["schemas"]["PhaseWiseReportRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PhaseWiseReport"];
+                };
             };
         };
     };
@@ -4877,32 +5829,103 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedPhaseWiseReportRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedPhaseWiseReportRequest"];
+                "multipart/form-data": components["schemas"]["PatchedPhaseWiseReportRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PhaseWiseReport"];
+                };
+            };
+        };
+    };
+    reports_reports_phases_bulk_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PhaseWiseBulkRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PhaseWiseBulkRequestRequest"];
+                "multipart/form-data": components["schemas"]["PhaseWiseBulkRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhaseWiseReport"][];
+                };
+            };
+        };
+    };
+    reports_reports_recalculate_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+                "application/x-www-form-urlencoded": {
+                    [key: string]: unknown;
+                };
+                "multipart/form-data": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacementReport"];
+                };
             };
         };
     };
     reports_reports_by_batch_retrieve: {
         parameters: {
-            query?: never;
+            query: {
+                batch: string;
+                program?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PlacementReport"];
+                };
             };
         };
     };

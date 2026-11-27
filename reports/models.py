@@ -9,6 +9,7 @@ Stores placement report data following the official TCET TNP report formats:
 
 from django.db import models
 import statistics
+import uuid
 
 
 class PlacementReport(models.Model):
@@ -18,7 +19,7 @@ class PlacementReport(models.Model):
 
     # Document metadata
     batch = models.CharField(max_length=50, db_index=True)  # e.g. "2027"
-    program = models.CharField(max_length=50, default="MCA")  # MCA/BE/etc.
+    program = models.CharField(max_length=50, default="MCA")  # Department / Program (MCA, COMP, IT, AI&DS, ALL, ...)
     ref_no = models.CharField(max_length=100, blank=True, default="")
     report_no = models.CharField(max_length=100, blank=True, default="")
     revision = models.CharField(max_length=10, choices=REVISION_CHOICES, default="B")
@@ -48,6 +49,9 @@ class PlacementReport(models.Model):
 
     # Phase 1 process rows (editable company placement process entries for Section 01)
     phase1_processes = models.JSONField(default=list, blank=True)
+
+    # Extended metadata for sheet-specific refs, custom overrides, and calculation audit
+    extra_metadata = models.JSONField(default=dict, blank=True)
 
     # Draft management
     is_draft = models.BooleanField(default=True)
@@ -203,3 +207,46 @@ class PhaseWiseReport(models.Model):
         if self.interested:
             return round(self.sub_total / self.interested * 100, 2)
         return 0.0
+
+
+class MasterReportUploadJob(models.Model):
+    """Tracks chunked master database uploads (up to 500 MB) and report generation."""
+
+    STATUS_CHOICES = [
+        ("UPLOADING", "Uploading Chunks"),
+        ("PROCESSING", "Processing & Calculating"),
+        ("COMPLETED", "Completed"),
+        ("FAILED", "Failed"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    uploaded_by = models.ForeignKey(
+        "base.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="report_upload_jobs",
+    )
+    file_name = models.CharField(max_length=255)
+    file_size = models.BigIntegerField(default=0)
+    total_chunks = models.PositiveIntegerField(default=1)
+    received_chunks = models.JSONField(default=list, blank=True)
+    target_batch = models.CharField(max_length=50, blank=True, default="")
+    target_program = models.CharField(max_length=50, blank=True, default="")
+    import_mode = models.CharField(max_length=20, default="replace")
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="UPLOADING", db_index=True)
+    progress_pct = models.PositiveSmallIntegerField(default=0)
+    progress_message = models.CharField(max_length=255, blank=True, default="")
+    temp_dir = models.CharField(max_length=500, blank=True, default="")
+    summary = models.JSONField(default=dict, blank=True)
+    error_message = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "reports_master_upload_job"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"MasterUploadJob {self.id} ({self.file_name} - {self.status})"

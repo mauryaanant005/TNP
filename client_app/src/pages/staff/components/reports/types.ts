@@ -71,35 +71,41 @@ export interface PhaseWiseReport {
   placement_percentage?: number;
 }
 
+export interface StatsSummaryBucket {
+  max: number | null;
+  min: number | null;
+  avg: number | null;
+  median: number | null;
+  mode: number | null;
+}
+
 export interface ReportStatistics {
   students_placed: number;
   total_offers: number;
+  single_offers_on_campus?: number;
+  dual_offer_students?: number;
   on_campus: number;
   off_campus: number;
+  off_campus_unique?: number;
   cumulative_total: number;
+  cumulative_eligible?: number;
+  cumulative_not_eligible?: number;
   cumulative_pct_interested: number;
   cumulative_pct_eligible: number;
   cumulative_pct_not_eligible: number;
   super_dream_dream_count: number;
+  super_dream_pct?: number;
   companies_visited: number;
-  salary: {
-    max: number | null;
-    min: number | null;
-    avg: number | null;
-    median: number | null;
-    mode: number | null;
-  };
-  stipend: {
-    max: number | null;
-    min: number | null;
-    avg: number | null;
-    median: number | null;
-    mode: number | null;
-  };
+  salary: StatsSummaryBucket;
+  stipend: StatsSummaryBucket;
   placement_pct_of_interested: number;
   placement_pct_of_eligible: number;
   placement_pct_of_not_eligible: number;
   avg_placement_index: number;
+  opt_out_pct_of_admitted?: number;
+  interested_pct_of_admitted?: number;
+  eligible_pct_of_interested?: number;
+  not_eligible_pct_of_interested?: number;
 }
 
 export interface Phase1Process {
@@ -137,6 +143,7 @@ export interface PlacementReport {
   signatories: SignatoriesMap;
   copy_to: string[];
   phase1_processes?: Phase1Process[];
+  extra_metadata?: Record<string, any>;
   is_draft: boolean;
   register_entries?: PlacementRegisterEntry[];
   phase_reports?: PhaseWiseReport[];
@@ -146,44 +153,222 @@ export interface PlacementReport {
   updated_at?: string;
 }
 
-// Statistical calculation helper for array of numbers
-export function calculateStats(values: number[]): {
-  max: number | null;
-  min: number | null;
-  avg: number | null;
-  median: number | null;
-  mode: number | null;
-} {
-  const filtered = values.filter((v) => v !== null && !isNaN(v));
-  if (filtered.length === 0) {
+export interface DepartmentOption {
+  code: string;
+  name: string;
+}
+
+export interface ReportOptionSummary {
+  id: number;
+  batch: string;
+  program: string;
+  ref_no: string;
+  report_no?: string;
+  report_date: string | null;
+  is_draft: boolean;
+  updated_at: string;
+}
+
+export const DEFAULT_DEPARTMENTS: DepartmentOption[] = [
+  { code: "MCA", name: "MCA (Master of Computer Applications)" },
+  { code: "COMP", name: "COMP (Computer Engineering)" },
+  { code: "IT", name: "IT (Information Technology)" },
+  { code: "AI&DS", name: "AI&DS (Artificial Intelligence & Data Science)" },
+  { code: "AI&ML", name: "AI&ML (Artificial Intelligence & Machine Learning)" },
+  { code: "CS&E", name: "CS&E (Computer Science & Engineering)" },
+  { code: "E&CS", name: "E&CS (Electronics & Computer Science)" },
+  { code: "E&TC", name: "E&TC (Electronics & Telecommunication)" },
+  { code: "IoT", name: "IoT (Internet of Things)" },
+  { code: "MECH", name: "MECH (Mechanical Engineering)" },
+  { code: "CIVIL", name: "CIVIL (Civil Engineering)" },
+  { code: "MME", name: "MME (Mechanical & Mechatronics)" },
+  { code: "ALL", name: "ALL (Consolidated — All Departments)" },
+];
+
+export const DEFAULT_SIGNATORIES: SignatoriesMap = {
+  clerk: { name: "Rajesh Singh", designation: "Sr.Clerk", date: "" },
+  placement_officer: { name: "Rupali Mane", designation: "Dy.(Placement Officer)", date: "" },
+  dean: { name: "Dr. Zahir Aalam", designation: "Dean(TP&IL)", date: "" },
+  vice_principal: { name: "Dr. R.R. Sedamkar", designation: "Vice-Principal", date: "" },
+};
+
+export const PHASE_MONTHS_MAP: Record<"I" | "II" | "III", string[]> = {
+  I: ["JUNE", "JULY", "AUG", "SEPT", "OCT", "NOV", "DEC"],
+  II: ["JAN", "FEB", "MAR"],
+  III: ["APR", "MAY"],
+};
+
+export function calculateStats(values: number[]): StatsSummaryBucket {
+  if (!values.length) {
     return { max: null, min: null, avg: null, median: null, mode: null };
   }
-
-  const sorted = [...filtered].sort((a, b) => a - b);
-  const max = sorted[sorted.length - 1];
-  const min = sorted[0];
-  const sum = sorted.reduce((acc, curr) => acc + curr, 0);
+  const sorted = [...values].sort((a, b) => a - b);
+  const sum = sorted.reduce((a, b) => a + b, 0);
   const avg = Number((sum / sorted.length).toFixed(4));
-
-  // Median
   const mid = Math.floor(sorted.length / 2);
   const median =
     sorted.length % 2 === 0
-      ? Number(((sorted[mid - 1] + sorted[mid]) / 2).toFixed(2))
+      ? Number(((sorted[mid - 1] + sorted[mid]) / 2).toFixed(4))
       : sorted[mid];
 
-  // Mode
   const counts: Record<number, number> = {};
-  let maxCount = 0;
-  let mode = sorted[0];
-  for (const num of sorted) {
-    counts[num] = (counts[num] || 0) + 1;
-    if (counts[num] > maxCount) {
-      maxCount = counts[num];
-      mode = num;
+  let maxFreq = 0;
+  let modeVal = sorted[0];
+  for (const v of sorted) {
+    counts[v] = (counts[v] || 0) + 1;
+    if (counts[v] > maxFreq) {
+      maxFreq = counts[v];
+      modeVal = v;
+    }
+  }
+  return {
+    max: sorted[sorted.length - 1],
+    min: sorted[0],
+    avg,
+    median,
+    mode: modeVal,
+  };
+}
+
+const MULTI_TIER_COMPANY_PREFIXES = [
+  "infosys",
+  "tata consultancy",
+  "tcs",
+  "capgemini",
+  "accenture",
+  "cognizant",
+  "wipro",
+  "ltimindtree",
+  "l&t",
+];
+
+/** Match backend `normalize_base_company` grouping so Phase-I company counts stay identical. */
+export function normalizeBaseCompany(name: string): string {
+  const raw = (name || "").replace(/\s+/g, " ").trim();
+  if (!raw) return "";
+  const lower = raw.toLowerCase();
+  for (const prefix of MULTI_TIER_COMPANY_PREFIXES) {
+    if (lower.startsWith(prefix)) {
+      return prefix;
+    }
+  }
+  if (raw.includes("-") && !lower.endsWith("-")) {
+    const head = raw.split("-", 1)[0].trim().toLowerCase();
+    if (head.length >= 3) {
+      return head;
+    }
+  }
+  return lower;
+}
+
+/** Count distinct visited companies in Phase-I matching parent-employer grouping. */
+export function countUniquePhase1Companies(processes: Phase1Process[]): number {
+  if (!processes.length) return 0;
+  const companies = new Set<string>();
+  for (const p of processes) {
+    const base = normalizeBaseCompany(p.name_of_employer || "");
+    if (base) {
+      companies.add(base);
+    }
+  }
+  return companies.size;
+}
+
+/** Tag duplicate student UIDs with `dual_offer = true` and normalize sequential `sr_no`. */
+export function normalizeEntriesWithDualOffers(
+  entries: PlacementRegisterEntry[]
+): { entries: PlacementRegisterEntry[]; uniqueStudents: number; dualStudents: number } {
+  const uidCounts = new Map<string, number>();
+  for (const e of entries) {
+    const key = (e.tnp_uid || e.student_name || "").trim().toUpperCase();
+    if (key) {
+      uidCounts.set(key, (uidCounts.get(key) || 0) + 1);
     }
   }
 
-  return { max, min, avg, median, mode };
+  const seen = new Set<string>();
+  const normalized = entries.map((e, idx) => {
+    const key = (e.tnp_uid || e.student_name || "").trim().toUpperCase();
+    const isRepeat = key ? seen.has(key) : false;
+    if (key) seen.add(key);
+    return {
+      ...e,
+      sr_no: idx + 1,
+      dual_offer: Boolean(e.dual_offer || isRepeat),
+    };
+  });
+
+  let dualStudents = 0;
+  for (const cnt of uidCounts.values()) {
+    if (cnt > 1) dualStudents += 1;
+  }
+
+  return {
+    entries: normalized,
+    uniqueStudents: uidCounts.size || normalized.length,
+    dualStudents,
+  };
 }
 
+/** Derive grouped Phase-I rows from register entries when editing unsaved local drafts. */
+export function buildPhase1ProcessesFromEntries(
+  entries: PlacementRegisterEntry[],
+  existingProcesses: Phase1Process[] = []
+): Phase1Process[] {
+  const existingZeroRows = existingProcesses.filter((p) => (p.selected || 0) === 0);
+  const companySrMap = new Map<string, number>();
+  const groupMap = new Map<string, Phase1Process>();
+
+  for (const e of entries) {
+    const base = normalizeBaseCompany(e.employer_name);
+    if (!base) continue;
+    if (!companySrMap.has(base)) {
+      companySrMap.set(base, companySrMap.size + 1);
+    }
+    const sr_no = companySrMap.get(base)!;
+    const sal = e.salary_lpa != null ? Number(e.salary_lpa).toFixed(2) : "0.00";
+    const key = `${e.employer_name.trim()}|${e.employer_category}|${e.placement_type}|${sal}`;
+    if (!groupMap.has(key)) {
+      groupMap.set(key, {
+        sr_no,
+        notice_month: "",
+        date_of_process: e.employer_visit_date || "—",
+        name_of_employer: e.employer_name.trim(),
+        employer_category: e.employer_category || "CAT-3",
+        type_of_placement: e.placement_type || "Regular",
+        salary_lpa: sal,
+        selected: 0,
+        appeared: 0,
+        pct_age: "—",
+      });
+    }
+    const g = groupMap.get(key)!;
+    g.selected += 1;
+    g.appeared = Math.max(g.appeared, g.selected);
+  }
+
+  const out: Phase1Process[] = Array.from(groupMap.values()).map((row) => ({
+    ...row,
+    pct_age:
+      row.appeared > 0
+        ? `${((row.selected / row.appeared) * 100).toFixed(2)}%`
+        : "In Process",
+  }));
+
+  const coveredBases = new Set(out.map((r) => normalizeBaseCompany(r.name_of_employer)));
+  for (const zeroRow of existingZeroRows) {
+    const base = normalizeBaseCompany(zeroRow.name_of_employer);
+    if (base && !coveredBases.has(base)) {
+      coveredBases.add(base);
+      if (!companySrMap.has(base)) {
+        companySrMap.set(base, companySrMap.size + 1);
+      }
+      out.push({
+        ...zeroRow,
+        sr_no: companySrMap.get(base)!,
+      });
+    }
+  }
+
+  return out;
+}

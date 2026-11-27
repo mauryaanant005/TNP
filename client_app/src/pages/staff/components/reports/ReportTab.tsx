@@ -1,18 +1,17 @@
-import React, { useState, useMemo } from "react";
+import React, { useMemo, useState } from "react";
+import { Eye, Edit3, Plus, Trash2 } from "lucide-react";
 import {
   PlacementReport,
   PlacementRegisterEntry,
   PhaseWiseReport,
   Phase1Process,
+  DEFAULT_SIGNATORIES,
   calculateStats,
+  countUniquePhase1Companies,
+  normalizeEntriesWithDualOffers,
 } from "./types";
-import {
-  Edit3,
-  Eye,
-  Plus,
-  Trash2,
-} from "lucide-react";
-import { TextTabs, TabItem } from "./TextTabs";
+import { TextTabs } from "./TextTabs";
+import { ReportStatisticsCharts } from "./ReportStatisticsCharts";
 
 interface Props {
   report: PlacementReport;
@@ -21,1350 +20,1341 @@ interface Props {
   onUpdateReport?: (updatedReport: PlacementReport) => void;
 }
 
-// Initial Phase 1 company processes from Excel reference
-export const DEFAULT_PHASE1_PROCESSES: Phase1Process[] = [
-  { sr_no: 1, notice_month: "April", date_of_process: "09-04-2026 & 09/09/2029", name_of_employer: "Infosys-Specialist programmer", employer_category: "CAT-1", type_of_placement: "HackwithInfy", salary_lpa: "10.00", selected: 0, appeared: 46, pct_age: "0.0%" },
-  { sr_no: 1, notice_month: "", date_of_process: "", name_of_employer: "Infosys-Digital Specialist Engineer", employer_category: "CAT-2", type_of_placement: "HackwithInfy", salary_lpa: "6.25", selected: 1, appeared: 46, pct_age: "2.17%" },
-  { sr_no: 2, notice_month: "June", date_of_process: "24/06/2026 & 25/06/2026", name_of_employer: "Tata Consultancy Service-Prime", employer_category: "CAT-1", type_of_placement: "Regular", salary_lpa: "11.59", selected: 0, appeared: 42, pct_age: "0.0%" },
-  { sr_no: 2, notice_month: "June", date_of_process: "24/06/2026 & 25/06/2026", name_of_employer: "Tata Consultancy Service-Digital", employer_category: "CAT-2", type_of_placement: "Regular", salary_lpa: "7.39", selected: 1, appeared: 42, pct_age: "2.38%" },
-  { sr_no: 2, notice_month: "June", date_of_process: "24/06/2026 & 25/06/2026", name_of_employer: "Tata Consultancy Service-Ninja", employer_category: "CAT-3", type_of_placement: "Regular", salary_lpa: "3.62", selected: 1, appeared: 42, pct_age: "2.38%" },
-  { sr_no: 3, notice_month: "August", date_of_process: "—", name_of_employer: "HyperVerge", employer_category: "CAT-1", type_of_placement: "AEDP", salary_lpa: "14.00", selected: 0, appeared: 220, pct_age: "In Process" },
-  { sr_no: 4, notice_month: "August", date_of_process: "26/08/2026", name_of_employer: "C2L BIZ Solutions Pvt. Ltd.", employer_category: "CAT-3", type_of_placement: "Regular", salary_lpa: "3.50", selected: 2, appeared: 71, pct_age: "In Process" },
-  { sr_no: 5, notice_month: "August", date_of_process: "04/09/2026", name_of_employer: "Interactive Brokers Group, Inc.", employer_category: "CAT-2", type_of_placement: "AEDP", salary_lpa: "6.73", selected: 0, appeared: 62, pct_age: "In Process" },
-  { sr_no: 6, notice_month: "August", date_of_process: "05/09/2026", name_of_employer: "Airdawg Labs Caudal AI Labs Pvt. Ltd.", employer_category: "CAT-2", type_of_placement: "AEDP", salary_lpa: "6.00", selected: 3, appeared: 43, pct_age: "6.98%" },
-  { sr_no: 7, notice_month: "August", date_of_process: "08/09/2026", name_of_employer: "LDS infotech Pvt Ltd.", employer_category: "CAT-3", type_of_placement: "AEDP", salary_lpa: "4.80", selected: 0, appeared: 22, pct_age: "0.0%" },
-  { sr_no: 8, notice_month: "August", date_of_process: "09/09/2026", name_of_employer: "WisdmLabs", employer_category: "CAT-2", type_of_placement: "AEDP", salary_lpa: "5.00", selected: 0, appeared: 39, pct_age: "In Process" },
-  { sr_no: 9, notice_month: "August", date_of_process: "10/09/2026", name_of_employer: "Real Value Infospace", employer_category: "CAT-2", type_of_placement: "PLI", salary_lpa: "3.75", selected: 0, appeared: 15, pct_age: "In Process" },
-  { sr_no: 10, notice_month: "August", date_of_process: "11/09/2026", name_of_employer: "Vital Edge Technologies", employer_category: "CAT-3", type_of_placement: "AEDP", salary_lpa: "4.20", selected: 0, appeared: 61, pct_age: "In Process" },
-  { sr_no: 11, notice_month: "August", date_of_process: "—", name_of_employer: "JISA Softech Pvt. Ltd.", employer_category: "CAT-2", type_of_placement: "AEDP", salary_lpa: "5.00", selected: 0, appeared: 27, pct_age: "In Process" },
-  { sr_no: 12, notice_month: "August", date_of_process: "—", name_of_employer: "Hexaware", employer_category: "CAT-2", type_of_placement: "AEDP", salary_lpa: "6.00", selected: 0, appeared: 7, pct_age: "In Process" },
-  { sr_no: 13, notice_month: "September", date_of_process: "16/09/2026", name_of_employer: "PriceLabs", employer_category: "CAT-2", type_of_placement: "AEDP", salary_lpa: "7.50", selected: 0, appeared: 11, pct_age: "In Process" },
-  { sr_no: 14, notice_month: "September", date_of_process: "—", name_of_employer: "Vistex Asia Pacific Pvt. Ltd.", employer_category: "CAT-3", type_of_placement: "PLI", salary_lpa: "4.50", selected: 0, appeared: 39, pct_age: "In Process" },
-  { sr_no: 15, notice_month: "September", date_of_process: "—", name_of_employer: "Newgen Software", employer_category: "CAT-2", type_of_placement: "AEDP", salary_lpa: "5.00", selected: 0, appeared: 28, pct_age: "In Process" },
-  { sr_no: 16, notice_month: "September", date_of_process: "—", name_of_employer: "2Factor", employer_category: "CAT-2", type_of_placement: "AEDP", salary_lpa: "5.00", selected: 0, appeared: 18, pct_age: "In Process" },
-  { sr_no: 17, notice_month: "October", date_of_process: "05/10/2026 & 06/10/2026", name_of_employer: "Capgemini-dev", employer_category: "CAT-2", type_of_placement: "Regular", salary_lpa: "5.75", selected: 2, appeared: 88, pct_age: "2.27%" },
-  { sr_no: 17, notice_month: "October", date_of_process: "05/10/2026 & 06/10/2026", name_of_employer: "Capgemini-spark", employer_category: "CAT-3", type_of_placement: "Regular", salary_lpa: "4.25", selected: 6, appeared: 88, pct_age: "6.82%" },
-  { sr_no: 18, notice_month: "October", date_of_process: "—", name_of_employer: "Fact Wise", employer_category: "CAT-2", type_of_placement: "AEDP", salary_lpa: "6.00", selected: 0, appeared: 22, pct_age: "In Process" },
-  { sr_no: 19, notice_month: "October", date_of_process: "—", name_of_employer: "Quantum Phinance Pvt. Ltd.", employer_category: "CAT-2", type_of_placement: "AEDP", salary_lpa: "6.50", selected: 0, appeared: 14, pct_age: "In Process" },
+// Keep empty array export to avoid MCA sample data leakage into other departments
+export const DEFAULT_PHASE1_PROCESSES: Phase1Process[] = [];
+
+const DEFAULT_ACCREDITING_BODIES = [
+  "NBA",
+  "NIRF",
+  "AICTE / CII",
+  "ARIIA",
+  "Times",
+  "India Today",
+  "Week",
+  "NAAC",
+  "ISO",
 ];
+
+type ModeKey = "official" | "edit";
 
 export const ReportTab: React.FC<Props> = ({
   report,
   entries,
+  phaseReports = [],
   onUpdateReport,
 }) => {
-  // Mode toggle: true = Editable Preparation Mode, false = Official Report View
-  const [isEditMode, setIsEditMode] = useState<boolean>(false);
+  const [mode, setMode] = useState<ModeKey>("official");
+  const [newCopyTo, setNewCopyTo] = useState("");
 
-  // Active Phase-1 process records
-  const processes: Phase1Process[] = useMemo(() => {
-    if (report.phase1_processes && report.phase1_processes.length > 0) {
-      return report.phase1_processes;
-    }
-    return DEFAULT_PHASE1_PROCESSES;
-  }, [report.phase1_processes]);
+  const processes = report.phase1_processes || [];
 
-  // Modal for adding a new company process
-  const [showAddModal, setShowAddModal] = useState<boolean>(false);
-  const [newProcess, setNewProcess] = useState<Partial<Phase1Process>>({
-    sr_no: processes.length + 1,
-    notice_month: "October",
-    date_of_process: "",
-    name_of_employer: "",
-    employer_category: "CAT-2",
-    type_of_placement: "Regular",
-    salary_lpa: "5.00",
-    selected: 0,
-    appeared: 50,
-  });
+  const computed = useMemo(() => {
+    const serverStats = report.statistics;
+    const { uniqueStudents, dualStudents } = normalizeEntriesWithDualOffers(entries);
 
-  // Calculate live placement stats
-  const stats = useMemo(() => {
-    // 1. Placement salaries from register entries or fallback to process table
-    const salariesFromRegister = entries
+    const onCampusEntries = entries.filter((e) => e.campus_on_off !== "OFF");
+    const offCampusEntries = entries.filter((e) => e.campus_on_off === "OFF");
+
+    const singleOffersOnCampus =
+      serverStats?.single_offers_on_campus ??
+      new Set(
+        onCampusEntries.map((e) =>
+          (e.tnp_uid || e.student_name).trim().toUpperCase()
+        )
+      ).size;
+
+    const totalOffers = serverStats?.total_offers ?? entries.length;
+    const offCampusUnique =
+      serverStats?.off_campus_unique ??
+      new Set(
+        offCampusEntries.map((e) =>
+          (e.tnp_uid || e.student_name).trim().toUpperCase()
+        )
+      ).size;
+
+    const cumulativePlaced =
+      serverStats?.cumulative_total ?? uniqueStudents;
+
+    const companiesVisitedPhase1 =
+      serverStats?.companies_visited && processosCountMatches(serverStats.companies_visited, processes)
+        ? serverStats.companies_visited
+        : countUniquePhase1Companies(processes);
+
+    const processSelectedSum = processes.reduce(
+      (sum, p) => sum + (Number(p.selected) || 0),
+      0
+    );
+
+    const admitted = report.admitted_final_year || 0;
+    const optOut = report.opt_out || 0;
+    const interested = report.interested || Math.max(0, admitted - optOut);
+    const eligible = report.eligible || 0;
+    const notEligible =
+      report.not_eligible || Math.max(0, interested - eligible);
+
+    const salaryVals = entries
       .map((e) => e.salary_lpa)
-      .filter((s): s is number => s !== null && s > 0);
+      .filter((v): v is number => v !== null && v > 0);
+    const stipendVals = entries
+      .map((e) => Number(String(e.stipend_offered || "").replace(/[^\d.]/g, "")))
+      .filter((v) => Number.isFinite(v) && v > 0);
 
-    const salariesFromProcesses = processes
-      .filter((p) => Number(p.selected) > 0)
-      .map((p) => parseFloat(String(p.salary_lpa)))
-      .filter((s) => !isNaN(s) && s > 0);
+    const salaryStats =
+      entries.length > 0 || !serverStats?.salary
+        ? calculateStats(salaryVals)
+        : serverStats.salary;
+    const stipendStats =
+      entries.length > 0 || !serverStats?.stipend
+        ? calculateStats(stipendVals)
+        : serverStats.stipend;
 
-    const activeSalaries = salariesFromRegister.length > 0 ? salariesFromRegister : salariesFromProcesses;
-    const salaryStats = calculateStats(activeSalaries);
+    const cat1Cat2Count =
+      entries.length > 0
+        ? entries.filter(
+            (e) =>
+              e.employer_category === "CAT-1" || e.employer_category === "CAT-2"
+          ).length
+        : processes
+            .filter(
+              (p) =>
+                p.employer_category === "CAT-1" ||
+                p.employer_category === "CAT-2"
+            )
+            .reduce((s, p) => s + (Number(p.selected) || 0), 0);
 
-    // 2. Placed counts
-    const placedFromProcesses = processes.reduce((acc, curr) => acc + (Number(curr.selected) || 0), 0);
-    const placedCount = entries.length > 0 ? entries.length : placedFromProcesses;
+    const pctPlacedInterested =
+      interested > 0 ? Number(((cumulativePlaced / interested) * 100).toFixed(2)) : 0;
+    const pctPlacedEligible =
+      eligible > 0 ? Number(((cumulativePlaced / eligible) * 100).toFixed(2)) : 0;
+    const pctNotElig =
+      notEligible > 0
+        ? Number(((offCampusUnique / notEligible) * 100).toFixed(2))
+        : 0;
+    const superDreamPct =
+      interested > 0 ? Number(((cat1Cat2Count / interested) * 100).toFixed(2)) : 0;
 
-    const singleOffers = entries.length > 0 ? entries.filter((e) => !e.dual_offer).length : placedCount;
-    const dualOffers = entries.length > 0 ? entries.filter((e) => e.dual_offer).length : 0;
-    const onCampus = entries.length > 0 ? entries.filter((e) => e.campus_on_off === "ON").length : placedCount;
-    const offCampus = entries.length > 0 ? entries.filter((e) => e.campus_on_off === "OFF").length : 0;
+    const phase1Summary = phaseReports.find((p) => p.phase === "I");
+    const higherStudiesCount =
+      (phase1Summary?.opted_higher_studies || 0) + optOut;
+    const nbaIndex =
+      admitted > 0
+        ? Number((((cumulativePlaced + optOut) / admitted) * 100).toFixed(2))
+        : 0;
+    const avgPlacementIndex =
+      admitted > 0 ? Number((cumulativePlaced / admitted).toFixed(4)) : 0;
 
-    const superDreamDream = entries.length > 0
-      ? entries.filter((e) => e.employer_category === "CAT-1" || e.employer_category === "CAT-2").length
-      : processes.filter((p) => (p.employer_category === "CAT-1" || p.employer_category === "CAT-2") && Number(p.selected) > 0)
-          .reduce((acc, curr) => acc + Number(curr.selected), 0);
-
-    const admitted = report.admitted_final_year || 125;
-    const optOut = report.opt_out || 4;
-    const interested = admitted - optOut;
-    const eligible = report.eligible || (interested - 4);
-    const notEligible = Math.max(0, interested - eligible);
-
-    const pctInterested = interested > 0 ? ((placedCount / interested) * 100).toFixed(2) : "0.00";
-    const pctEligible = eligible > 0 ? ((placedCount / eligible) * 100).toFixed(2) : "0.00";
-    const pctNotEligible = notEligible > 0 ? ((offCampus / notEligible) * 100).toFixed(2) : "0.00";
-
-    const avgPlacementIndex = admitted > 0 ? (placedCount / admitted).toFixed(2) : "0.00";
-    const superDreamPct = interested > 0 ? ((superDreamDream / interested) * 100).toFixed(2) : "0.00";
-
-    // Count distinct companies visited
-    const uniqueEmployers = Array.from(new Set(processes.map((p) => p.name_of_employer.trim()))).filter(Boolean).length;
+    const optOutPct =
+      admitted > 0 ? Number(((optOut / admitted) * 100).toFixed(2)) : 0;
+    const interestedPct =
+      admitted > 0 ? Number(((interested / admitted) * 100).toFixed(2)) : 0;
+    const eligiblePct =
+      interested > 0 ? Number(((eligible / interested) * 100).toFixed(2)) : 0;
+    const notEligiblePct =
+      interested > 0 ? Number(((notEligible / interested) * 100).toFixed(2)) : 0;
 
     return {
-      placedCount,
-      uniqueEmployers,
-      totalOffers: entries.length > 0 ? entries.reduce((acc, curr) => acc + (curr.num_offers || 1), 0) : placedCount,
-      singleOffers,
-      dualOffers,
-      onCampus,
-      offCampus,
-      superDreamDream,
-      superDreamPct,
       admitted,
       optOut,
       interested,
       eligible,
       notEligible,
-      pctInterested,
-      pctEligible,
-      pctNotEligible,
-      avgPlacementIndex,
+      companiesVisitedPhase1,
+      singleOffersOnCampus,
+      dualStudents,
+      totalOffers,
+      processSelectedSum,
+      offCampusUnique,
+      cumulativePlaced,
+      pctPlacedInterested,
+      pctPlacedEligible,
+      pctNotElig,
+      cat1Cat2Count,
+      superDreamPct,
       salaryStats,
-      companiesVisited: uniqueEmployers || 19,
+      stipendStats,
+      higherStudiesCount,
+      nbaIndex,
+      avgPlacementIndex,
+      optOutPct,
+      interestedPct,
+      eligiblePct,
+      notEligiblePct,
     };
-  }, [entries, report, processes]);
+  }, [report, entries, processes, phaseReports]);
 
-  // Handler for metadata and statistics updates
-  const handleReportFieldChange = (field: keyof PlacementReport, value: any) => {
+  const updateReportField = <K extends keyof PlacementReport>(
+    field: K,
+    val: PlacementReport[K]
+  ) => {
     if (!onUpdateReport) return;
-    const updated = { ...report, [field]: value };
-    // Auto calculate interested if admitted or opt_out changed
-    if (field === "admitted_final_year" || field === "opt_out") {
-      const adm = field === "admitted_final_year" ? Number(value) : (report.admitted_final_year || 0);
-      const opt = field === "opt_out" ? Number(value) : (report.opt_out || 0);
-      updated.interested = Math.max(0, adm - opt);
-    }
-    // Auto calculate not_eligible if eligible changed
-    if (field === "eligible") {
-      const el = Number(value);
-      const intr = updated.interested || (report.admitted_final_year - report.opt_out);
-      updated.not_eligible = Math.max(0, intr - el);
-    }
-    onUpdateReport(updated);
+    onUpdateReport({ ...report, [field]: val });
   };
 
-  // Handler for signatory changes
-  const handleSignatoryChange = (role: string, field: string, value: string) => {
+  const updateConsentCount = (
+    field:
+      | "admitted_final_year"
+      | "opt_out"
+      | "interested"
+      | "eligible"
+      | "not_eligible",
+    raw: number
+  ) => {
     if (!onUpdateReport) return;
-    const signatories = { ...report.signatories };
-    signatories[role] = {
-      ...(signatories[role] || { name: "", designation: "", date: "" }),
+    const val = Math.max(0, raw || 0);
+    const next = { ...report, [field]: val };
+    if (field === "admitted_final_year" || field === "opt_out") {
+      next.interested = Math.max(0, next.admitted_final_year - next.opt_out);
+      next.not_eligible = Math.max(0, next.interested - next.eligible);
+    } else if (field === "interested" || field === "eligible") {
+      next.not_eligible = Math.max(0, next.interested - next.eligible);
+    }
+    onUpdateReport(next);
+  };
+
+  const updateProcessRow = (
+    idx: number,
+    field: keyof Phase1Process,
+    val: string | number
+  ) => {
+    if (!onUpdateReport) return;
+    const next = processes.map((row, i) => {
+      if (i !== idx) return row;
+      const updated = { ...row, [field]: val };
+      const sel = Number(updated.selected) || 0;
+      const app = Number(updated.appeared) || 0;
+      updated.pct_age =
+        app > 0 && sel >= 0
+          ? `${((sel / app) * 100).toFixed(2)}%`
+          : "In Process";
+      return updated;
+    });
+    updateReportField("phase1_processes", next);
+  };
+
+  const handleAddProcessRow = () => {
+    if (!onUpdateReport) return;
+    const maxSr = processes.reduce(
+      (m, p) => Math.max(m, Number(p.sr_no) || 0),
+      0
+    );
+    const newRow: Phase1Process = {
+      sr_no: maxSr + 1,
+      notice_month: new Date().toLocaleString("en-US", { month: "long" }),
+      date_of_process: "—",
+      name_of_employer: "",
+      employer_category: "CAT-3",
+      type_of_placement: "Regular",
+      salary_lpa: "0.00",
+      selected: 0,
+      appeared: 0,
+      pct_age: "In Process",
+    };
+    updateReportField("phase1_processes", [...processes, newRow]);
+  };
+
+  const handleDeleteProcessRow = (idx: number) => {
+    if (!onUpdateReport) return;
+    updateReportField(
+      "phase1_processes",
+      processes.filter((_, i) => i !== idx)
+    );
+  };
+
+  const updateSignatory = (
+    role: "clerk" | "placement_officer" | "dean" | "vice_principal",
+    field: "name" | "designation" | "date",
+    value: string
+  ) => {
+    if (!onUpdateReport) return;
+    const sigs = { ...(report.signatories || DEFAULT_SIGNATORIES) };
+    sigs[role] = {
+      ...(sigs[role] || { name: "", designation: "", date: "" }),
       [field]: value,
     };
-    onUpdateReport({ ...report, signatories });
+    updateReportField("signatories", sigs);
   };
 
-  // Handler for updating a process table row inline
-  const handleProcessRowChange = (index: number, field: keyof Phase1Process, value: any) => {
+  const accreditingValues: Record<string, string> =
+    report.extra_metadata?.accrediting_bodies || {};
+
+  const updateAccreditingValue = (bodyName: string, value: string) => {
     if (!onUpdateReport) return;
-    const updatedList = [...processes];
-    const item = { ...updatedList[index], [field]: value };
-
-    // Auto calculate % age if appeared and selected are updated
-    if (field === "selected" || field === "appeared") {
-      const sel = field === "selected" ? Number(value) : Number(item.selected);
-      const app = field === "appeared" ? Number(value) : Number(item.appeared);
-      if (app > 0 && !isNaN(sel)) {
-        item.pct_age = `${((sel / app) * 100).toFixed(2)}%`;
-      }
-    }
-
-    updatedList[index] = item;
-    onUpdateReport({ ...report, phase1_processes: updatedList });
-  };
-
-  // Delete a process row
-  const handleDeleteProcess = (index: number) => {
-    if (!window.confirm("Are you sure you want to remove this placement process record?")) return;
-    if (!onUpdateReport) return;
-    const updatedList = processes.filter((_, i) => i !== index);
-    onUpdateReport({ ...report, phase1_processes: updatedList });
-  };
-
-  // Add new process row
-  const handleAddProcess = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newProcess.name_of_employer?.trim()) {
-      alert("Please provide the Name of Employer.");
-      return;
-    }
-    const sel = Number(newProcess.selected) || 0;
-    const app = Number(newProcess.appeared) || 0;
-    const pct = app > 0 ? `${((sel / app) * 100).toFixed(2)}%` : "In Process";
-
-    const item: Phase1Process = {
-      sr_no: Number(newProcess.sr_no) || processes.length + 1,
-      notice_month: newProcess.notice_month || "",
-      date_of_process: newProcess.date_of_process || "—",
-      name_of_employer: newProcess.name_of_employer.trim(),
-      employer_category: newProcess.employer_category || "CAT-2",
-      type_of_placement: newProcess.type_of_placement || "Regular",
-      salary_lpa: newProcess.salary_lpa || "5.00",
-      selected: sel,
-      appeared: app,
-      pct_age: pct,
+    const nextMeta = {
+      ...(report.extra_metadata || {}),
+      accrediting_bodies: {
+        ...accreditingValues,
+        [bodyName]: value,
+      },
     };
-
-    const updatedList = [...processes, item];
-    if (onUpdateReport) {
-      onUpdateReport({ ...report, phase1_processes: updatedList });
-    }
-    setShowAddModal(false);
-    setNewProcess({
-      sr_no: updatedList.length + 1,
-      notice_month: "October",
-      date_of_process: "",
-      name_of_employer: "",
-      employer_category: "CAT-2",
-      type_of_placement: "Regular",
-      salary_lpa: "5.00",
-      selected: 0,
-      appeared: 50,
-    });
+    updateReportField("extra_metadata", nextMeta);
   };
 
-  // Accreditation Mapping Matrix from Excel
-  const accreditationRows = [
-    { sr: "1", agency: "Institute", p1: true, p2: true, p3: true, p4: true, p5: true, p6: true, p7: true, p8: false },
-    { sr: "2", agency: "NBA", p1: false, p2: true, p3: false, p4: false, p5: true, p6: true, p7: true, p8: true },
-    { sr: "3", agency: "NAAC", p1: true, p2: false, p3: true, p4: false, p5: true, p6: true, p7: true, p8: false },
-    { sr: "4", agency: "NIRF", p1: true, p2: false, p3: false, p4: true, p5: false, p6: true, p7: true, p8: false },
-    { sr: "5", agency: "AICTE-CII", p1: true, p2: false, p3: false, p4: true, p5: false, p6: true, p7: true, p8: false },
-    { sr: "6", agency: "IMC", p1: true, p2: false, p3: true, p4: true, p5: false, p6: true, p7: true, p8: false },
-    { sr: "7", agency: "Other Rating and Ranking Agencies viz. Outlook, etc.", p1: false, p2: false, p3: false, p4: true, p5: true, p6: true, p7: true, p8: false },
-  ];
+  const fmtStat = (v: number | null | undefined) =>
+    v != null ? Number(v).toFixed(2) : "—";
 
-  type ViewMode = "official" | "edit";
-
-  const VIEW_TABS: TabItem<ViewMode>[] = [
+  const modeTabs: { key: ModeKey; label: string; icon?: React.ReactNode }[] = [
     { key: "official", label: "Official View", icon: <Eye className="w-4 h-4" /> },
     { key: "edit", label: "Edit Workspace", icon: <Edit3 className="w-4 h-4" /> },
   ];
 
+  const rowCount = Math.max(processes.length, 1);
+
   return (
-    <div className="space-y-6 print-area">
-      {/* ── Mode Switch & Clerk Action Header (Screen-only, no-print) ── */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 pb-2">
-        <div className="flex items-center gap-6">
-          <TextTabs<ViewMode>
-            tabs={VIEW_TABS}
-            activeKey={isEditMode ? "edit" : "official"}
-            onChange={(key) => setIsEditMode(key === "edit")}
-            idPrefix="view-tab"
-            className="border-b-0"
-          />
-
-          <span className="text-xs text-gray-500 hidden md:inline border-l border-gray-200 pl-4 py-0.5">
-            {isEditMode
-              ? "All report values, processes, admission data, and approvals are directly editable below."
-              : "Showing official, printable report preview with active calculated statistics."}
-          </span>
-        </div>
-
-        {isEditMode && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowAddModal(true)}
-              className="inline-flex items-center gap-1.5 h-8 px-3.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-lg text-xs font-medium shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Company Process</span>
-            </button>
-          </div>
-        )}
+    <div className="space-y-4">
+      {/* Mode Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-2 no-print">
+        <TextTabs
+          tabs={modeTabs}
+          activeKey={mode}
+          onChange={setMode}
+          idPrefix="report-mode-tab"
+        />
+        <span className="text-xs text-slate-500">
+          {mode === "edit"
+            ? "Edit Phase-I processes, student consent counts, accrediting scores, and signatories."
+            : "Showing official, printable report preview with active calculated statistics & charts."}
+        </span>
       </div>
 
-      {/* ── Official Institutional Document Header ── */}
-      <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm text-center">
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-          TCET
-        </h1>
-        <h2 className="text-sm font-semibold text-gray-700 mt-1">
-          Placement Data Analysis ({report.batch} Batch) — {report.program}
-        </h2>
-
-        {/* Document Metadata Bar */}
-        <div className="mt-3 pt-3 border-t border-gray-100">
-          {isEditMode ? (
-            <div className="w-full grid grid-cols-1 sm:grid-cols-4 gap-2 text-left font-sans text-xs">
-              <div>
-                <label className="block text-[10px] text-gray-500 font-semibold uppercase">Form Ref No.</label>
-                <input
-                  type="text"
-                  value={report.ref_no || ""}
-                  onChange={(e) => handleReportFieldChange("ref_no", e.target.value)}
-                  className="w-full mt-0.5 px-2 py-1 text-xs border rounded bg-gray-50 border-gray-200 font-mono"
-                  placeholder="TCET/TNP/FRM/IP-06/09"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] text-gray-500 font-semibold uppercase">Revision</label>
-                <select
-                  value={report.revision || "B"}
-                  onChange={(e) => handleReportFieldChange("revision", e.target.value)}
-                  className="w-full mt-0.5 px-2 py-1 text-xs border rounded bg-gray-50 border-gray-200 font-sans"
-                >
-                  <option value="A">Revision A</option>
-                  <option value="B">Revision B</option>
-                  <option value="C">Revision C</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[10px] text-gray-500 font-semibold uppercase">Report Dispatch Ref</label>
-                <input
-                  type="text"
-                  value={report.report_no || ""}
-                  onChange={(e) => handleReportFieldChange("report_no", e.target.value)}
-                  className="w-full mt-0.5 px-2 py-1 text-xs border rounded bg-gray-50 border-gray-200 font-mono"
-                  placeholder="TCET/ T&P / REP 94 of 2026"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] text-gray-500 font-semibold uppercase">Report Date</label>
-                <input
-                  type="date"
-                  value={report.report_date || "2026-10-16"}
-                  onChange={(e) => handleReportFieldChange("report_date", e.target.value)}
-                  className="w-full mt-0.5 px-2 py-1 text-xs border rounded bg-gray-50 border-gray-200 font-mono"
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-wrap justify-center items-center gap-x-5 gap-y-1.5 text-xs text-gray-600 font-sans">
-              <span className="font-medium text-gray-800">{report.ref_no || "TCET/TNP/FRM/IP-06/09"}</span>
-              <span className="text-gray-300 font-light select-none">|</span>
-              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/60">
-                Revision: {report.revision || "B"}
-              </span>
-              <span className="text-gray-300 font-light select-none">|</span>
-              <span>
-                REF: <span className="font-semibold text-gray-900">{report.report_no || "TCET/ T&P / REP 94 of 2026"}</span>
-              </span>
-              <span className="text-gray-300 font-light select-none">|</span>
-              <span>
-                Date: <span className="font-semibold text-gray-900">{report.report_date || "16/10/2026"}</span>
-              </span>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* ── Section A: Placement Statistics for Phase-I (01) ── */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="bg-white border-b border-gray-200 p-4 px-5 flex flex-wrap justify-between items-center gap-2">
-          <div>
-            <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2.5">
-              <span className="w-1 h-5 rounded-full bg-blue-600 inline-block flex-shrink-0"></span>
-              1. Placement Statistics for Phase-I (01) — {report.program}
-            </h3>
-            <p className="text-[11px] text-gray-500 mt-0.5 ml-3.5">
-              Individual placement drive processes and cumulative company selections
+      {/* Main Sheet 1 Document Container */}
+      <div className="official-doc-card rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-5">
+        {/* Institutional Banner matching Excel rows 1-5 */}
+        <div className="border border-slate-300 rounded-md overflow-hidden">
+          <div className="bg-slate-50 px-4 py-2.5 text-center border-b border-slate-300">
+            <h2 className="text-lg font-extrabold tracking-widest text-slate-900">
+              TCET
+            </h2>
+            <p className="text-sm font-bold text-[#153f74]">
+              Placement Data Analysis ({report.batch} Batch) — {report.program}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 rounded-full font-medium">
-              Batch ({report.batch})
-            </span>
-            {isEditMode && (
+          <div className="grid grid-cols-2 gap-2 px-4 py-2 text-[11px] font-semibold text-slate-700 bg-white sm:grid-cols-4">
+            <div>
+              {mode === "edit" ? (
+                <input
+                  type="text"
+                  value={report.ref_no}
+                  onChange={(e) => updateReportField("ref_no", e.target.value)}
+                  className="w-full rounded border border-slate-300 px-2 py-0.5 text-[11px]"
+                />
+              ) : (
+                report.ref_no || "TCET/TNP/FRM/IP-06/09"
+              )}
+            </div>
+            <div className="sm:text-center">
+              Revision:{" "}
+              {mode === "edit" ? (
+                <select
+                  value={report.revision}
+                  onChange={(e) => updateReportField("revision", e.target.value)}
+                  className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px]"
+                >
+                  <option value="A">A</option>
+                  <option value="B">B</option>
+                  <option value="C">C</option>
+                </select>
+              ) : (
+                <span className="text-[#0059b3] font-bold">
+                  {report.revision || "B"}
+                </span>
+              )}
+            </div>
+            <div>
+              REF:{" "}
+              {mode === "edit" ? (
+                <input
+                  type="text"
+                  value={report.report_no}
+                  onChange={(e) => updateReportField("report_no", e.target.value)}
+                  className="w-3/4 rounded border border-slate-300 px-2 py-0.5 text-[11px]"
+                />
+              ) : (
+                report.report_no || `TCET/ T&P / REP`
+              )}
+            </div>
+            <div className="sm:text-right">
+              Date:{" "}
+              {mode === "edit" ? (
+                <input
+                  type="date"
+                  value={report.report_date || ""}
+                  onChange={(e) =>
+                    updateReportField("report_date", e.target.value || null)
+                  }
+                  className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px]"
+                />
+              ) : (
+                report.report_date || "—"
+              )}
+            </div>
+          </div>
+          <div className="border-t border-slate-200 bg-slate-50/70 px-4 py-1 text-[10px] italic text-slate-600 text-center">
+            Employer Category Cat-1 represents Super Dream Companies, Cat-2 represents Dream Companies, and Cat-3 represents Normal Companies.
+          </div>
+        </div>
+
+        {/* KPI Strip matching TCET Blue Summary Tiles */}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7 no-print">
+          {[
+            { label: "Admitted (02)", value: computed.admitted, tone: "text-slate-900" },
+            { label: "Opt Out (02)", value: computed.optOut, tone: "text-slate-700" },
+            { label: "Interested (Auto)", value: computed.interested, tone: "text-[#153f74]" },
+            { label: "Eligible (02)", value: computed.eligible, tone: "text-slate-900" },
+            { label: "Not Eligible (Auto)", value: computed.notEligible, tone: "text-slate-700" },
+            {
+              label: "Companies Visited",
+              value: computed.companiesVisitedPhase1,
+              tone: "text-slate-900",
+            },
+            {
+              label: "Placed (Unique / Offers)",
+              value: `${computed.cumulativePlaced} / ${computed.totalOffers}`,
+              tone: "text-[#0059b3]",
+            },
+          ].map((kpi) => (
+            <div
+              key={kpi.label}
+              className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-center"
+            >
+              <div className="text-[10px] font-semibold text-slate-500">
+                {kpi.label}
+              </div>
+              <div className={`text-base font-extrabold mt-0.5 ${kpi.tone}`}>
+                {kpi.value}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Editable Admission/Consent Card when in Edit Workspace */}
+        {mode === "edit" && (
+          <div className="rounded-lg border border-blue-200 bg-blue-50/40 p-3.5 space-y-2 no-print">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold text-[#153f74]">
+                Section 02 — Students Admission, Consent &amp; Eligibility ({report.program})
+              </h4>
+              <span className="text-[11px] text-slate-500">
+                Interested &amp; Not Eligible auto-calculate from Admitted, Opt Out &amp; Eligible
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Admitted
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={report.admitted_final_year}
+                  onChange={(e) =>
+                    updateConsentCount(
+                      "admitted_final_year",
+                      Number(e.target.value)
+                    )
+                  }
+                  className="w-full rounded border border-slate-300 bg-white px-2.5 py-1"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Opt Out
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={report.opt_out}
+                  onChange={(e) =>
+                    updateConsentCount("opt_out", Number(e.target.value))
+                  }
+                  className="w-full rounded border border-slate-300 bg-white px-2.5 py-1"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Interested
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={report.interested}
+                  onChange={(e) =>
+                    updateConsentCount("interested", Number(e.target.value))
+                  }
+                  className="w-full rounded border border-slate-300 bg-white px-2.5 py-1"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Eligible
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={report.eligible}
+                  onChange={(e) =>
+                    updateConsentCount("eligible", Number(e.target.value))
+                  }
+                  className="w-full rounded border border-slate-300 bg-white px-2.5 py-1"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Not Eligible
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={report.not_eligible}
+                  onChange={(e) =>
+                    updateConsentCount("not_eligible", Number(e.target.value))
+                  }
+                  className="w-full rounded border border-slate-300 bg-white px-2.5 py-1"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SECTION 01, 02, 03 Combined Phase-I Table */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 border-l-4 border-[#0059b3] pl-2.5">
+                1. Placement Statistics for Phase-I (01) — {report.program}
+              </h3>
+              <p className="text-[11px] text-slate-500 pl-3">
+                Individual drive processes alongside admission consent &amp; Phase-I unique placements
+              </p>
+            </div>
+            {mode === "edit" && (
               <button
                 type="button"
-                onClick={() => setShowAddModal(true)}
-                className="no-print inline-flex items-center gap-1.5 h-7 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-semibold shadow-sm transition-colors"
+                onClick={handleAddProcessRow}
+                className="inline-flex items-center gap-1 rounded bg-[#0059b3] px-3 py-1 text-xs font-semibold text-white hover:bg-[#153f74] no-print"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Process Row</span>
+                <Plus className="h-3.5 w-3.5" /> Add Single Drive Row
               </button>
             )}
           </div>
+
+          <div className="overflow-x-auto rounded-md border border-slate-300">
+            <table className="w-full text-[11px] official-excel-table">
+              <thead>
+                <tr className="bg-[#e8f0fe] text-slate-900">
+                  <th colSpan={7} className="text-center">
+                    Placement Statistics for Phase-I (01)
+                  </th>
+                  <th colSpan={3} className="text-center text-[#153f74]">
+                    {report.program}
+                  </th>
+                  {mode === "official" && (
+                    <>
+                      <th colSpan={6} className="text-center">
+                        Students Admission, Consent &amp; Eligibility (02)
+                      </th>
+                      <th colSpan={2} className="text-center">
+                        Single Offer Phase-I (03)
+                      </th>
+                    </>
+                  )}
+                  {mode === "edit" && <th className="w-10 text-center">Del</th>}
+                </tr>
+                <tr className="bg-slate-100 text-slate-700 text-[10px]">
+                  <th className="w-9 text-center">Sr.</th>
+                  <th className="text-left">Month</th>
+                  <th className="text-center">Date</th>
+                  <th className="text-left min-w-[155px]">Name of Employer</th>
+                  <th className="text-center">Cat.</th>
+                  <th className="text-center">Type</th>
+                  <th className="text-right">Salary LPA</th>
+                  <th className="text-center">Sel.</th>
+                  <th className="text-center">App.</th>
+                  <th className="text-center">%</th>
+                  {mode === "official" && (
+                    <>
+                      <th className="text-center">Adm.</th>
+                      <th className="text-center">Opt Out</th>
+                      <th className="text-center">Int.</th>
+                      <th className="text-center">Elig.</th>
+                      <th className="text-center">Not Elig.</th>
+                      <th className="text-center">Co.</th>
+                      <th className="text-center">Placed</th>
+                      <th className="text-center">%</th>
+                    </>
+                  )}
+                  {mode === "edit" && <th className="text-center">—</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {processes.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={mode === "official" ? 18 : 11}
+                      className="py-8 text-center text-slate-500"
+                    >
+                      No Phase-I drive rows recorded yet for{" "}
+                      <strong>
+                        {report.program} ({report.batch} Batch)
+                      </strong>
+                      . Upload a Master Database, Sync from Portal DB, or add rows manually in Edit Workspace.
+                    </td>
+                  </tr>
+                ) : (
+                  processes.map((proc, idx) => (
+                    <tr
+                      key={`${proc.sr_no}-${proc.name_of_employer}-${idx}`}
+                      className="hover:bg-blue-50/40"
+                    >
+                      <td className="text-center font-semibold">
+                        {mode === "edit" ? (
+                          <input
+                            type="number"
+                            value={proc.sr_no}
+                            onChange={(e) =>
+                              updateProcessRow(
+                                idx,
+                                "sr_no",
+                                Number(e.target.value) || 1
+                              )
+                            }
+                            className="w-10 rounded border border-slate-300 px-1 py-0.5 text-center"
+                          />
+                        ) : (
+                          proc.sr_no
+                        )}
+                      </td>
+                      <td>
+                        {mode === "edit" ? (
+                          <input
+                            type="text"
+                            value={proc.notice_month}
+                            onChange={(e) =>
+                              updateProcessRow(idx, "notice_month", e.target.value)
+                            }
+                            className="w-20 rounded border border-slate-300 px-1.5 py-0.5"
+                          />
+                        ) : (
+                          proc.notice_month || "—"
+                        )}
+                      </td>
+                      <td className="text-center whitespace-nowrap">
+                        {mode === "edit" ? (
+                          <input
+                            type="text"
+                            value={proc.date_of_process}
+                            onChange={(e) =>
+                              updateProcessRow(
+                                idx,
+                                "date_of_process",
+                                e.target.value
+                              )
+                            }
+                            className="w-24 rounded border border-slate-300 px-1.5 py-0.5"
+                          />
+                        ) : (
+                          proc.date_of_process || "—"
+                        )}
+                      </td>
+                      <td className="font-semibold text-slate-900">
+                        {mode === "edit" ? (
+                          <input
+                            type="text"
+                            value={proc.name_of_employer}
+                            onChange={(e) =>
+                              updateProcessRow(
+                                idx,
+                                "name_of_employer",
+                                e.target.value
+                              )
+                            }
+                            className="w-full min-w-[140px] rounded border border-slate-300 px-1.5 py-0.5"
+                          />
+                        ) : (
+                          proc.name_of_employer
+                        )}
+                      </td>
+                      <td className="text-center">
+                        {mode === "edit" ? (
+                          <select
+                            value={proc.employer_category}
+                            onChange={(e) =>
+                              updateProcessRow(
+                                idx,
+                                "employer_category",
+                                e.target.value
+                              )
+                            }
+                            className="rounded border border-slate-300 bg-white px-1 py-0.5"
+                          >
+                            <option value="CAT-1">CAT-1</option>
+                            <option value="CAT-2">CAT-2</option>
+                            <option value="CAT-3">CAT-3</option>
+                          </select>
+                        ) : (
+                          <span
+                            className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                              proc.employer_category === "CAT-1"
+                                ? "bg-indigo-100 text-indigo-800"
+                                : proc.employer_category === "CAT-2"
+                                ? "bg-blue-100 text-[#153f74]"
+                                : "bg-slate-100 text-slate-700"
+                            }`}
+                          >
+                            {proc.employer_category}
+                          </span>
+                        )}
+                      </td>
+                      <td className="text-center whitespace-nowrap">
+                        {mode === "edit" ? (
+                          <select
+                            value={proc.type_of_placement}
+                            onChange={(e) =>
+                              updateProcessRow(
+                                idx,
+                                "type_of_placement",
+                                e.target.value
+                              )
+                            }
+                            className="rounded border border-slate-300 bg-white px-1 py-0.5"
+                          >
+                            <option value="Regular">Regular</option>
+                            <option value="HackwithInfy">HackwithInfy</option>
+                            <option value="AEDP">AEDP</option>
+                            <option value="PLI">PLI</option>
+                            <option value="OJT">OJT</option>
+                            <option value="Off-Campus">Off-Campus</option>
+                          </select>
+                        ) : (
+                          proc.type_of_placement
+                        )}
+                      </td>
+                      <td className="text-right font-semibold">
+                        {mode === "edit" ? (
+                          <input
+                            type="text"
+                            value={proc.salary_lpa}
+                            onChange={(e) =>
+                              updateProcessRow(idx, "salary_lpa", e.target.value)
+                            }
+                            className="w-16 rounded border border-slate-300 px-1.5 py-0.5 text-right"
+                          />
+                        ) : (
+                          proc.salary_lpa
+                        )}
+                      </td>
+                      <td className="text-center font-bold text-emerald-700">
+                        {mode === "edit" ? (
+                          <input
+                            type="number"
+                            min={0}
+                            value={proc.selected}
+                            onChange={(e) =>
+                              updateProcessRow(
+                                idx,
+                                "selected",
+                                Number(e.target.value) || 0
+                              )
+                            }
+                            className="w-12 rounded border border-slate-300 px-1 py-0.5 text-center"
+                          />
+                        ) : (
+                          proc.selected
+                        )}
+                      </td>
+                      <td className="text-center">
+                        {mode === "edit" ? (
+                          <input
+                            type="number"
+                            min={0}
+                            value={proc.appeared}
+                            onChange={(e) =>
+                              updateProcessRow(
+                                idx,
+                                "appeared",
+                                Number(e.target.value) || 0
+                              )
+                            }
+                            className="w-12 rounded border border-slate-300 px-1 py-0.5 text-center"
+                          />
+                        ) : (
+                          proc.appeared
+                        )}
+                      </td>
+                      <td className="text-center whitespace-nowrap">
+                        {proc.pct_age || "—"}
+                      </td>
+
+                      {/* Sections 02 & 03 merged cleanly across all rows on Official View */}
+                      {mode === "official" && idx === 0 && (
+                        <>
+                          <td
+                            rowSpan={rowCount}
+                            className="text-center font-bold bg-slate-50/70"
+                          >
+                            {computed.admitted}
+                          </td>
+                          <td
+                            rowSpan={rowCount}
+                            className="text-center font-bold bg-slate-50/70"
+                          >
+                            {computed.optOut}
+                          </td>
+                          <td
+                            rowSpan={rowCount}
+                            className="text-center font-bold text-[#153f74] bg-slate-50/70"
+                          >
+                            {computed.interested}
+                          </td>
+                          <td
+                            rowSpan={rowCount}
+                            className="text-center font-bold bg-slate-50/70"
+                          >
+                            {computed.eligible}
+                          </td>
+                          <td
+                            rowSpan={rowCount}
+                            className="text-center font-bold bg-slate-50/70"
+                          >
+                            {computed.notEligible}
+                          </td>
+                          <td
+                            rowSpan={rowCount}
+                            className="text-center font-bold text-[#153f74] bg-slate-50/70"
+                          >
+                            {computed.companiesVisitedPhase1}
+                          </td>
+                          <td
+                            rowSpan={rowCount}
+                            className="text-center font-extrabold text-[#0059b3] bg-blue-50/50"
+                          >
+                            {computed.singleOffersOnCampus || computed.cumulativePlaced}
+                          </td>
+                          <td
+                            rowSpan={rowCount}
+                            className="text-center font-bold text-[#153f74] bg-blue-50/50"
+                          >
+                            {computed.pctPlacedInterested}%
+                          </td>
+                        </>
+                      )}
+
+                      {mode === "edit" && (
+                        <td className="text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteProcessRow(idx)}
+                            className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                            title="Delete drive row"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+              {processes.length > 0 && (
+                <tfoot>
+                  <tr className="bg-slate-100 font-bold text-slate-900">
+                    <td colSpan={7} className="text-right pr-3">
+                      Total Offers / Phase-I Processes ({computed.dualStudents} Dual Offer Student{computed.dualStudents === 1 ? "" : "s"})
+                    </td>
+                    <td className="text-center text-emerald-700">
+                      {computed.processSelectedSum || computed.totalOffers}
+                    </td>
+                    <td colSpan={mode === "official" ? 8 : 3} />
+                    {mode === "official" && (
+                      <>
+                        <td className="text-center text-[#0059b3]">
+                          {computed.singleOffersOnCampus || computed.cumulativePlaced}
+                        </td>
+                        <td className="text-center">{computed.pctPlacedInterested}%</td>
+                      </>
+                    )}
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
         </div>
 
-        {/* Section 02 & 03 Admission Summary Banner */}
-        <div className="bg-slate-50/70 border-b border-gray-200 p-3 px-5 grid grid-cols-2 md:grid-cols-7 gap-3 text-center text-xs">
-          <div className="p-2 bg-white rounded-lg border border-gray-200/80 shadow-xs">
-            <span className="text-gray-500 block text-[10px] font-medium">Admitted (02)</span>
-            {isEditMode ? (
-              <input
-                type="number"
-                value={report.admitted_final_year || 125}
-                onChange={(e) => handleReportFieldChange("admitted_final_year", Number(e.target.value))}
-                className="w-16 mx-auto text-center font-bold text-gray-900 text-sm border rounded bg-white px-1 py-0.5"
-              />
-            ) : (
-              <span className="font-bold text-gray-900 text-sm">{stats.admitted}</span>
-            )}
+        {/* SECTIONS 04–07 TABLE (LEFT) + BOTH OFFICIAL EXCEL BAR CHARTS (RIGHT) */}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
+          {/* Left 5-column Excel Sections 04-07 */}
+          <div className="lg:col-span-7 overflow-x-auto rounded-md border border-slate-300 print-avoid-break">
+            <div className="bg-[#e8f0fe] px-3.5 py-2 text-xs font-bold text-[#153f74] border-b border-slate-300">
+              2. Placement Summary &amp; Package Statistics (Sections 04 – 07)
+            </div>
+            <table className="w-full text-[11px] official-excel-table">
+              <thead>
+                <tr className="bg-slate-100 text-slate-800">
+                  <th className="w-12 text-center">Sec.</th>
+                  <th className="text-left">Particulars / Parameter</th>
+                  <th className="w-24 text-center">{report.program}</th>
+                  <th className="w-24 text-center">% / Scale</th>
+                  <th className="w-24 text-center">Batch ({report.batch})</th>
+                </tr>
+              </thead>
+              <tbody>
+                {/* 04 */}
+                <tr>
+                  <td rowSpan={2} className="text-center font-bold bg-slate-50">
+                    04
+                  </td>
+                  <td className="font-medium">
+                    No of Students Placed (On-Campus — Single Offers / Total Offers)
+                  </td>
+                  <td className="text-center font-bold text-[#153f74]">
+                    {computed.singleOffersOnCampus}
+                  </td>
+                  <td className="text-center text-slate-600">
+                    {computed.totalOffers} offers
+                  </td>
+                  <td className="text-center font-semibold">
+                    {computed.singleOffersOnCampus}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="font-medium">
+                    No of Students Placed (Off-Campus)
+                  </td>
+                  <td className="text-center font-bold">
+                    {computed.offCampusUnique}
+                  </td>
+                  <td className="text-center text-slate-500">—</td>
+                  <td className="text-center font-semibold">
+                    {computed.offCampusUnique}
+                  </td>
+                </tr>
+
+                {/* 05 */}
+                <tr>
+                  <td rowSpan={5} className="text-center font-bold bg-slate-50">
+                    05
+                  </td>
+                  <td>Students Admitted in Final Year</td>
+                  <td className="text-center font-bold">{computed.admitted}</td>
+                  <td className="text-center">100.00%</td>
+                  <td className="text-center">{computed.admitted}</td>
+                </tr>
+                <tr>
+                  <td>Opt Out (Higher Studies / Entrepreneurship)</td>
+                  <td className="text-center font-bold">{computed.optOut}</td>
+                  <td className="text-center">{computed.optOutPct}%</td>
+                  <td className="text-center">{computed.optOut}</td>
+                </tr>
+                <tr>
+                  <td>Students Interested for Placement</td>
+                  <td className="text-center font-bold text-[#153f74]">
+                    {computed.interested}
+                  </td>
+                  <td className="text-center">{computed.interestedPct}%</td>
+                  <td className="text-center">{computed.interested}</td>
+                </tr>
+                <tr>
+                  <td>Students Eligible for Placement</td>
+                  <td className="text-center font-bold">{computed.eligible}</td>
+                  <td className="text-center">{computed.eligiblePct}%</td>
+                  <td className="text-center">{computed.eligible}</td>
+                </tr>
+                <tr>
+                  <td>Students Not Eligible for Placement</td>
+                  <td className="text-center font-bold">{computed.notEligible}</td>
+                  <td className="text-center">{computed.notEligiblePct}%</td>
+                  <td className="text-center">{computed.notEligible}</td>
+                </tr>
+
+                {/* 06 */}
+                <tr>
+                  <td rowSpan={4} className="text-center font-bold bg-slate-50">
+                    06
+                  </td>
+                  <td className="font-bold text-slate-900">
+                    Total No. of Students Placed (Cumulative On + Off)
+                  </td>
+                  <td className="text-center font-extrabold text-emerald-700">
+                    {computed.cumulativePlaced}
+                  </td>
+                  <td className="text-center font-bold text-[#0059b3]">
+                    {computed.pctPlacedInterested}% (Int.)
+                  </td>
+                  <td className="text-center font-bold">
+                    {computed.cumulativePlaced}
+                  </td>
+                </tr>
+                <tr>
+                  <td>% Placement wrt Eligible Students</td>
+                  <td className="text-center font-semibold">
+                    {computed.cumulativePlaced} / {computed.eligible}
+                  </td>
+                  <td className="text-center font-bold text-[#153f74]">
+                    {computed.pctPlacedEligible}%
+                  </td>
+                  <td className="text-center">{computed.pctPlacedEligible}%</td>
+                </tr>
+                <tr>
+                  <td>% Placement wrt Not-Eligible Students</td>
+                  <td className="text-center">
+                    {computed.offCampusUnique} / {computed.notEligible}
+                  </td>
+                  <td className="text-center">{computed.pctNotElig}%</td>
+                  <td className="text-center">{computed.pctNotElig}%</td>
+                </tr>
+                <tr>
+                  <td>Super Dream &amp; Dream Placements (CAT-1 &amp; CAT-2)</td>
+                  <td className="text-center font-bold text-[#153f74]">
+                    {computed.cat1Cat2Count}
+                  </td>
+                  <td className="text-center font-bold text-[#0059b3]">
+                    {computed.superDreamPct}%
+                  </td>
+                  <td className="text-center">{computed.cat1Cat2Count}</td>
+                </tr>
+
+                {/* 07: Stipend + Salary */}
+                <tr>
+                  <td rowSpan={6} className="text-center font-bold bg-slate-50">
+                    07
+                  </td>
+                  <td>Stipend Offered During PLI (Max / Avg — INR)</td>
+                  <td className="text-center font-mono">
+                    {fmtStat(computed.stipendStats.max)}
+                  </td>
+                  <td className="text-center font-mono">
+                    Avg: {fmtStat(computed.stipendStats.avg)}
+                  </td>
+                  <td className="text-center font-mono">
+                    Med: {fmtStat(computed.stipendStats.median)}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="font-semibold">Salary Maximum (INR - LPA)</td>
+                  <td className="text-center font-bold text-[#153f74]">
+                    {fmtStat(computed.salaryStats.max)}
+                  </td>
+                  <td className="text-center">LPA</td>
+                  <td className="text-center font-semibold">
+                    {fmtStat(computed.salaryStats.max)}
+                  </td>
+                </tr>
+                <tr>
+                  <td>Salary Minimum (INR - LPA)</td>
+                  <td className="text-center font-bold">
+                    {fmtStat(computed.salaryStats.min)}
+                  </td>
+                  <td className="text-center">LPA</td>
+                  <td className="text-center">{fmtStat(computed.salaryStats.min)}</td>
+                </tr>
+                <tr>
+                  <td className="font-semibold">Salary Average (INR - LPA)</td>
+                  <td className="text-center font-bold text-[#0059b3]">
+                    {fmtStat(computed.salaryStats.avg)}
+                  </td>
+                  <td className="text-center">LPA</td>
+                  <td className="text-center font-semibold">
+                    {fmtStat(computed.salaryStats.avg)}
+                  </td>
+                </tr>
+                <tr>
+                  <td>Salary Median (INR - LPA)</td>
+                  <td className="text-center font-bold">
+                    {fmtStat(computed.salaryStats.median)}
+                  </td>
+                  <td className="text-center">LPA</td>
+                  <td className="text-center">
+                    {fmtStat(computed.salaryStats.median)}
+                  </td>
+                </tr>
+                <tr>
+                  <td>Salary Mode (INR - LPA) &bull; Avg Placement Index</td>
+                  <td className="text-center font-bold">
+                    {fmtStat(computed.salaryStats.mode)}
+                  </td>
+                  <td className="text-center text-[#153f74] font-semibold">
+                    Idx: {computed.avgPlacementIndex.toFixed(4)}
+                  </td>
+                  <td className="text-center">{fmtStat(computed.salaryStats.mode)}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <div className="p-2 bg-white rounded-lg border border-gray-200/80 shadow-xs">
-            <span className="text-gray-500 block text-[10px] font-medium">Opt Out (02)</span>
-            {isEditMode ? (
-              <input
-                type="number"
-                value={report.opt_out || 4}
-                onChange={(e) => handleReportFieldChange("opt_out", Number(e.target.value))}
-                className="w-16 mx-auto text-center font-bold text-gray-900 text-sm border rounded bg-white px-1 py-0.5"
-              />
-            ) : (
-              <span className="font-bold text-gray-900 text-sm">{stats.optOut}</span>
-            )}
-          </div>
-          <div className="p-2 bg-white rounded-lg border border-gray-200/80 shadow-xs">
-            <span className="text-gray-500 block text-[10px] font-medium">Interested (Auto)</span>
-            <span className="font-bold text-gray-900 text-sm">{stats.interested}</span>
-          </div>
-          <div className="p-2 bg-white rounded-lg border border-gray-200/80 shadow-xs">
-            <span className="text-gray-500 block text-[10px] font-medium">Eligible (02)</span>
-            {isEditMode ? (
-              <input
-                type="number"
-                value={report.eligible || 117}
-                onChange={(e) => handleReportFieldChange("eligible", Number(e.target.value))}
-                className="w-16 mx-auto text-center font-bold text-gray-900 text-sm border rounded bg-white px-1 py-0.5"
-              />
-            ) : (
-              <span className="font-bold text-gray-900 text-sm">{stats.eligible}</span>
-            )}
-          </div>
-          <div className="p-2 bg-white rounded-lg border border-gray-200/80 shadow-xs">
-            <span className="text-gray-500 block text-[10px] font-medium">Not-Eligible (Auto)</span>
-            <span className="font-bold text-gray-900 text-sm">{stats.notEligible}</span>
-          </div>
-          <div className="p-2 bg-white rounded-lg border border-gray-200/80 shadow-xs">
-            <span className="text-gray-500 block text-[10px] font-medium">Companies Visited</span>
-            <span className="font-bold text-gray-900 text-sm">{stats.companiesVisited}</span>
-          </div>
-          <div className="p-2 bg-white rounded-lg border border-gray-200/80 shadow-xs">
-            <span className="text-gray-500 block text-[10px] font-medium">Placed (Phase-I)</span>
-            <span className="font-bold text-blue-700 text-sm">{stats.placedCount}</span>
+
+          {/* Right Bar Charts matching Excel AM40:AN43 & AM53:AN58 */}
+          <div className="lg:col-span-5">
+            <ReportStatisticsCharts
+              program={report.program}
+              batch={report.batch}
+              interested={computed.interested}
+              studentsPlaced={computed.cumulativePlaced}
+              companiesVisited={computed.companiesVisitedPhase1}
+              salaryStats={computed.salaryStats}
+            />
           </div>
         </div>
 
-        {/* Process Table with Editable Row Support */}
-        <div className="p-4 overflow-x-auto">
-          <table className="w-full text-left text-[11px] border-collapse border border-gray-200 official-table">
-            <thead className="bg-slate-50 font-semibold text-gray-700 text-center border-b border-gray-200">
-              <tr>
-                <th className="p-2 border border-gray-200 w-10">Sr. No.</th>
-                <th className="p-2 border border-gray-200 w-20">Notice Month</th>
-                <th className="p-2 border border-gray-200 w-28">Date of Process</th>
-                <th className="p-2 border border-gray-200 min-w-[180px] text-left">Name of Employer</th>
-                <th className="p-2 border border-gray-200 w-16">Category</th>
-                <th className="p-2 border border-gray-200 w-20">Type</th>
-                <th className="p-2 border border-gray-200 w-20 text-right">Salary (LPA)</th>
-                <th className="p-2 border border-gray-200 w-14">Selected</th>
-                <th className="p-2 border border-gray-200 w-14">Appeared</th>
-                <th className="p-2 border border-gray-200 w-16">% age</th>
-                <th className="p-2 border border-gray-200 bg-blue-50/60 text-blue-900 font-bold" colSpan={7}>
-                  Admission, Consent & Eligibility Status
-                </th>
-                {isEditMode && <th className="p-2 border border-gray-200 w-12 no-print">Actions</th>}
-              </tr>
-              <tr className="bg-blue-50/40 text-blue-900 text-[10px]">
-                <th colSpan={10} className="border border-gray-200 bg-slate-50 text-gray-500 p-1">
-                  Process Details
-                </th>
-                <th className="border border-gray-200 p-1 w-14">Admitted</th>
-                <th className="border border-gray-200 p-1 w-14">Opt Out</th>
-                <th className="border border-gray-200 p-1 w-14">Interested</th>
-                <th className="border border-gray-200 p-1 w-14">Eligible</th>
-                <th className="border border-gray-200 p-1 w-14">Not Eligible</th>
-                <th className="border border-gray-200 p-1 w-14">Companies</th>
-                <th className="border border-gray-200 p-1 w-14">Placed</th>
-                {isEditMode && <th className="border border-gray-200 p-1 no-print"></th>}
+        {/* SECTION 08: NBA Placement Index & Accrediting Bodies Matrix */}
+        <div className="overflow-x-auto rounded-md border border-slate-300 print-avoid-break">
+          <div className="bg-[#e8f0fe] px-3.5 py-2 text-xs font-bold text-[#153f74] border-b border-slate-300 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              3. Placement Index for NBA &amp; Accrediting Bodies Matrix (Section 08)
+            </span>
+            <span>
+              NBA Index (Placement + Higher Studies / Admitted):{" "}
+              <strong className="text-emerald-800">{computed.nbaIndex}%</strong>
+            </span>
+          </div>
+          <table className="w-full text-[11px] official-excel-table text-center">
+            <thead>
+              <tr className="bg-slate-100">
+                <th className="w-12">Sec.</th>
+                {DEFAULT_ACCREDITING_BODIES.map((body) => (
+                  <th key={body}>{body}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {processes.map((c, idx) => (
-                <tr key={idx} className="hover:bg-gray-50">
-                  {/* Sr. No */}
-                  <td className="p-1.5 border border-gray-200 text-center font-medium text-gray-600">
-                    {isEditMode ? (
-                      <input
-                        type="text"
-                        value={c.sr_no || ""}
-                        onChange={(e) => handleProcessRowChange(idx, "sr_no", e.target.value)}
-                        className="w-8 text-center border rounded p-0.5 text-[10px]"
-                      />
-                    ) : (
-                      c.sr_no || ""
-                    )}
-                  </td>
-
-                  {/* Notice Month */}
-                  <td className="p-1.5 border border-gray-200 text-gray-700">
-                    {isEditMode ? (
-                      <input
-                        type="text"
-                        value={c.notice_month || ""}
-                        onChange={(e) => handleProcessRowChange(idx, "notice_month", e.target.value)}
-                        className="w-16 border rounded p-0.5 text-[10px]"
-                      />
-                    ) : (
-                      c.notice_month
-                    )}
-                  </td>
-
-                  {/* Date of Process */}
-                  <td className="p-1.5 border border-gray-200 font-mono text-[10px] text-gray-600">
-                    {isEditMode ? (
-                      <input
-                        type="text"
-                        value={c.date_of_process || ""}
-                        onChange={(e) => handleProcessRowChange(idx, "date_of_process", e.target.value)}
-                        className="w-24 border rounded p-0.5 text-[10px]"
-                      />
-                    ) : (
-                      c.date_of_process
-                    )}
-                  </td>
-
-                  {/* Name of Employer */}
-                  <td className="p-1.5 border border-gray-200 font-medium text-gray-900">
-                    {isEditMode ? (
-                      <input
-                        type="text"
-                        value={c.name_of_employer || ""}
-                        onChange={(e) => handleProcessRowChange(idx, "name_of_employer", e.target.value)}
-                        className="w-full border rounded p-0.5 text-[11px] font-medium"
-                      />
-                    ) : (
-                      c.name_of_employer
-                    )}
-                  </td>
-
-                  {/* Category */}
-                  <td className="p-1.5 border border-gray-200 text-center">
-                    {isEditMode ? (
-                      <select
-                        value={c.employer_category || "CAT-2"}
-                        onChange={(e) => handleProcessRowChange(idx, "employer_category", e.target.value)}
-                        className="border rounded p-0.5 text-[10px]"
-                      >
-                        <option value="CAT-1">CAT-1</option>
-                        <option value="CAT-2">CAT-2</option>
-                        <option value="CAT-3">CAT-3</option>
-                      </select>
-                    ) : (
-                      <span
-                        className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                          String(c.employer_category).toUpperCase().includes("CAT-1")
-                            ? "bg-purple-100 text-purple-800"
-                            : String(c.employer_category).toUpperCase().includes("CAT-2")
-                            ? "bg-blue-100 text-blue-800"
-                            : "bg-gray-100 text-gray-800"
-                        }`}
-                      >
-                        {c.employer_category}
-                      </span>
-                    )}
-                  </td>
-
-                  {/* Type */}
-                  <td className="p-1.5 border border-gray-200 text-gray-700">
-                    {isEditMode ? (
-                      <input
-                        type="text"
-                        value={c.type_of_placement || ""}
-                        onChange={(e) => handleProcessRowChange(idx, "type_of_placement", e.target.value)}
-                        className="w-16 border rounded p-0.5 text-[10px]"
-                      />
-                    ) : (
-                      c.type_of_placement
-                    )}
-                  </td>
-
-                  {/* Salary (LPA) */}
-                  <td className="p-1.5 border border-gray-200 text-right font-bold text-gray-800">
-                    {isEditMode ? (
-                      <input
-                        type="text"
-                        value={c.salary_lpa || ""}
-                        onChange={(e) => handleProcessRowChange(idx, "salary_lpa", e.target.value)}
-                        className="w-14 text-right border rounded p-0.5 text-[10px] font-bold"
-                      />
-                    ) : (
-                      c.salary_lpa
-                    )}
-                  </td>
-
-                  {/* Selected */}
-                  <td className="p-1.5 border border-gray-200 text-center font-bold text-emerald-700">
-                    {isEditMode ? (
-                      <input
-                        type="number"
-                        value={c.selected ?? 0}
-                        onChange={(e) => handleProcessRowChange(idx, "selected", e.target.value)}
-                        className="w-10 text-center border rounded p-0.5 text-[10px] font-bold text-emerald-700"
-                      />
-                    ) : (
-                      c.selected
-                    )}
-                  </td>
-
-                  {/* Appeared */}
-                  <td className="p-1.5 border border-gray-200 text-center text-gray-600">
-                    {isEditMode ? (
-                      <input
-                        type="number"
-                        value={c.appeared ?? 0}
-                        onChange={(e) => handleProcessRowChange(idx, "appeared", e.target.value)}
-                        className="w-12 text-center border rounded p-0.5 text-[10px]"
-                      />
-                    ) : (
-                      c.appeared
-                    )}
-                  </td>
-
-                  {/* % age */}
-                  <td className="p-1.5 border border-gray-200 text-center font-medium">
-                    {isEditMode ? (
-                      <input
-                        type="text"
-                        value={c.pct_age || ""}
-                        onChange={(e) => handleProcessRowChange(idx, "pct_age", e.target.value)}
-                        className="w-14 text-center border rounded p-0.5 text-[10px]"
-                      />
-                    ) : (
-                      c.pct_age
-                    )}
-                  </td>
-
-                  {/* Summary columns (independent cells for clean multi-page print page-break support) */}
-                  {idx === 0 ? (
-                    <>
-                      <td className="p-1.5 border border-gray-200 text-center font-bold text-gray-900 bg-gray-50/70">
-                        {stats.admitted}
-                      </td>
-                      <td className="p-1.5 border border-gray-200 text-center font-bold text-gray-900 bg-gray-50/70">
-                        {stats.optOut}
-                      </td>
-                      <td className="p-1.5 border border-gray-200 text-center font-bold text-blue-700 bg-gray-50/70">
-                        {stats.interested}
-                      </td>
-                      <td className="p-1.5 border border-gray-200 text-center font-bold text-gray-900 bg-gray-50/70">
-                        {stats.eligible}
-                      </td>
-                      <td className="p-1.5 border border-gray-200 text-center font-bold text-gray-900 bg-gray-50/70">
-                        {stats.notEligible}
-                      </td>
-                      <td className="p-1.5 border border-gray-200 text-center font-bold text-purple-700 bg-gray-50/70">
-                        {stats.companiesVisited}
-                      </td>
-                      <td className="p-1.5 border border-gray-200 text-center font-bold text-emerald-700 bg-emerald-50/70">
-                        {stats.placedCount}
-                      </td>
-                    </>
-                  ) : (
-                    <>
-                      <td className="p-1.5 border border-gray-200 text-center text-gray-300 bg-gray-50/20">—</td>
-                      <td className="p-1.5 border border-gray-200 text-center text-gray-300 bg-gray-50/20">—</td>
-                      <td className="p-1.5 border border-gray-200 text-center text-gray-300 bg-gray-50/20">—</td>
-                      <td className="p-1.5 border border-gray-200 text-center text-gray-300 bg-gray-50/20">—</td>
-                      <td className="p-1.5 border border-gray-200 text-center text-gray-300 bg-gray-50/20">—</td>
-                      <td className="p-1.5 border border-gray-200 text-center text-gray-300 bg-gray-50/20">—</td>
-                      <td className="p-1.5 border border-gray-200 text-center text-gray-300 bg-gray-50/20">—</td>
-                    </>
-                  )}
-
-                  {/* Actions column in edit mode */}
-                  {isEditMode && (
-                    <td className="p-1 border border-gray-200 text-center no-print">
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteProcess(idx)}
-                        className="inline-flex items-center justify-center w-7 h-7 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
-                        title="Delete process"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+              <tr>
+                <td className="font-bold bg-slate-50">08</td>
+                {DEFAULT_ACCREDITING_BODIES.map((body) => {
+                  const defaultVal =
+                    body === "NBA"
+                      ? `${computed.nbaIndex}%`
+                      : accreditingValues[body] || `${computed.pctPlacedInterested}%`;
+                  return (
+                    <td key={body} className="font-semibold text-slate-800">
+                      {mode === "edit" ? (
+                        <input
+                          type="text"
+                          value={accreditingValues[body] ?? defaultVal}
+                          onChange={(e) =>
+                            updateAccreditingValue(body, e.target.value)
+                          }
+                          className="w-16 rounded border border-slate-300 px-1 py-0.5 text-center text-[11px]"
+                        />
+                      ) : (
+                        accreditingValues[body] ?? defaultVal
+                      )}
                     </td>
-                  )}
-                </tr>
-              ))}
+                  );
+                })}
+              </tr>
             </tbody>
           </table>
         </div>
-      </div>
 
-      {/* ── Section B: Comprehensive Placement Statistics (04 to 07) ── */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="bg-white border-b border-gray-200 p-4 px-5">
-          <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2.5">
-            <span className="w-1 h-5 rounded-full bg-blue-600 inline-block flex-shrink-0"></span>
-            2. Detailed Placement Statistics & Quality Analysis (Sections 04 - 07)
-          </h3>
-          <p className="text-[11px] text-gray-500 mt-0.5 ml-3.5">
-            Students admission, consent, salary distribution, and qualitative placement indicators
-          </p>
-        </div>
-
-        <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
-          {/* Left Column: Admission & Placement Figures */}
-          <div className="space-y-4">
-            <h4 className="font-bold text-gray-900 border-b pb-1.5 text-xs uppercase tracking-wider text-blue-900 flex items-center justify-between">
-              <span>Students Admission, Consent & Cumulative Offers</span>
-              {isEditMode && <span className="text-[10px] text-blue-600 font-normal lowercase">(auto-calculated)</span>}
-            </h4>
-            <table className="w-full border-collapse border border-gray-200 official-table">
-              <tbody>
-                <tr className="bg-gray-50 font-bold">
-                  <td className="p-2 border border-gray-200">Total Number of Students Placed</td>
-                  <td className="p-2 border border-gray-200 text-right font-extrabold text-blue-700">
-                    {stats.placedCount}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="p-2 border border-gray-200">Total Offers (Single + Dual)</td>
-                  <td className="p-2 border border-gray-200 text-right font-semibold">
-                    {stats.totalOffers}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="p-2 border border-gray-200">Single Offers (On Campus)</td>
-                  <td className="p-2 border border-gray-200 text-right">{stats.singleOffers}</td>
-                </tr>
-                <tr>
-                  <td className="p-2 border border-gray-200">Off-Campus Offers</td>
-                  <td className="p-2 border border-gray-200 text-right">{stats.offCampus}</td>
-                </tr>
-                <tr className="bg-blue-50/50 font-medium">
-                  <td className="p-2 border border-gray-200">
-                    Cumulative Figures (On + Off Campus) out of Interested
-                  </td>
-                  <td className="p-2 border border-gray-200 text-right font-bold text-blue-900">
-                    {stats.placedCount} ({stats.pctInterested}%)
-                  </td>
-                </tr>
-                <tr className="bg-blue-50/50 font-medium">
-                  <td className="p-2 border border-gray-200">
-                    Cumulative Figures (On + Off Campus) out of Eligible
-                  </td>
-                  <td className="p-2 border border-gray-200 text-right font-bold text-blue-900">
-                    {stats.placedCount} ({stats.pctEligible}%)
-                  </td>
-                </tr>
-                <tr>
-                  <td className="p-2 border border-gray-200">
-                    Cumulative Figures (On + Off Campus) out of Not-Eligible
-                  </td>
-                  <td className="p-2 border border-gray-200 text-right">{stats.offCampus} ({stats.pctNotEligible}%)</td>
-                </tr>
-                <tr className="bg-gray-100 font-bold text-gray-900">
-                  <td className="p-2 border border-gray-200">Students Admitted in Final Year</td>
-                  <td className="p-2 border border-gray-200 text-right font-bold">{stats.admitted}</td>
-                </tr>
-                <tr>
-                  <td className="p-2 border border-gray-200">Opt Out of Campus Placement</td>
-                  <td className="p-2 border border-gray-200 text-right font-medium">
-                    {stats.optOut} ({((stats.optOut / (stats.admitted || 1)) * 100).toFixed(1)}%)
-                  </td>
-                </tr>
-                <tr>
-                  <td className="p-2 border border-gray-200">Students Interested in Placement</td>
-                  <td className="p-2 border border-gray-200 text-right font-bold text-indigo-700">
-                    {stats.interested} ({((stats.interested / (stats.admitted || 1)) * 100).toFixed(1)}%)
-                  </td>
-                </tr>
-                <tr>
-                  <td className="p-2 border border-gray-200">Students Eligible for Placement</td>
-                  <td className="p-2 border border-gray-200 text-right font-bold text-indigo-700">
-                    {stats.eligible} ({((stats.eligible / (stats.interested || 1)) * 100).toFixed(2)}%)
-                  </td>
-                </tr>
-                <tr>
-                  <td className="p-2 border border-gray-200">Students Not-Eligible for Placement</td>
-                  <td className="p-2 border border-gray-200 text-right font-medium text-gray-600">
-                    {stats.notEligible} ({((stats.notEligible / (stats.interested || 1)) * 100).toFixed(2)}%)
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+        {/* Signatories, Due Dates, and Copy To Footer */}
+        <div className="border-t border-slate-200 pt-4 space-y-4 print-avoid-break">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs text-center">
+            {(
+              [
+                {
+                  key: "clerk",
+                  roleLabel: "Prepared By",
+                  defaultName: "Rajesh Singh",
+                  defaultDesig: "Sr.Clerk",
+                },
+                {
+                  key: "placement_officer",
+                  roleLabel: "Checked By",
+                  defaultName: "Ms. Rupali Mane",
+                  defaultDesig: "Dy.(Placement Officer)",
+                },
+                {
+                  key: "dean",
+                  roleLabel: "Verified By",
+                  defaultName: "Dr. Zahir Aalam",
+                  defaultDesig: "Dean(TP&IL)",
+                },
+                {
+                  key: "vice_principal",
+                  roleLabel: "Approved By",
+                  defaultName: "Dr. R.R. Sedamkar",
+                  defaultDesig: "Vice-Principal",
+                },
+              ] as const
+            ).map((sigMeta) => {
+              const sig = report.signatories?.[sigMeta.key];
+              return (
+                <div
+                  key={sigMeta.key}
+                  className="rounded border border-slate-200 bg-slate-50/70 p-3 space-y-1"
+                >
+                  <div className="text-[10px] font-bold uppercase text-slate-500">
+                    {sigMeta.roleLabel}
+                  </div>
+                  {mode === "edit" ? (
+                    <div className="space-y-1">
+                      <input
+                        type="text"
+                        value={sig?.name ?? sigMeta.defaultName}
+                        onChange={(e) =>
+                          updateSignatory(sigMeta.key, "name", e.target.value)
+                        }
+                        className="w-full rounded border border-slate-300 bg-white px-2 py-0.5 text-center font-semibold"
+                      />
+                      <input
+                        type="text"
+                        value={sig?.designation ?? sigMeta.defaultDesig}
+                        onChange={(e) =>
+                          updateSignatory(
+                            sigMeta.key,
+                            "designation",
+                            e.target.value
+                          )
+                        }
+                        className="w-full rounded border border-slate-300 bg-white px-2 py-0.5 text-center text-[11px]"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Date"
+                        value={sig?.date ?? ""}
+                        onChange={(e) =>
+                          updateSignatory(sigMeta.key, "date", e.target.value)
+                        }
+                        className="w-full rounded border border-slate-300 bg-white px-2 py-0.5 text-center text-[11px]"
+                      />
+                    </div>
+                  ) : (
+                    <>
+                      <div className="font-bold text-slate-900">
+                        {sig?.name || `(${sigMeta.defaultName})`}
+                      </div>
+                      <div className="text-slate-600">
+                        {sig?.designation || sigMeta.defaultDesig}
+                      </div>
+                      <div className="text-[11px] text-slate-500 pt-1">
+                        Date: {sig?.date || report.report_date || "—"}
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
-          {/* Right Column: Percentage & Quality Analysis */}
-          <div className="space-y-4">
-            <h4 className="font-bold text-gray-900 border-b pb-1.5 text-xs uppercase tracking-wider text-blue-900">
-              Placement Percentage & Salary Quality (06 & 07)
-            </h4>
-            <table className="w-full border-collapse border border-gray-200 official-table">
-              <tbody>
-                <tr className="bg-emerald-50/70 font-bold">
-                  <td className="p-2 border border-gray-200">% of Placement out of Interested Students</td>
-                  <td className="p-2 border border-gray-200 text-right font-extrabold text-emerald-800 text-sm">
-                    {stats.pctInterested}%
-                  </td>
-                </tr>
-                <tr className="bg-emerald-50/70 font-bold">
-                  <td className="p-2 border border-gray-200">% of Placement out of Eligible Students</td>
-                  <td className="p-2 border border-gray-200 text-right font-extrabold text-emerald-800 text-sm">
-                    {stats.pctEligible}%
-                  </td>
-                </tr>
-                <tr>
-                  <td className="p-2 border border-gray-200">% of Placement out of Not-Eligible</td>
-                  <td className="p-2 border border-gray-200 text-right">{stats.pctNotEligible}%</td>
-                </tr>
-                <tr className="bg-purple-50 font-semibold">
-                  <td className="p-2 border border-gray-200">No. of Super Dream / Dream Placements</td>
-                  <td className="p-2 border border-gray-200 text-right font-bold text-purple-800">
-                    {stats.superDreamDream} ({stats.superDreamPct}%)
-                  </td>
-                </tr>
-                <tr>
-                  <td className="p-2 border border-gray-200">Maximum Salary (INR - LPA)</td>
-                  <td className="p-2 border border-gray-200 text-right font-bold text-gray-900">
-                    {stats.salaryStats.max !== null ? `${stats.salaryStats.max} LPA` : "14.00 LPA"}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="p-2 border border-gray-200">Minimum Salary (INR - LPA)</td>
-                  <td className="p-2 border border-gray-200 text-right font-bold text-gray-900">
-                    {stats.salaryStats.min !== null ? `${stats.salaryStats.min} LPA` : "3.50 LPA"}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="p-2 border border-gray-200">Average Salary (INR - LPA)</td>
-                  <td className="p-2 border border-gray-200 text-right font-bold text-gray-900">
-                    {stats.salaryStats.avg !== null ? `${stats.salaryStats.avg} LPA` : "4.80 LPA"}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="p-2 border border-gray-200">Median Salary (INR - LPA)</td>
-                  <td className="p-2 border border-gray-200 text-right font-bold text-gray-900">
-                    {stats.salaryStats.median !== null ? `${stats.salaryStats.median} LPA` : "4.25 LPA"}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="p-2 border border-gray-200">Mode Salary (INR - LPA)</td>
-                  <td className="p-2 border border-gray-200 text-right font-bold text-gray-900">
-                    {stats.salaryStats.mode !== null ? `${stats.salaryStats.mode} LPA` : "4.25 LPA"}
-                  </td>
-                </tr>
-                <tr className="bg-gray-100 font-bold">
-                  <td className="p-2 border border-gray-200">Number of Companies Visited</td>
-                  <td className="p-2 border border-gray-200 text-right font-extrabold text-indigo-700">
-                    {stats.companiesVisited}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Section C: Comparative Placement Data (08) & Accreditation Mapping ── */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="bg-white border-b border-gray-200 p-4 px-5">
-          <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2.5">
-            <span className="w-1 h-5 rounded-full bg-blue-600 inline-block flex-shrink-0"></span>
-            3. Comparative Placement Data (08) & Accrediting Bodies Mapping
-          </h3>
-          <p className="text-[11px] text-gray-500 mt-0.5 ml-3.5">
-            NBA parameter calculation and accreditation agency compliance matrix
-          </p>
-        </div>
-
-        <div className="p-6 space-y-6 text-xs">
-          {/* NBA Parameter calculation */}
-          <div className="bg-gray-50/70 p-4 rounded-xl border border-gray-200">
-            <h4 className="font-bold text-gray-900 mb-3 text-xs uppercase tracking-wider text-gray-800">
-              NBA Parameter Calculation
-            </h4>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="bg-white p-3.5 rounded-lg border border-gray-200 shadow-xs">
-                <span className="text-gray-500 block text-[11px] font-medium">Total Final Year Regular Students (N)</span>
-                <span className="text-xl font-bold text-gray-900 mt-1 block">
-                  {stats.admitted}
-                </span>
-              </div>
-              <div className="bg-white p-3.5 rounded-lg border border-gray-200 shadow-xs">
-                <span className="text-gray-500 block text-[11px] font-medium">No. of Students Placed (X)</span>
-                <span className="text-xl font-bold text-blue-700 mt-1 block">
-                  {stats.placedCount}
-                </span>
-              </div>
-              <div className="bg-white p-3.5 rounded-lg border border-gray-200 shadow-xs">
-                <span className="text-gray-500 block text-[11px] font-medium">Total Placement Index</span>
-                <span className="text-xl font-bold text-gray-900 mt-1 block">
-                  {stats.placedCount}
-                </span>
-              </div>
-              <div className="bg-white p-3.5 rounded-lg border border-gray-200 shadow-xs">
-                <span className="text-gray-500 block text-[11px] font-medium">(X)/N (Average Placement)</span>
-                <span className="text-xl font-bold text-gray-900 mt-1 block">
-                  {stats.avgPlacementIndex}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Accreditation Mapping Matrix Table */}
-          <div>
-            <h4 className="font-bold text-gray-900 mb-2 text-xs uppercase tracking-wider text-blue-900">
-              Mapping with Accrediting Bodies / Rating / Ranking Agencies
-            </h4>
-            <div className="overflow-x-auto">
-              <table className="w-full text-center border-collapse border border-gray-200 official-table">
-                <thead className="bg-gray-100 font-bold text-gray-800">
-                  <tr>
-                    <th className="p-2 border border-gray-200 w-12" rowSpan={2}>
-                      Sr.No.
-                    </th>
-                    <th className="p-2 border border-gray-200 text-left min-w-[240px]" rowSpan={2}>
-                      Mapping with Accrediting Bodies / Ranking Agencies
-                    </th>
-                    <th className="p-1 border border-gray-200 bg-blue-50 text-blue-900" colSpan={8}>
-                      Report Section Matrix Mapping
-                    </th>
-                  </tr>
-                  <tr className="bg-gray-50 text-[10px]">
-                    <th className="p-1 border border-gray-200 w-10">1</th>
-                    <th className="p-1 border border-gray-200 w-10">2</th>
-                    <th className="p-1 border border-gray-200 w-10">3</th>
-                    <th className="p-1 border border-gray-200 w-10">4</th>
-                    <th className="p-1 border border-gray-200 w-10">5</th>
-                    <th className="p-1 border border-gray-200 w-10">6</th>
-                    <th className="p-1 border border-gray-200 w-10">7</th>
-                    <th className="p-1 border border-gray-200 w-10">8</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {accreditationRows.map((row) => (
-                    <tr key={row.sr} className="hover:bg-gray-50">
-                      <td className="p-2 border border-gray-200 text-gray-500 font-medium">
-                        {row.sr}
-                      </td>
-                      <td className="p-2 border border-gray-200 text-left font-semibold text-gray-800">
-                        {row.agency}
-                      </td>
-                      <td className="p-2 border border-gray-200">
-                        {row.p1 ? <span className="text-emerald-600 font-bold text-sm">✓</span> : "—"}
-                      </td>
-                      <td className="p-2 border border-gray-200">
-                        {row.p2 ? <span className="text-emerald-600 font-bold text-sm">✓</span> : "—"}
-                      </td>
-                      <td className="p-2 border border-gray-200">
-                        {row.p3 ? <span className="text-emerald-600 font-bold text-sm">✓</span> : "—"}
-                      </td>
-                      <td className="p-2 border border-gray-200">
-                        {row.p4 ? <span className="text-emerald-600 font-bold text-sm">✓</span> : "—"}
-                      </td>
-                      <td className="p-2 border border-gray-200">
-                        {row.p5 ? <span className="text-emerald-600 font-bold text-sm">✓</span> : "—"}
-                      </td>
-                      <td className="p-2 border border-gray-200">
-                        {row.p6 ? <span className="text-emerald-600 font-bold text-sm">✓</span> : "—"}
-                      </td>
-                      <td className="p-2 border border-gray-200">
-                        {row.p7 ? <span className="text-emerald-600 font-bold text-sm">✓</span> : "—"}
-                      </td>
-                      <td className="p-2 border border-gray-200">
-                        {row.p8 ? <span className="text-emerald-600 font-bold text-sm">✓</span> : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="text-[10px] text-gray-500 mt-2">
-              <strong>Section Key:</strong> 1: Phase-I Stats | 2: Admission, Consent & Eligibility | 3: Single Offer Placements | 4: Total Placed | 5: Consent & Admission | 6: % of Placement | 7: Quality of Placement | 8: Comparative Placement Data.
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Section D: Official Approvals, Signatures & Copy To ── */}
-      <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm text-xs space-y-5">
-        <h3 className="font-bold text-gray-900 border-b pb-2 uppercase tracking-wider text-blue-900">
-          Official Approvals & Signatures
-        </h3>
-
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center signatures-grid">
-          {/* Clerk */}
-          <div className="border border-gray-200 p-4 rounded-lg bg-gray-50/50 sig-block text-left sm:text-center">
-            {isEditMode ? (
-              <div className="space-y-1.5">
-                <input
-                  type="text"
-                  value={report.signatories?.clerk?.name || "Rajesh Singh"}
-                  onChange={(e) => handleSignatoryChange("clerk", "name", e.target.value)}
-                  className="w-full text-center font-bold text-gray-900 text-xs border rounded p-1 bg-white"
-                  placeholder="Clerk Name"
-                />
-                <input
-                  type="text"
-                  value={report.signatories?.clerk?.designation || "Sr.Clerk"}
-                  onChange={(e) => handleSignatoryChange("clerk", "designation", e.target.value)}
-                  className="w-full text-center text-gray-600 text-[11px] border rounded p-1 bg-white"
-                  placeholder="Designation"
-                />
-                <input
-                  type="text"
-                  value={report.signatories?.clerk?.date || "16/10/26"}
-                  onChange={(e) => handleSignatoryChange("clerk", "date", e.target.value)}
-                  className="w-full text-center text-gray-500 text-[10px] border rounded p-1 bg-white"
-                  placeholder="Date"
-                />
-              </div>
-            ) : (
-              <>
-                <div className="font-bold text-gray-900 text-sm">
-                  {report.signatories?.clerk?.name || "(Rajesh Singh)"}
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 text-xs">
+            <div className="rounded border border-slate-200 bg-slate-50/70 p-3 space-y-1.5">
+              <div className="font-bold text-slate-800">Schedule &amp; Compliance</div>
+              {mode === "edit" ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-500">
+                      Due Date
+                    </label>
+                    <input
+                      type="date"
+                      value={report.due_date || ""}
+                      onChange={(e) =>
+                        updateReportField("due_date", e.target.value || null)
+                      }
+                      className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-500">
+                      Completion Date
+                    </label>
+                    <input
+                      type="date"
+                      value={report.completion_date || ""}
+                      onChange={(e) =>
+                        updateReportField(
+                          "completion_date",
+                          e.target.value || null
+                        )
+                      }
+                      className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-[10px] font-semibold text-slate-500">
+                      Reason (if Late)
+                    </label>
+                    <input
+                      type="text"
+                      value={report.reason_if_late || ""}
+                      onChange={(e) =>
+                        updateReportField("reason_if_late", e.target.value)
+                      }
+                      className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                    />
+                  </div>
                 </div>
-                <div className="text-gray-600 font-medium">
-                  {report.signatories?.clerk?.designation || "Sr.Clerk"}
+              ) : (
+                <div className="text-slate-600 space-y-0.5">
+                  <p>Due Date: {report.due_date || "—"}</p>
+                  <p>
+                    Completion Date: {report.completion_date || report.report_date || "—"}
+                  </p>
+                  <p>Reason (if late): {report.reason_if_late || "N/A"}</p>
                 </div>
-                <div className="text-gray-400 mt-3">Date: {report.signatories?.clerk?.date || "16/10/26"}</div>
-              </>
-            )}
-          </div>
-
-          {/* Placement Officer */}
-          <div className="border border-gray-200 p-4 rounded-lg bg-gray-50/50 sig-block text-left sm:text-center">
-            {isEditMode ? (
-              <div className="space-y-1.5">
-                <input
-                  type="text"
-                  value={report.signatories?.placement_officer?.name || "Ms. Rupali Mane"}
-                  onChange={(e) => handleSignatoryChange("placement_officer", "name", e.target.value)}
-                  className="w-full text-center font-bold text-gray-900 text-xs border rounded p-1 bg-white"
-                  placeholder="Officer Name"
-                />
-                <input
-                  type="text"
-                  value={report.signatories?.placement_officer?.designation || "Dy.(Placement Officer)"}
-                  onChange={(e) => handleSignatoryChange("placement_officer", "designation", e.target.value)}
-                  className="w-full text-center text-gray-600 text-[11px] border rounded p-1 bg-white"
-                  placeholder="Designation"
-                />
-                <input
-                  type="text"
-                  value={report.signatories?.placement_officer?.date || "16/10/26"}
-                  onChange={(e) => handleSignatoryChange("placement_officer", "date", e.target.value)}
-                  className="w-full text-center text-gray-500 text-[10px] border rounded p-1 bg-white"
-                  placeholder="Date"
-                />
-              </div>
-            ) : (
-              <>
-                <div className="font-bold text-gray-900 text-sm">
-                  {report.signatories?.placement_officer?.name || "(Ms. Rupali Mane)"}
-                </div>
-                <div className="text-gray-600 font-medium">
-                  {report.signatories?.placement_officer?.designation || "Dy.(Placement Officer)"}
-                </div>
-                <div className="text-gray-400 mt-3">
-                  Date: {report.signatories?.placement_officer?.date || "16/10/26"}
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Vice-Principal */}
-          <div className="border border-gray-200 p-4 rounded-lg bg-gray-50/50 sig-block text-left sm:text-center">
-            {isEditMode ? (
-              <div className="space-y-1.5">
-                <input
-                  type="text"
-                  value={report.signatories?.vice_principal?.name || "Dr. R.R.Sedamkar"}
-                  onChange={(e) => handleSignatoryChange("vice_principal", "name", e.target.value)}
-                  className="w-full text-center font-bold text-gray-900 text-xs border rounded p-1 bg-white"
-                  placeholder="Vice Principal"
-                />
-                <input
-                  type="text"
-                  value={report.signatories?.vice_principal?.designation || "Vice-Principal"}
-                  onChange={(e) => handleSignatoryChange("vice_principal", "designation", e.target.value)}
-                  className="w-full text-center text-gray-600 text-[11px] border rounded p-1 bg-white"
-                  placeholder="Designation"
-                />
-                <input
-                  type="text"
-                  value={report.signatories?.vice_principal?.date || ""}
-                  onChange={(e) => handleSignatoryChange("vice_principal", "date", e.target.value)}
-                  className="w-full text-center text-gray-500 text-[10px] border rounded p-1 bg-white"
-                  placeholder="Date"
-                />
-              </div>
-            ) : (
-              <>
-                <div className="font-bold text-gray-900 text-sm">
-                  {report.signatories?.vice_principal?.name || "(Dr. R.R.Sedamkar)"}
-                </div>
-                <div className="text-gray-600 font-medium">
-                  {report.signatories?.vice_principal?.designation || "Vice-Principal"}
-                </div>
-                <div className="text-gray-400 mt-3">Date: {report.signatories?.vice_principal?.date || "—"}</div>
-              </>
-            )}
-          </div>
-
-          {/* Dean */}
-          <div className="border border-gray-200 p-4 rounded-lg bg-gray-50/50 sig-block text-left sm:text-center">
-            {isEditMode ? (
-              <div className="space-y-1.5">
-                <input
-                  type="text"
-                  value={report.signatories?.dean?.name || "Dr. Zahir Aalam"}
-                  onChange={(e) => handleSignatoryChange("dean", "name", e.target.value)}
-                  className="w-full text-center font-bold text-gray-900 text-xs border rounded p-1 bg-white"
-                  placeholder="Dean Name"
-                />
-                <input
-                  type="text"
-                  value={report.signatories?.dean?.designation || "Dean (TP&IL)"}
-                  onChange={(e) => handleSignatoryChange("dean", "designation", e.target.value)}
-                  className="w-full text-center text-gray-600 text-[11px] border rounded p-1 bg-white"
-                  placeholder="Designation"
-                />
-                <input
-                  type="text"
-                  value={report.signatories?.dean?.date || "16/10/26"}
-                  onChange={(e) => handleSignatoryChange("dean", "date", e.target.value)}
-                  className="w-full text-center text-gray-500 text-[10px] border rounded p-1 bg-white"
-                  placeholder="Date"
-                />
-              </div>
-            ) : (
-              <>
-                <div className="font-bold text-gray-900 text-sm">
-                  {report.signatories?.dean?.name || "(Dr. Zahir Aalam)"}
-                </div>
-                <div className="text-gray-600 font-medium">
-                  {report.signatories?.dean?.designation || "Dean (TP&IL)"}
-                </div>
-                <div className="text-gray-400 mt-3">Date: {report.signatories?.dean?.date || "16/10/26"}</div>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t">
-          {/* Due dates and Reason if late */}
-          <div className="bg-gray-50 p-3.5 rounded-lg space-y-2 text-gray-700">
-            {isEditMode ? (
-              <>
-                <div className="flex items-center gap-2">
-                  <span className="w-32 font-bold">Due Date:</span>
-                  <input
-                    type="date"
-                    value={report.due_date || "2026-09-27"}
-                    onChange={(e) => handleReportFieldChange("due_date", e.target.value)}
-                    className="flex-1 px-2 py-1 text-xs border rounded bg-white"
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-32 font-bold">Completion Date:</span>
-                  <input
-                    type="date"
-                    value={report.completion_date || "2026-09-24"}
-                    onChange={(e) => handleReportFieldChange("completion_date", e.target.value)}
-                    className="flex-1 px-2 py-1 text-xs border rounded bg-white"
-                  />
-                </div>
-                <div>
-                  <span className="block font-bold mb-1">Reason if not completed as per due date:</span>
-                  <textarea
-                    value={report.reason_if_late || ""}
-                    onChange={(e) => handleReportFieldChange("reason_if_late", e.target.value)}
-                    rows={2}
-                    className="w-full px-2 py-1 text-xs border rounded bg-white"
-                    placeholder="e.g. Capgemini result Declared as on 16/10/2026"
-                  />
-                </div>
-              </>
-            ) : (
-              <>
-                <div>
-                  <strong>Due Date:</strong> {report.due_date || "27/09/2026"}
-                </div>
-                <div>
-                  <strong>Completion Date:</strong> {report.completion_date || "24/09/2026"}
-                </div>
-                <div>
-                  <strong>If not completed as per due date (Reason):</strong>{" "}
-                  {report.reason_if_late || "Capgemini result Declared as on 16/10/2026"}
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="bg-gray-50 p-3.5 rounded-lg text-gray-700">
-            <strong>Copy To:</strong>
-            <ul className="list-disc list-inside mt-1.5 space-y-0.5 text-gray-600 font-medium">
-              <li>Principal</li>
-              <li>Vice Principal</li>
-              <li>All Deans</li>
-              <li>All HODs</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Add Company Process Modal (Dialog) ── */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 no-print">
-          <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full p-6 space-y-4">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-900 text-sm">Add New Phase-I Placement Process</h3>
-              <button
-                type="button"
-                onClick={() => setShowAddModal(false)}
-                className="text-gray-400 hover:text-gray-600 text-lg font-bold"
-              >
-                ×
-              </button>
+              )}
             </div>
 
-            <form onSubmit={handleAddProcess} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-gray-700 font-semibold mb-1">Sr. No.</label>
-                  <input
-                    type="number"
-                    value={newProcess.sr_no || ""}
-                    onChange={(e) => setNewProcess({ ...newProcess, sr_no: Number(e.target.value) })}
-                    className="w-full border rounded p-1.5"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-gray-700 font-semibold mb-1">Notice Month</label>
+            <div className="rounded border border-slate-200 bg-slate-50/70 p-3 space-y-1.5">
+              <div className="font-bold text-slate-800">Copy To:</div>
+              <div className="flex flex-wrap gap-1.5">
+                {(report.copy_to || []).map((rec, i) => (
+                  <span
+                    key={`${rec}-${i}`}
+                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                  >
+                    {rec}
+                    {mode === "edit" && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateReportField(
+                            "copy_to",
+                            (report.copy_to || []).filter((_, idx) => idx !== i)
+                          )
+                        }
+                        className="text-red-500 hover:text-red-700"
+                      >
+                        &times;
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </div>
+              {mode === "edit" && (
+                <div className="flex gap-2 pt-1">
                   <input
                     type="text"
-                    value={newProcess.notice_month || ""}
-                    onChange={(e) => setNewProcess({ ...newProcess, notice_month: e.target.value })}
-                    className="w-full border rounded p-1.5"
-                    placeholder="e.g. October"
+                    value={newCopyTo}
+                    onChange={(e) => setNewCopyTo(e.target.value)}
+                    placeholder="Add recipient (e.g. HOD COMP)"
+                    className="flex-1 rounded border border-slate-300 bg-white px-2 py-1"
                   />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-gray-700 font-semibold mb-1">Date of Process</label>
-                <input
-                  type="text"
-                  value={newProcess.date_of_process || ""}
-                  onChange={(e) => setNewProcess({ ...newProcess, date_of_process: e.target.value })}
-                  className="w-full border rounded p-1.5"
-                  placeholder="e.g. 15/10/2026 or —"
-                />
-              </div>
-
-              <div>
-                <label className="block text-gray-700 font-semibold mb-1">Name of Employer *</label>
-                <input
-                  type="text"
-                  value={newProcess.name_of_employer || ""}
-                  onChange={(e) => setNewProcess({ ...newProcess, name_of_employer: e.target.value })}
-                  className="w-full border rounded p-1.5 font-medium"
-                  placeholder="e.g. Oracle India Pvt. Ltd."
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-gray-700 font-semibold mb-1">Category</label>
-                  <select
-                    value={newProcess.employer_category || "CAT-2"}
-                    onChange={(e) => setNewProcess({ ...newProcess, employer_category: e.target.value })}
-                    className="w-full border rounded p-1.5"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newCopyTo.trim()) return;
+                      updateReportField("copy_to", [
+                        ...(report.copy_to || []),
+                        newCopyTo.trim(),
+                      ]);
+                      setNewCopyTo("");
+                    }}
+                    className="rounded bg-[#0059b3] px-2.5 py-1 font-semibold text-white"
                   >
-                    <option value="CAT-1">CAT-1 (Super Dream)</option>
-                    <option value="CAT-2">CAT-2 (Dream)</option>
-                    <option value="CAT-3">CAT-3 (Normal)</option>
-                  </select>
+                    Add
+                  </button>
                 </div>
-                <div>
-                  <label className="block text-gray-700 font-semibold mb-1">Type</label>
-                  <select
-                    value={newProcess.type_of_placement || "Regular"}
-                    onChange={(e) => setNewProcess({ ...newProcess, type_of_placement: e.target.value })}
-                    className="w-full border rounded p-1.5"
-                  >
-                    <option value="Regular">Regular</option>
-                    <option value="HackwithInfy">HackwithInfy</option>
-                    <option value="AEDP">AEDP</option>
-                    <option value="PLI">PLI</option>
-                    <option value="OJT">OJT</option>
-                    <option value="Off-Campus">Off-Campus</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-gray-700 font-semibold mb-1">Salary (LPA)</label>
-                  <input
-                    type="text"
-                    value={newProcess.salary_lpa || ""}
-                    onChange={(e) => setNewProcess({ ...newProcess, salary_lpa: e.target.value })}
-                    className="w-full border rounded p-1.5"
-                    placeholder="e.g. 6.50"
-                  />
-                </div>
-                <div>
-                  <label className="block text-gray-700 font-semibold mb-1">Selected</label>
-                  <input
-                    type="number"
-                    value={newProcess.selected ?? 0}
-                    onChange={(e) => setNewProcess({ ...newProcess, selected: Number(e.target.value) })}
-                    className="w-full border rounded p-1.5"
-                  />
-                </div>
-                <div>
-                  <label className="block text-gray-700 font-semibold mb-1">Appeared</label>
-                  <input
-                    type="number"
-                    value={newProcess.appeared ?? 0}
-                    onChange={(e) => setNewProcess({ ...newProcess, appeared: Number(e.target.value) })}
-                    className="w-full border rounded p-1.5"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="h-8 px-3.5 border border-gray-200 rounded-lg text-gray-700 hover:bg-gray-50 active:bg-gray-100 text-xs font-medium transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="h-8 px-4 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-medium text-xs rounded-lg shadow-sm transition-colors"
-                >
-                  Add Record
-                </button>
-              </div>
-            </form>
+              )}
+            </div>
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 };
+
+function processosCountMatches(
+  serverCount: number,
+  processes: Phase1Process[]
+): boolean {
+  if (processes.length === 0) return serverCount >= 0;
+  return serverCount === countUniquePhase1Companies(processes);
+}

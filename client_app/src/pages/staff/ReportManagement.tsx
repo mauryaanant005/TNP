@@ -1,27 +1,41 @@
-import React, { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useParams, useNavigate, useSearchParams } from "react-router";
 import {
-  PlacementReport,
-  PlacementRegisterEntry,
-  CompanyRecord,
-  PhaseWiseReport,
-} from "./components/reports/types";
+  FileSpreadsheet,
+  Save,
+  Printer,
+  RefreshCw,
+  CheckCircle2,
+  Upload,
+  Download,
+  Calculator,
+  Database,
+  Info,
+} from "lucide-react";
 import { ReportTab } from "./components/reports/ReportTab";
 import { PhaseWiseTab } from "./components/reports/PhaseWiseTab";
 import { ListOfCompanyTab } from "./components/reports/ListOfCompanyTab";
 import { PlacementRegisterTab } from "./components/reports/PlacementRegisterTab";
 import { PrintReportModal } from "./components/reports/PrintReportModal";
+import { MasterUploadModal } from "./components/reports/MasterUploadModal";
 import { TextTabs } from "./components/reports/TextTabs";
 import "./components/reports/report.print.css";
 
 import {
-  FileBarChart2,
-  Printer,
-  Save,
-  RotateCcw,
-} from "lucide-react";
+  PlacementReport,
+  PlacementRegisterEntry,
+  CompanyRecord,
+  PhaseWiseReport,
+  DepartmentOption,
+  ReportOptionSummary,
+  DEFAULT_DEPARTMENTS,
+  DEFAULT_SIGNATORIES,
+  normalizeEntriesWithDualOffers,
+  buildPhase1ProcessesFromEntries,
+} from "./components/reports/types";
 import toast from "react-hot-toast";
 import { apiFetch, toList } from "@/lib/api";
+import { SERVER_URL } from "@/constant";
 import { getCookie } from "@/utils";
 
 type ReportCategory = "report" | "phasewise" | "companies" | "register";
@@ -33,300 +47,735 @@ const TABS: { key: ReportCategory; label: string }[] = [
   { key: "register", label: "Placement Register" },
 ];
 
-// Fallback initial report if API is loading or network error
-const initialReportData: PlacementReport = {
-  batch: "2027",
-  program: "MCA",
+const createBlankReportDraft = (
+  batch: string,
+  program: string
+): PlacementReport => ({
+  batch,
+  program,
   ref_no: "TCET/TNP/FRM/IP-06/09",
-  report_no: "TCET/ T&P / REP  94    of 2026",
+  report_no: `TCET/ T&P / REP (${program} ${batch})`,
   revision: "B",
-  report_date: "2026-10-16",
-  admitted_final_year: 125,
-  opt_out: 4,
-  interested: 121,
-  eligible: 117,
-  not_eligible: 4,
-  due_date: "2026-09-27",
-  completion_date: "2026-09-24",
-  reason_if_late: "Capgemini result Declared as on 16/10/2026",
-  signatories: {
-    clerk: { name: "Rajesh Singh", designation: "Sr.Clerk", date: "/10/26" },
-    placement_officer: { name: "Rupali Mane", designation: "Dy.(Placement Officer)", date: "/10/26" },
-    dean: { name: "Dr. Zahir Aalam", designation: "Dean(TP&IL)", date: "/10/26" },
-    vice_principal: { name: "Dr. R.R. Sedamkar", designation: "Vice-Principal", date: "" },
-  },
+  report_date: new Date().toISOString().split("T")[0],
+  admitted_final_year: 0,
+  opt_out: 0,
+  interested: 0,
+  eligible: 0,
+  not_eligible: 0,
+  due_date: null,
+  completion_date: null,
+  reason_if_late: "",
+  signatories: DEFAULT_SIGNATORIES,
   copy_to: ["Principal", "Vice Principal", "All Deans", "All HODs"],
-  is_draft: false,
-};
+  phase1_processes: [],
+  extra_metadata: {},
+  is_draft: true,
+});
 
 const ReportManagement: React.FC = () => {
   const { tab, subtab } = useParams<{ tab?: string; subtab?: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  // Normalize URL route parameter to tab key
-  const normalizeTab = (t?: string): ReportCategory => {
-    if (!t) return "report";
-    const lower = t.toLowerCase();
-    if (lower === "phasewise" || lower === "phase-wise" || lower === "phase") return "phasewise";
-    if (lower === "companies" || lower === "list-of-company" || lower === "company") return "companies";
-    if (lower === "register" || lower === "placement-register") return "register";
-    return "report";
-  };
+  const [departments, setDepartments] =
+    useState<DepartmentOption[]>(DEFAULT_DEPARTMENTS);
+  const [batches, setBatches] = useState<string[]>([
+    "2027",
+    "2026",
+    "2025",
+    "2024",
+  ]);
+  const [existingReports, setExistingReports] = useState<ReportOptionSummary[]>(
+    []
+  );
 
-  const activeTab = normalizeTab(tab);
+  const [selectedBatch, setSelectedBatch] = useState<string>(
+    () => searchParams.get("batch") || "2027"
+  );
+  const [selectedProgram, setSelectedProgram] = useState<string>(
+    () => searchParams.get("program") || "MCA"
+  );
+
+  const activeTab: ReportCategory =
+    tab === "phasewise" || tab === "companies" || tab === "register"
+      ? tab
+      : "report";
+
+  const searchSuffix = `?batch=${encodeURIComponent(
+    selectedBatch
+  )}&program=${encodeURIComponent(selectedProgram)}`;
 
   const handleTabChange = (nextTab: ReportCategory) => {
     if (nextTab === "report") {
-      navigate("/staff/reports");
+      navigate(`/staff/reports${searchSuffix}`);
     } else {
-      navigate(`/staff/reports/${nextTab}`);
+      navigate(`/staff/reports/${nextTab}${searchSuffix}`);
     }
   };
 
-  const [loading, setLoading] = useState<boolean>(true);
-  const [saving, setSaving] = useState<boolean>(false);
-  const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
-
-  // Core application data
-  const [report, setReport] = useState<PlacementReport>(initialReportData);
+  const [report, setReport] = useState<PlacementReport>(() =>
+    createBlankReportDraft(selectedBatch, selectedProgram)
+  );
+  const [reportExistsInDb, setReportExistsInDb] = useState<boolean>(true);
   const [entries, setEntries] = useState<PlacementRegisterEntry[]>([]);
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
   const [phaseReports, setPhaseReports] = useState<PhaseWiseReport[]>([]);
-  const [companiesLoading, setCompaniesLoading] = useState<boolean>(true);
+
+  const [loading, setLoading] = useState(true);
+  const [companiesLoading, setCompaniesLoading] = useState(false);
   const [companiesError, setCompaniesError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [recalculating, setRecalculating] = useState(false);
+  const [lastSaved, setLastSaved] = useState<string | null>(null);
+  const [isPrintOpen, setIsPrintOpen] = useState(false);
+  const [isMasterModalOpen, setIsMasterModalOpen] = useState(false);
 
-  // Fetch report data on mount
-  const loadReportData = async () => {
-    setLoading(true);
-    setCompaniesLoading(true);
-    setCompaniesError(null);
+  const fetchOptions = useCallback(async () => {
     try {
-      // 1. Fetch main report by batch & program
-      try {
-        const res = await apiFetch("/api/reports/reports/by-batch/?batch=2027&program=MCA", {
-          headers: { Accept: "application/json" },
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setReport(data);
-          if (data.register_entries) {
-            setEntries(data.register_entries);
-          }
-          if (data.phase_reports) {
-            setPhaseReports(data.phase_reports);
-          }
+      const res = await apiFetch("/api/reports/options/");
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.departments) && data.departments.length > 0) {
+          setDepartments(data.departments);
         }
-      } catch (rErr) {
-        console.error("Failed to load report by batch:", rErr);
-      }
-
-      // 2. Fetch company master records
-      try {
-        const compRes = await apiFetch("/api/reports/companies/", {
-          headers: { Accept: "application/json" },
-        });
-        if (compRes.ok) {
-          const compData = await compRes.json();
-          const list = toList<CompanyRecord>(compData);
-          setCompanies(list);
-          setCompaniesError(null);
-        } else {
-          const errText = `Failed to load company records (HTTP ${compRes.status}).`;
-          console.error(`Company fetch failed: ${compRes.status} ${compRes.statusText}`);
-          setCompaniesError(errText);
+        if (Array.isArray(data.batches) && data.batches.length > 0) {
+          setBatches(data.batches);
         }
-      } catch (cErr: any) {
-        const msg = cErr?.message || "Network error while loading company records.";
-        console.error("Failed to fetch companies:", cErr);
-        setCompaniesError(msg);
-      } finally {
-        setCompaniesLoading(false);
+        if (Array.isArray(data.reports)) {
+          setExistingReports(data.reports);
+        }
       }
-    } catch (err) {
-      console.error("Failed to load reports from API, using cached state:", err);
-    } finally {
-      setLoading(false);
-      setCompaniesLoading(false);
+    } catch {
+      // Keep default options gracefully
     }
-  };
-
-  useEffect(() => {
-    loadReportData();
   }, []);
 
-  // Save current report, register entries, and phase-wise figures
+  const loadReportData = useCallback(
+    async (targetBatch: string, targetProgram: string) => {
+      setLoading(true);
+      setCompaniesLoading(true);
+      setCompaniesError(null);
+      try {
+        const res = await apiFetch(
+          `/api/reports/reports/by-batch/?batch=${encodeURIComponent(
+            targetBatch
+          )}&program=${encodeURIComponent(targetProgram)}`
+        );
+
+        if (res.ok) {
+          const data: PlacementReport = await res.json();
+          setReport(data);
+          setReportExistsInDb(true);
+          setEntries(data.register_entries || []);
+          setPhaseReports(data.phase_reports || []);
+          if (data.updated_at) {
+            setLastSaved(new Date(data.updated_at).toLocaleTimeString());
+          } else {
+            setLastSaved(null);
+          }
+
+          if (data.company_records && data.company_records.length > 0) {
+            setCompanies(data.company_records);
+          } else if (data.id) {
+            const compRes = await apiFetch(
+              `/api/reports/companies/?report_id=${data.id}`
+            );
+            if (compRes.ok) {
+              const compList = toList<CompanyRecord>(await compRes.json());
+              setCompanies(compList);
+            } else {
+              setCompanies([]);
+            }
+          } else {
+            setCompanies([]);
+          }
+        } else if (res.status === 404) {
+          setReport(createBlankReportDraft(targetBatch, targetProgram));
+          setReportExistsInDb(false);
+          setEntries([]);
+          setPhaseReports([]);
+          setCompanies([]);
+          setLastSaved(null);
+        } else {
+          setCompaniesError(`Failed to load report (HTTP ${res.status})`);
+          toast.error("Failed to fetch report data.");
+        }
+      } catch (err) {
+        console.error("Failed to load report data:", err);
+        setCompaniesError("Network error while loading report.");
+        toast.error("Could not connect to server to fetch report.");
+      } finally {
+        setLoading(false);
+        setCompaniesLoading(false);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    void fetchOptions();
+  }, [fetchOptions]);
+
+  useEffect(() => {
+    void loadReportData(selectedBatch, selectedProgram);
+  }, [selectedBatch, selectedProgram, loadReportData]);
+
+  const handleCohortChange = (nextBatch: string, nextProgram: string) => {
+    setSelectedBatch(nextBatch);
+    setSelectedProgram(nextProgram);
+    setSearchParams({ batch: nextBatch, program: nextProgram });
+  };
+
   const handleSaveDraft = async () => {
     setSaving(true);
     try {
-      const csrfToken = getCookie("csrftoken");
-
-      // 1. Update or create main report
-      const reportEndpoint = report.id
+      const csrfToken = getCookie("csrftoken") || "";
+      const method = report.id ? "PUT" : "POST";
+      const url = report.id
         ? `/api/reports/reports/${report.id}/`
         : "/api/reports/reports/";
-      const reportMethod = report.id ? "PUT" : "POST";
 
-      const reportRes = await apiFetch(reportEndpoint, {
-        method: reportMethod,
+      const payload = {
+        ...report,
+        batch: selectedBatch,
+        program: selectedProgram,
+        is_draft: true,
+      };
+      delete payload.register_entries;
+      delete payload.phase_reports;
+      delete payload.company_records;
+      delete payload.statistics;
+
+      const res = await apiFetch(url, {
+        method,
         headers: {
           "Content-Type": "application/json",
-          "X-CSRFToken": csrfToken || "",
+          "X-CSRFToken": csrfToken,
         },
-        body: JSON.stringify({
-          ...report,
-          is_draft: true,
-        }),
+        body: JSON.stringify(payload),
       });
 
-      let savedReport = report;
-      if (reportRes.ok) {
-        savedReport = await reportRes.json();
-        setReport(savedReport);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.detail || "Failed to save report draft");
       }
 
-      // 2. Bulk update register entries if report id exists
+      const savedReport: PlacementReport = await res.json();
+
       if (savedReport.id) {
-        await apiFetch(`/api/reports/reports/${savedReport.id}/entries/bulk/`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-CSRFToken": csrfToken || "",
-          },
-          body: JSON.stringify({ entries }),
-        });
+        // 1. Persist Placement Register Entries
+        const entryRes = await apiFetch(
+          `/api/reports/reports/${savedReport.id}/entries/bulk/`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRFToken": csrfToken,
+            },
+            body: JSON.stringify({ entries }),
+          }
+        );
+        if (!entryRes.ok) {
+          throw new Error("Failed while saving register entries");
+        }
+
+        // 2. Persist Phase-Wise Reports (Phase I, II, III)
+        if (phaseReports.length > 0) {
+          const phaseRes = await apiFetch(
+            `/api/reports/reports/${savedReport.id}/phases/bulk/`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": csrfToken,
+              },
+              body: JSON.stringify({ phases: phaseReports }),
+            }
+          );
+          if (!phaseRes.ok) {
+            throw new Error("Failed while saving phase-wise reports");
+          }
+        }
+
+        // 3. Persist Company Records scoped to this report
+        const compRes = await apiFetch(
+          `/api/reports/reports/${savedReport.id}/companies/bulk/`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRFToken": csrfToken,
+            },
+            body: JSON.stringify({ companies }),
+          }
+        );
+        if (!compRes.ok) {
+          throw new Error("Failed while saving company records");
+        }
+
+        // Reload fresh computed statistics & nested children
+        await Promise.all([
+          loadReportData(selectedBatch, selectedProgram),
+          fetchOptions(),
+        ]);
       }
 
-      toast.success("Draft saved successfully!");
+      setLastSaved(new Date().toLocaleTimeString());
+      toast.success(
+        `Draft saved for ${selectedProgram} (${selectedBatch})`
+      );
     } catch (err) {
-      console.error("Failed to save draft:", err);
-      toast.error("Could not save report draft");
+      toast.error(
+        err instanceof Error ? err.message : "Error saving report draft"
+      );
     } finally {
       setSaving(false);
     }
   };
 
+  const handleRecalculate = async () => {
+    setRecalculating(true);
+    try {
+      if (report.id) {
+        const res = await apiFetch(
+          `/api/reports/reports/${report.id}/recalculate/`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRFToken": getCookie("csrftoken") || "",
+            },
+            body: JSON.stringify({ overwrite_phase1: true }),
+          }
+        );
+        if (!res.ok) throw new Error("Recalculation failed");
+        const updated: PlacementReport = await res.json();
+        setReport(updated);
+        setEntries(updated.register_entries || []);
+        setPhaseReports(updated.phase_reports || []);
+        if (updated.company_records) {
+          setCompanies(updated.company_records);
+        }
+        toast.success("All Phase-I, Phase-wise & salary statistics recalculated.");
+      } else {
+        const { entries: tagged } = normalizeEntriesWithDualOffers(entries);
+        setEntries(tagged);
+        const rebuiltPhase1 = buildPhase1ProcessesFromEntries(
+          tagged,
+          report.phase1_processes || []
+        );
+        setReport((prev) => ({
+          ...prev,
+          phase1_processes: rebuiltPhase1,
+        }));
+        toast.success("Recalculated dual offers & Phase-I drive metrics locally.");
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to recalculate metrics."
+      );
+    } finally {
+      setRecalculating(false);
+    }
+  };
+
+  const handleSyncAfterEntryChange = async (
+    updatedEntries: PlacementRegisterEntry[]
+  ) => {
+    const { entries: tagged } = normalizeEntriesWithDualOffers(updatedEntries);
+    setEntries(tagged);
+
+    if (report.id) {
+      try {
+        const csrfToken = getCookie("csrftoken") || "";
+        const res = await apiFetch(
+          `/api/reports/reports/${report.id}/entries/bulk/?sync=true&sync_phase1=true`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRFToken": csrfToken,
+            },
+            body: JSON.stringify({ entries: tagged }),
+          }
+        );
+        if (res.ok) {
+          await loadReportData(selectedBatch, selectedProgram);
+          return;
+        }
+      } catch {
+        // Fallback to local sync below
+      }
+    }
+
+    const rebuiltPhase1 = buildPhase1ProcessesFromEntries(
+      tagged,
+      report.phase1_processes || []
+    );
+    setReport((prev) => ({
+      ...prev,
+      phase1_processes: rebuiltPhase1,
+    }));
+  };
+
+  const handleQuickGenerateFromPortalDb = async () => {
+    setRecalculating(true);
+    try {
+      const res = await apiFetch("/api/reports/generate-from-db/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": getCookie("csrftoken") || "",
+        },
+        body: JSON.stringify({
+          batch: selectedBatch,
+          program: selectedProgram,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to sync from portal DB");
+      await Promise.all([
+        loadReportData(selectedBatch, selectedProgram),
+        fetchOptions(),
+      ]);
+      toast.success(
+        `Generated ${selectedProgram} (${selectedBatch}) report from live portal data.`
+      );
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Portal DB generation failed."
+      );
+    } finally {
+      setRecalculating(false);
+    }
+  };
+
+  const handleExportXlsx = async () => {
+    if (!report.id) {
+      toast.error("Please Save Draft or Generate the report before exporting.");
+      return;
+    }
+    try {
+      const res = await fetch(
+        `${SERVER_URL}/api/reports/reports/${report.id}/export-xlsx/`,
+        { credentials: "include" }
+      );
+      if (!res.ok) throw new Error(`Export failed (HTTP ${res.status})`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `TCET_Placement_Report_${report.batch}_${report.program.replace(
+        /[^\w.-]/g,
+        "-"
+      )}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success("Downloaded 4-sheet Excel report with charts.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Export failed.");
+    }
+  };
+
+  const handleUpdateReport = (updated: PlacementReport) => {
+    setReport(updated);
+  };
+
+  const companyNames = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...companies.map((c) => c.company_name),
+          ...entries.map((e) => e.employer_name),
+        ])
+      ).filter(Boolean),
+    [companies, entries]
+  );
+
   return (
-    <div
-      style={{
-        backgroundColor: "#f0f4f8",
-        minHeight: "100vh",
-        padding: "24px 20px",
-        fontFamily: "'Inter', 'Segoe UI', sans-serif",
-        borderRadius: "6px",
-      }}
-    >
-      {/* Page Title & Action Bar */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-4 mb-6 no-print"
-        style={{ borderRadius: "6px" }}
-      >
-        <div>
-          <h1
-            style={{
-              margin: 0,
-              fontSize: "24px",
-              fontWeight: 700,
-              color: "#1a2844",
-            }}
-            className="flex items-center gap-2.5"
-          >
-            <FileBarChart2 className="w-6 h-6 text-blue-600" />
-            Report Management
-          </h1>
-          <p className="text-xs text-gray-500 mt-1">
-            Training & Placement Department — Official Reports, Calculations & Registers
-          </p>
-        </div>
+    <div className="min-h-screen bg-[#f0f4f8] pb-12">
+      {/* Top Action Header matching TCET white card theme */}
+      <div className="bg-white border-b border-slate-200 px-5 py-4 shadow-sm no-print">
+        <div className="max-w-[1440px] mx-auto flex flex-col gap-3">
+          {/* Title Row + Department/Batch Selector + Actions */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-[#153f74] rounded-lg text-white">
+                <FileSpreadsheet className="h-5 w-5" />
+              </div>
+              <div>
+                <h1 className="text-lg font-bold text-slate-900">
+                  Report Management
+                </h1>
+                <p className="text-xs text-slate-500">
+                  Training &amp; Placement Department — Official Department Reports, Charts &amp; Registers
+                </p>
+              </div>
+            </div>
 
-        {/* Action Buttons */}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => setIsPrintModalOpen(true)}
-            className="inline-flex items-center gap-1.5 h-8 px-3.5 bg-white hover:bg-gray-50 active:bg-gray-100 text-gray-700 border border-gray-300 rounded-lg text-xs font-medium shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-          >
-            <Printer className="w-3.5 h-3.5 text-gray-500" />
-            <span>Preview & Print</span>
-          </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {lastSaved && (
+                <span className="text-[11px] text-emerald-700 flex items-center gap-1 mr-1 font-medium">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Saved {lastSaved}
+                </span>
+              )}
 
-          <button
-            onClick={loadReportData}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 h-8 px-3.5 bg-white hover:bg-gray-50 active:bg-gray-100 text-gray-700 border border-gray-300 rounded-lg text-xs font-medium shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            title="Reload from server"
-          >
-            <RotateCcw className={`w-3.5 h-3.5 text-gray-500 ${loading ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setIsMasterModalOpen(true)}
+                className="flex items-center gap-1.5 rounded-lg bg-[#153f74] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0f2f58] shadow-sm transition-colors"
+              >
+                <Upload className="h-3.5 w-3.5" /> Upload Master DB
+              </button>
 
-          <button
-            onClick={handleSaveDraft}
-            disabled={saving}
-            className="inline-flex items-center gap-1.5 h-8 px-4 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white border border-blue-600 rounded-lg text-xs font-medium shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>{saving ? "Saving..." : "Save Draft"}</span>
-          </button>
+              <button
+                type="button"
+                onClick={handleRecalculate}
+                disabled={recalculating || loading}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-50"
+                title="Recalculate Phase-I, Dual Offers, Phase-Wise breakdown & Stats from Register"
+              >
+                <Calculator className="h-3.5 w-3.5 text-[#0059b3]" />
+                {recalculating ? "Calculating..." : "Recalculate"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportXlsx}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                title="Download official 4-sheet Excel workbook with embedded bar charts"
+              >
+                <Download className="h-3.5 w-3.5 text-emerald-700" /> Export .xlsx
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsPrintOpen(true)}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                <Printer className="h-3.5 w-3.5" /> Preview &amp; Print
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  void loadReportData(selectedBatch, selectedProgram);
+                  void fetchOptions();
+                }}
+                disabled={loading}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+                />
+                Refresh
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSaveDraft}
+                disabled={saving}
+                className="flex items-center gap-1.5 rounded-lg bg-[#0059b3] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#153f74] shadow-sm transition-colors disabled:opacity-50"
+              >
+                <Save className="h-3.5 w-3.5" />{" "}
+                {saving ? "Saving..." : "Save Draft"}
+              </button>
+            </div>
+          </div>
+
+          {/* Department + Batch Selector Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/80 px-3.5 py-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-1.5">
+                <label className="text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                  Department:
+                </label>
+                <select
+                  value={selectedProgram}
+                  onChange={(e) =>
+                    handleCohortChange(selectedBatch, e.target.value)
+                  }
+                  className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-[#153f74] focus:border-[#0059b3] focus:outline-none"
+                >
+                  {departments.map((d) => (
+                    <option key={d.code} value={d.code}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <label className="text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                  Batch:
+                </label>
+                <select
+                  value={selectedBatch}
+                  onChange={(e) =>
+                    handleCohortChange(e.target.value, selectedProgram)
+                  }
+                  className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-[#153f74] focus:border-[#0059b3] focus:outline-none"
+                >
+                  {Array.from(new Set([selectedBatch, ...batches])).map((b) => (
+                    <option key={b} value={b}>
+                      {b} Batch
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {existingReports.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                <span className="font-semibold text-slate-500">
+                  Generated Cohorts:
+                </span>
+                {existingReports.slice(0, 8).map((r) => {
+                  const isActive =
+                    r.batch === selectedBatch &&
+                    r.program.toUpperCase() === selectedProgram.toUpperCase();
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => handleCohortChange(r.batch, r.program)}
+                      className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                        isActive
+                          ? "bg-[#153f74] text-white"
+                          : "border border-slate-300 bg-white text-slate-700 hover:border-[#0059b3] hover:text-[#0059b3]"
+                      }`}
+                    >
+                      {r.program} {r.batch}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Empty / New Cohort Notice Bar */}
+          {!loading && !reportExistsInDb && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-3.5 py-2 text-xs text-[#153f74]">
+              <div className="flex items-center gap-2">
+                <Info className="h-4 w-4 shrink-0 text-[#0059b3]" />
+                <span>
+                  No saved report found yet for{" "}
+                  <strong>
+                    {selectedProgram} ({selectedBatch} Batch)
+                  </strong>
+                  . Upload a Master Database, sync from Portal DB, or add entries manually.
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsMasterModalOpen(true)}
+                  className="rounded bg-[#0059b3] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#153f74]"
+                >
+                  Upload Master DB
+                </button>
+                <button
+                  type="button"
+                  onClick={handleQuickGenerateFromPortalDb}
+                  disabled={recalculating}
+                  className="inline-flex items-center gap-1 rounded border border-[#0059b3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0059b3] hover:bg-blue-50 disabled:opacity-50"
+                >
+                  <Database className="h-3 w-3" /> Sync Portal DB
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Top Tab Bar — Simple Horizontal Text Tabs with Moving Blue Underline */}
-      <div className="mt-2 mb-6 no-print">
-        <TextTabs<ReportCategory>
+      {/* Category Navigation Tabs matching Excel's 4 sheets */}
+      <div className="max-w-[1440px] mx-auto px-5 mt-5 no-print">
+        <TextTabs
           tabs={TABS}
           activeKey={activeTab}
           onChange={handleTabChange}
-          idPrefix="report-tab"
+          idPrefix="report-main-tab"
         />
       </div>
 
-      {/* Tab Workspace Content */}
-      <div className="report-tab-content">
-        {activeTab === "report" && (
-          <ReportTab
-            report={report}
-            entries={entries}
-            phaseReports={phaseReports}
-            onUpdateReport={(updated) => setReport(updated)}
-          />
-        )}
+      {/* Main Container */}
+      <div className="max-w-[1440px] mx-auto px-5 mt-5">
+        {loading ? (
+          <div className="bg-white rounded-xl border border-slate-200 p-12 flex flex-col items-center justify-center text-slate-400">
+            <RefreshCw className="h-8 w-8 animate-spin mb-2 text-[#0059b3]" />
+            <p className="text-sm font-medium">
+              Loading {selectedProgram} ({selectedBatch}) Placement Report...
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {activeTab === "report" && (
+              <ReportTab
+                report={report}
+                entries={entries}
+                phaseReports={phaseReports}
+                onUpdateReport={handleUpdateReport}
+              />
+            )}
 
-        {activeTab === "phasewise" && (
-          <PhaseWiseTab
-            report={report}
-            phaseReports={phaseReports}
-            onUpdatePhases={(updated) => setPhaseReports(updated)}
-            subtab={subtab}
-            onSubTabChange={(phaseKey) => {
-              navigate(`/staff/reports/phasewise/${phaseKey}`);
-            }}
-          />
-        )}
+            {activeTab === "phasewise" && (
+              <PhaseWiseTab
+                report={report}
+                phaseReports={phaseReports}
+                onUpdatePhases={setPhaseReports}
+                subtab={subtab}
+                onSubTabChange={(phaseKey) => {
+                  navigate(
+                    `/staff/reports/phasewise/${phaseKey}${searchSuffix}`
+                  );
+                }}
+              />
+            )}
 
-        {activeTab === "companies" && (
-          <ListOfCompanyTab
-            companies={companies}
-            onUpdateCompanies={(updated) => setCompanies(updated)}
-            loading={companiesLoading}
-            error={companiesError}
-            onRetry={loadReportData}
-          />
-        )}
+            {activeTab === "companies" && (
+              <ListOfCompanyTab
+                report={report}
+                companies={companies}
+                onUpdateCompanies={setCompanies}
+                loading={companiesLoading}
+                error={companiesError}
+                onRetry={() => loadReportData(selectedBatch, selectedProgram)}
+              />
+            )}
 
-        {activeTab === "register" && (
-          <PlacementRegisterTab
-            report={report}
-            entries={entries}
-            companyNames={companies.map((c) => c.company_name)}
-            onUpdateEntries={(updated) => setEntries(updated)}
-            onSaveReport={(updated) => setReport(updated)}
-          />
+            {activeTab === "register" && (
+              <PlacementRegisterTab
+                report={report}
+                entries={entries}
+                companyNames={companyNames}
+                onUpdateEntries={setEntries}
+                onSaveReport={handleUpdateReport}
+                onEntriesChangedAndSync={handleSyncAfterEntryChange}
+              />
+            )}
+          </div>
         )}
       </div>
 
-      {/* Print / PDF Modal */}
+      {/* Upload Master Database & Live Portal DB Modal */}
+      <MasterUploadModal
+        open={isMasterModalOpen}
+        onClose={() => setIsMasterModalOpen(false)}
+        departments={departments}
+        batches={batches}
+        currentBatch={selectedBatch}
+        currentProgram={selectedProgram}
+        onSuccessSelectReport={(nextBatch, nextProgram) => {
+          void fetchOptions();
+          handleCohortChange(nextBatch, nextProgram);
+        }}
+      />
+
+      {/* Print Preview Modal */}
       <PrintReportModal
-        isOpen={isPrintModalOpen}
-        onClose={() => setIsPrintModalOpen(false)}
+        isOpen={isPrintOpen}
+        onClose={() => setIsPrintOpen(false)}
         report={report}
         entries={entries}
         companies={companies}

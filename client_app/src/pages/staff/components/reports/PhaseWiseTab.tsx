@@ -1,41 +1,101 @@
-import React, { useState, useMemo, useEffect } from "react";
-import { PhaseWiseReport, PlacementReport, MonthData } from "./types";
-import { Edit3, Save } from "lucide-react";
-import toast from "react-hot-toast";
-import { TextTabs, TabItem } from "./TextTabs";
+import React, { useEffect, useMemo, useState } from "react";
+import { Edit3, Check } from "lucide-react";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+} from "recharts";
+import {
+  PlacementReport,
+  PhaseWiseReport,
+  MonthData,
+  PHASE_MONTHS_MAP,
+} from "./types";
+import { TextTabs } from "./TextTabs";
+
+export type PhaseSubTab = "ALL" | "I" | "II" | "III" | "SUMMARY";
 
 interface Props {
   report: PlacementReport;
   phaseReports: PhaseWiseReport[];
   onUpdatePhases: (phases: PhaseWiseReport[]) => void;
   subtab?: string;
-  onSubTabChange?: (subtab: SubTab) => void;
+  onSubTabChange?: (subtab: PhaseSubTab) => void;
 }
 
-type SubTab = "I" | "II" | "III" | "SUMMARY";
-
-const normalizeSubTab = (st?: string): SubTab => {
-  if (!st) return "I";
+const normalizeSubTab = (st?: string): PhaseSubTab => {
+  if (!st) return "ALL";
   const upper = st.toUpperCase();
+  if (upper === "ALL") return "ALL";
   if (upper === "I" || upper === "PHASE-1" || upper === "PHASE-I" || upper === "PHASE1") return "I";
   if (upper === "II" || upper === "PHASE-2" || upper === "PHASE-II" || upper === "PHASE2") return "II";
   if (upper === "III" || upper === "PHASE-3" || upper === "PHASE-III" || upper === "PHASE3") return "III";
   if (upper === "SUMMARY" || upper === "OVERALL" || upper === "OVERALL-SUMMARY") return "SUMMARY";
-  return "I";
+  return "ALL";
 };
 
-const PHASE_MONTHS: Record<"I" | "II" | "III", string[]> = {
-  I: ["JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"],
-  II: ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY"],
-  III: ["JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"],
-};
-
-const PHASE_TABS: TabItem<SubTab>[] = [
+const PHASE_SUBTABS: { key: PhaseSubTab; label: string }[] = [
+  { key: "ALL", label: "All Phases (Official Sheet)" },
   { key: "I", label: "Phase I (A)" },
   { key: "II", label: "Phase II (B)" },
   { key: "III", label: "Phase III (C)" },
-  { key: "SUMMARY", label: "Overall Summary" },
+  { key: "SUMMARY", label: "Summary & Visual" },
 ];
+
+const DEFAULT_PHASE_LABELS: Record<"I" | "II" | "III", string> = {
+  I: "Phase I (A) — June to December",
+  II: "Phase II (B) — January to March",
+  III: "Phase III (C) — April to May & Off-Campus",
+};
+
+function buildNormalizedPhases(
+  incoming: PhaseWiseReport[],
+  report: PlacementReport
+): PhaseWiseReport[] {
+  const keys: ("I" | "II" | "III")[] = ["I", "II", "III"];
+  return keys.map((phaseKey) => {
+    const found = incoming.find((p) => p.phase === phaseKey);
+    const defaultMonths = PHASE_MONTHS_MAP[phaseKey];
+    const monthly: Record<string, MonthData> = {};
+    for (const m of defaultMonths) {
+      monthly[m] = found?.monthly_data?.[m] || { companies: 0, placed: 0 };
+    }
+    if (found?.monthly_data) {
+      for (const [k, v] of Object.entries(found.monthly_data)) {
+        if (!monthly[k]) {
+          monthly[k] = v || { companies: 0, placed: 0 };
+        }
+      }
+    }
+    return {
+      id: found?.id,
+      report: found?.report ?? report.id,
+      phase: phaseKey,
+      total_admitted: found?.total_admitted ?? (report.admitted_final_year || 0),
+      opt_out: found?.opt_out ?? (phaseKey === "I" ? report.opt_out || 0 : 0),
+      opted_higher_studies: found?.opted_higher_studies ?? 0,
+      interested:
+        found?.interested ?? (phaseKey === "I" ? report.interested || 0 : 0),
+      eligible: found?.eligible ?? (phaseKey === "I" ? report.eligible || 0 : 0),
+      companies_visited:
+        found?.companies_visited ??
+        Object.values(monthly).reduce((s, d) => s + (d.companies || 0), 0),
+      students_placed:
+        found?.students_placed ??
+        Object.values(monthly).reduce((s, d) => s + (d.placed || 0), 0),
+      monthly_data: monthly,
+      off_campus_placed: found?.off_campus_placed ?? 0,
+      due_date: found?.due_date ?? report.due_date ?? null,
+      completion_date: found?.completion_date ?? report.completion_date ?? null,
+      reason_if_late: found?.reason_if_late ?? report.reason_if_late ?? "",
+    };
+  });
+}
 
 export const PhaseWiseTab: React.FC<Props> = ({
   report,
@@ -44,856 +104,484 @@ export const PhaseWiseTab: React.FC<Props> = ({
   subtab,
   onSubTabChange,
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<SubTab>(() => normalizeSubTab(subtab));
-  const [isEditing, setIsEditing] = useState(false);
+  const [internalTab, setInternalTab] = useState<PhaseSubTab>(() =>
+    normalizeSubTab(subtab)
+  );
+  const activeTab: PhaseSubTab = subtab ? normalizeSubTab(subtab) : internalTab;
+  const [editMode, setEditMode] = useState(false);
 
+  const [localPhases, setLocalPhases] = useState<PhaseWiseReport[]>(() =>
+    buildNormalizedPhases(phaseReports, report)
+  );
+
+  // Synchronize when parent reloads data, switches department/batch, or recalculates
   useEffect(() => {
-    if (subtab) {
-      setActiveSubTab(normalizeSubTab(subtab));
-    }
-  }, [subtab]);
+    setLocalPhases(buildNormalizedPhases(phaseReports, report));
+  }, [phaseReports, report.id, report.batch, report.program, report.admitted_final_year, report.opt_out, report.interested, report.eligible]);
 
-  const handleSubTabChange = (key: SubTab) => {
-    setActiveSubTab(key);
-    if (onSubTabChange) {
-      onSubTabChange(key);
-    }
+  const handleTabSwitch = (nextTab: PhaseSubTab) => {
+    setInternalTab(nextTab);
+    onSubTabChange?.(nextTab);
   };
 
-  // Local state for phase reports to enable clerk editing
-  const [localPhases, setLocalPhases] = useState<PhaseWiseReport[]>(phaseReports);
-
-  // Ensure phases I, II, III exist in state
-  const phaseI: PhaseWiseReport = useMemo(() => {
-    return (
-      localPhases.find((p) => p.phase === "I") || {
-        phase: "I" as const,
-        total_admitted: report.admitted_final_year || 125,
-        opt_out: report.opt_out || 4,
-        opted_higher_studies: 0,
-        interested: report.interested || 121,
-        eligible: report.eligible || 117,
-        companies_visited: 19,
-        students_placed: 15,
-        monthly_data: {
-          JUNE: { companies: 2, placed: 3 },
-          JULY: { companies: 0, placed: 0 },
-          AUGUST: { companies: 10, placed: 3 },
-          SEPTEMBER: { companies: 4, placed: 2 },
-          OCTOBER: { companies: 3, placed: 7 },
-          NOVEMBER: { companies: 0, placed: 0 },
-          DECEMBER: { companies: 0, placed: 0 },
-        } as Record<string, MonthData>,
-        off_campus_placed: 0,
-      }
-    );
-  }, [localPhases, report]);
-
-  const phaseII: PhaseWiseReport = useMemo(() => {
-    return (
-      localPhases.find((p) => p.phase === "II") || {
-        phase: "II" as const,
-        total_admitted: report.admitted_final_year || 125,
-        opt_out: 0,
-        opted_higher_studies: 0,
-        interested: 0,
-        eligible: 0,
-        companies_visited: 0,
-        students_placed: 0,
-        monthly_data: {
-          JANUARY: { companies: 0, placed: 0 },
-          FEBRUARY: { companies: 0, placed: 0 },
-          MARCH: { companies: 0, placed: 0 },
-          APRIL: { companies: 0, placed: 0 },
-          MAY: { companies: 0, placed: 0 },
-        } as Record<string, MonthData>,
-        off_campus_placed: 0,
-      }
-    );
-  }, [localPhases, report]);
-
-  const phaseIII: PhaseWiseReport = useMemo(() => {
-    return (
-      localPhases.find((p) => p.phase === "III") || {
-        phase: "III" as const,
-        total_admitted: report.admitted_final_year || 125,
-        opt_out: 0,
-        opted_higher_studies: 0,
-        interested: 0,
-        eligible: 0,
-        companies_visited: 0,
-        students_placed: 0,
-        monthly_data: {
-          JUNE: { companies: 0, placed: 0 },
-          JULY: { companies: 0, placed: 0 },
-          AUGUST: { companies: 0, placed: 0 },
-          SEPTEMBER: { companies: 0, placed: 0 },
-          OCTOBER: { companies: 0, placed: 0 },
-          NOVEMBER: { companies: 0, placed: 0 },
-          DECEMBER: { companies: 0, placed: 0 },
-        } as Record<string, MonthData>,
-        off_campus_placed: 0,
-      }
-    );
-  }, [localPhases, report]);
-
-  // Compute subtotals dynamically
-  const calcSubTotal = (p: PhaseWiseReport, months: string[]) => {
-    let compSum = 0;
-    let placedSum = 0;
-    for (const m of months) {
-      compSum += p.monthly_data?.[m]?.companies || 0;
-      placedSum += p.monthly_data?.[m]?.placed || 0;
-    }
-    const totalPlaced = placedSum + (p.off_campus_placed || 0);
-    const pct = p.interested ? ((totalPlaced / p.interested) * 100).toFixed(2) : "0.00";
-    return { compSum, placedSum, totalPlaced, pct };
+  const commitPhases = (nextPhases: PhaseWiseReport[]) => {
+    setLocalPhases(nextPhases);
+    onUpdatePhases(nextPhases);
   };
 
-  const subI = useMemo(() => calcSubTotal(phaseI, PHASE_MONTHS.I), [phaseI]);
-  const subII = useMemo(() => calcSubTotal(phaseII, PHASE_MONTHS.II), [phaseII]);
-  const subIII = useMemo(() => calcSubTotal(phaseIII, PHASE_MONTHS.III), [phaseIII]);
-
-  const grandTotalPlaced = subI.totalPlaced + subII.totalPlaced + subIII.totalPlaced;
-  const grandTotalCompanies = subI.compSum + subII.compSum + subIII.compSum;
-  const overallPercentage = phaseI.interested
-    ? ((grandTotalPlaced / phaseI.interested) * 100).toFixed(2)
-    : "0.00";
-
-  // Handle month field change
-  const handleMonthChange = (
-    phaseKey: "I" | "II" | "III",
-    month: string,
-    field: "companies" | "placed",
-    value: number
-  ) => {
-    const updated = localPhases.map((p) => {
-      if (p.phase === phaseKey) {
-        const currentMonthData = p.monthly_data?.[month] || { companies: 0, placed: 0 };
-        return {
-          ...p,
-          monthly_data: {
-            ...p.monthly_data,
-            [month]: {
-              ...currentMonthData,
-              [field]: isNaN(value) ? 0 : value,
-            },
-          },
-        };
-      }
-      return p;
-    });
-    setLocalPhases(updated);
-  };
-
-  // Handle general field change (admitted, interested, eligible, etc.)
-  const handleFieldChange = (
+  const updatePhaseField = (
     phaseKey: "I" | "II" | "III",
     field: keyof PhaseWiseReport,
     value: any
   ) => {
-    const updated = localPhases.map((p) => {
-      if (p.phase === phaseKey) {
-        return { ...p, [field]: value };
-      }
-      return p;
-    });
-    setLocalPhases(updated);
+    const next = localPhases.map((p) =>
+      p.phase === phaseKey ? { ...p, [field]: value } : p
+    );
+    commitPhases(next);
   };
 
-  const handleSave = () => {
-    onUpdatePhases(localPhases);
-    setIsEditing(false);
-    toast.success("Phase-wise data saved");
+  const updateMonthlyCell = (
+    phaseKey: "I" | "II" | "III",
+    month: string,
+    metric: "companies" | "placed",
+    rawValue: string
+  ) => {
+    const num = Math.max(0, Number.parseInt(rawValue || "0", 10) || 0);
+    const next = localPhases.map((p) => {
+      if (p.phase !== phaseKey) return p;
+      const updatedMonthly: Record<string, MonthData> = {
+        ...p.monthly_data,
+        [month]: {
+          companies: p.monthly_data?.[month]?.companies || 0,
+          placed: p.monthly_data?.[month]?.placed || 0,
+          [metric]: num,
+        },
+      };
+      const totalCompanies = Object.values(updatedMonthly).reduce(
+        (sum, d) => sum + (d.companies || 0),
+        0
+      );
+      const totalPlaced = Object.values(updatedMonthly).reduce(
+        (sum, d) => sum + (d.placed || 0),
+        0
+      );
+      return {
+        ...p,
+        monthly_data: updatedMonthly,
+        companies_visited: totalCompanies,
+        students_placed: totalPlaced,
+      };
+    });
+    commitPhases(next);
+  };
+
+  const grandTotals = useMemo(() => {
+    const p1 = localPhases.find((p) => p.phase === "I");
+    const p2 = localPhases.find((p) => p.phase === "II");
+    const p3 = localPhases.find((p) => p.phase === "III");
+    const totalCompanies =
+      (p1?.companies_visited || 0) +
+      (p2?.companies_visited || 0) +
+      (p3?.companies_visited || 0);
+    const totalOnCampus =
+      (p1?.students_placed || 0) +
+      (p2?.students_placed || 0) +
+      (p3?.students_placed || 0);
+    const totalOffCampus = p3?.off_campus_placed || 0;
+    const grandPlaced = totalOnCampus + totalOffCampus;
+    const interestedBase =
+      p1?.interested || report.interested || report.admitted_final_year || 0;
+    const pct =
+      interestedBase > 0 ? ((grandPlaced / interestedBase) * 100).toFixed(2) : "0.00";
+    return {
+      totalCompanies,
+      totalOnCampus,
+      totalOffCampus,
+      grandPlaced,
+      interestedBase,
+      pct,
+    };
+  }, [localPhases, report]);
+
+  const phaseChartData = useMemo(
+    () =>
+      localPhases.map((p) => ({
+        name: `Phase ${p.phase}`,
+        Companies: p.companies_visited || 0,
+        Placed: (p.students_placed || 0) + (p.off_campus_placed || 0),
+      })),
+    [localPhases]
+  );
+
+  const renderPhaseTableBlock = (phase: PhaseWiseReport) => {
+    const months = Object.keys(phase.monthly_data || {});
+    const subTotal = (phase.students_placed || 0) + (phase.off_campus_placed || 0);
+    const baseInterested =
+      phase.interested || report.interested || grandTotals.interestedBase || 0;
+    const pct =
+      baseInterested > 0 ? ((subTotal / baseInterested) * 100).toFixed(2) : "0.00";
+
+    const renderNumInput = (
+      val: number,
+      onChange: (v: number) => void,
+      width = "w-14"
+    ) =>
+      editMode ? (
+        <input
+          type="number"
+          min={0}
+          value={val}
+          onChange={(e) => onChange(Math.max(0, Number(e.target.value) || 0))}
+          className={`${width} rounded border border-blue-300 bg-white px-1 py-0.5 text-center text-xs font-semibold`}
+        />
+      ) : (
+        val
+      );
+
+    return (
+      <div key={phase.phase} className="space-y-2 print-avoid-break">
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-[#153f74] px-3.5 py-2 text-white rounded-t-md">
+          <span className="text-xs font-bold tracking-wide">
+            {DEFAULT_PHASE_LABELS[phase.phase]} — {report.program} ({report.batch} Batch)
+          </span>
+          <span className="text-[11px] font-semibold text-blue-100">
+            Sub-total Placed: <strong className="text-white">{subTotal}</strong> ({pct}%)
+          </span>
+        </div>
+
+        <div className="overflow-x-auto rounded-b-md border border-t-0 border-slate-300">
+          <table className="w-full text-[11px] official-excel-table">
+            <thead>
+              <tr className="bg-[#e8f0fe] text-slate-900">
+                <th rowSpan={2} className="text-center">
+                  Admitted
+                </th>
+                <th rowSpan={2} className="text-center">
+                  Opt Out
+                </th>
+                <th rowSpan={2} className="text-center">
+                  Higher Studies
+                </th>
+                <th rowSpan={2} className="text-center">
+                  Interested
+                </th>
+                <th rowSpan={2} className="text-center">
+                  Eligible
+                </th>
+                <th rowSpan={2} className="text-center">
+                  Companies Visited
+                </th>
+                <th rowSpan={2} className="text-center">
+                  Students Placed
+                </th>
+                {months.map((m) => (
+                  <th key={m} colSpan={2} className="text-center">
+                    {m}
+                  </th>
+                ))}
+                {phase.phase === "III" && (
+                  <th rowSpan={2} className="text-center">
+                    Off-Campus Placed
+                  </th>
+                )}
+                <th rowSpan={2} className="text-center">
+                  Sub-Total
+                </th>
+                <th rowSpan={2} className="text-center">
+                  % Placed
+                </th>
+              </tr>
+              <tr className="bg-slate-100 text-slate-700">
+                {months.map((m) => (
+                  <React.Fragment key={m}>
+                    <th className="text-center text-[10px]">Co.</th>
+                    <th className="text-center text-[10px]">Pl.</th>
+                  </React.Fragment>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td className="text-center font-semibold">
+                  {renderNumInput(phase.total_admitted, (v) =>
+                    updatePhaseField(phase.phase, "total_admitted", v)
+                  )}
+                </td>
+                <td className="text-center">
+                  {renderNumInput(phase.opt_out, (v) =>
+                    updatePhaseField(phase.phase, "opt_out", v)
+                  )}
+                </td>
+                <td className="text-center">
+                  {renderNumInput(phase.opted_higher_studies, (v) =>
+                    updatePhaseField(phase.phase, "opted_higher_studies", v)
+                  )}
+                </td>
+                <td className="text-center font-semibold text-[#153f74]">
+                  {renderNumInput(phase.interested, (v) =>
+                    updatePhaseField(phase.phase, "interested", v)
+                  )}
+                </td>
+                <td className="text-center font-semibold">
+                  {renderNumInput(phase.eligible, (v) =>
+                    updatePhaseField(phase.phase, "eligible", v)
+                  )}
+                </td>
+                <td className="text-center font-bold text-[#153f74]">
+                  {renderNumInput(phase.companies_visited, (v) =>
+                    updatePhaseField(phase.phase, "companies_visited", v)
+                  )}
+                </td>
+                <td className="text-center font-bold text-emerald-700">
+                  {renderNumInput(phase.students_placed, (v) =>
+                    updatePhaseField(phase.phase, "students_placed", v)
+                  )}
+                </td>
+                {months.map((m) => {
+                  const md = phase.monthly_data?.[m] || { companies: 0, placed: 0 };
+                  return (
+                    <React.Fragment key={m}>
+                      <td className="text-center">
+                        {editMode ? (
+                          <input
+                            type="number"
+                            min={0}
+                            value={md.companies}
+                            onChange={(e) =>
+                              updateMonthlyCell(phase.phase, m, "companies", e.target.value)
+                            }
+                            className="w-11 rounded border border-blue-300 px-1 py-0.5 text-center text-[11px]"
+                          />
+                        ) : (
+                          md.companies
+                        )}
+                      </td>
+                      <td className="text-center font-semibold text-[#0059b3]">
+                        {editMode ? (
+                          <input
+                            type="number"
+                            min={0}
+                            value={md.placed}
+                            onChange={(e) =>
+                              updateMonthlyCell(phase.phase, m, "placed", e.target.value)
+                            }
+                            className="w-11 rounded border border-blue-300 px-1 py-0.5 text-center text-[11px]"
+                          />
+                        ) : (
+                          md.placed
+                        )}
+                      </td>
+                    </React.Fragment>
+                  );
+                })}
+                {phase.phase === "III" && (
+                  <td className="text-center font-bold text-purple-700">
+                    {renderNumInput(phase.off_campus_placed, (v) =>
+                      updatePhaseField(phase.phase, "off_campus_placed", v)
+                    )}
+                  </td>
+                )}
+                <td className="text-center font-bold bg-slate-50 text-slate-900">
+                  {subTotal}
+                </td>
+                <td className="text-center font-bold bg-blue-50/70 text-[#153f74]">
+                  {pct}%
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 sm:p-8 space-y-6">
-      {/* Official Sheet Header */}
-      <div className="text-center pb-2">
-        <h2 className="text-2xl font-bold tracking-tight text-gray-900">TCET</h2>
-        <h3 className="text-sm font-semibold text-gray-700 mt-1">
-          Phase wise Comparison — Number of Students Placed from Batch {report.batch} onward
-        </h3>
-        {/* Metadata row — pipe-separated with high contrast */}
-        <div className="flex flex-wrap justify-center items-center gap-x-5 gap-y-1.5 text-xs text-gray-600 mt-3 pt-3 border-t border-gray-100 font-sans">
-          <span className="font-medium text-gray-800">TCET/T&amp;P/FRM/IP-06/11</span>
-          <span className="text-gray-300 font-light select-none">|</span>
-          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/60">
-            Revision: B
-          </span>
-          <span className="text-gray-300 font-light select-none">|</span>
+    <div className="official-doc-card rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-5">
+      {/* Official Institutional Header */}
+      <div className="border border-slate-300 rounded-md overflow-hidden">
+        <div className="bg-slate-50 px-4 py-2.5 text-center border-b border-slate-300">
+          <h2 className="text-base font-extrabold tracking-wider text-slate-900">
+            TCET — Phase-wise Placement Comparison
+          </h2>
+          <p className="text-xs font-bold text-[#153f74] mt-0.5">
+            Phase-wise Comparison — Number of Students Placed ({report.program} — {report.batch} Batch)
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-[11px] font-semibold text-slate-700 bg-white">
+          <span>Doc Code: TCET/T&amp;P/FRM/IP-06/11</span>
+          <span>Revision: {report.revision || "B"}</span>
           <span>
-            REF: <span className="font-semibold text-gray-900">{report.report_no || "TCET/ T&P/ REP 96 of 2026"}</span>
-          </span>
-          <span className="text-gray-300 font-light select-none">|</span>
-          <span>
-            Date: <span className="font-semibold text-gray-900">{report.report_date || "16/10/2026"}</span>
+            Grand Placed: <strong className="text-emerald-700">{grandTotals.grandPlaced}</strong> /{" "}
+            {grandTotals.interestedBase} Interested ({grandTotals.pct}%)
           </span>
         </div>
       </div>
 
-      {/* Phase Navigation — Simple Horizontal Text Tabs with Moving Blue Underline */}
-      <div className="flex items-center justify-between border-b border-gray-200 pt-1 pb-0 no-print gap-4">
-        <TextTabs<SubTab>
-          tabs={PHASE_TABS}
-          activeKey={activeSubTab}
-          onChange={handleSubTabChange}
-          idPrefix="phase-subtab"
-          className="border-b-0"
+      {/* Sub-navigation + Edit Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-2 no-print">
+        <TextTabs
+          tabs={PHASE_SUBTABS}
+          activeKey={activeTab}
+          onChange={handleTabSwitch}
+          idPrefix="phasewise-subtab"
         />
 
-        {/* Edit Phase Data action */}
-        <div className="flex items-center gap-2 pb-2 flex-shrink-0">
-          {isEditing ? (
+        <button
+          type="button"
+          onClick={() => setEditMode((prev) => !prev)}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+            editMode
+              ? "bg-emerald-600 text-white hover:bg-emerald-700"
+              : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+          }`}
+        >
+          {editMode ? (
             <>
-              <button
-                onClick={() => setIsEditing(false)}
-                className="inline-flex items-center h-7 px-3 rounded-md text-xs font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors focus:outline-none focus:ring-2 focus:ring-gray-300/50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSave}
-                className="inline-flex items-center gap-1.5 h-7 px-3.5 rounded-md text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-              >
-                <Save className="w-3.5 h-3.5" />
-                <span>Save Changes</span>
-              </button>
+              <Check className="h-3.5 w-3.5" /> Done Editing Phase Data
             </>
           ) : (
-            <button
-              onClick={() => setIsEditing(true)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-600 hover:text-blue-600 transition-colors focus:outline-none py-1 px-2.5 rounded hover:bg-gray-50"
-            >
-              <Edit3 className="w-3.5 h-3.5 text-gray-500" />
-              <span>Edit Phase Data</span>
-            </button>
+            <>
+              <Edit3 className="h-3.5 w-3.5" /> Edit Phase Data
+            </>
           )}
-        </div>
+        </button>
       </div>
 
-      {/* Phase I Tab View */}
-      {activeSubTab === "I" && (
-        <div className="space-y-6 report-tab-content">
-          <div className="flex justify-between items-center border-b border-gray-100 pb-4">
-            <h3 className="text-base font-bold text-gray-900 flex items-center gap-2.5">
-              <span className="w-1 h-5 rounded-full bg-blue-600 inline-block flex-shrink-0"></span>
-              Phase I (A) — 2027 Batch
-            </h3>
-            <span className="text-xs bg-blue-50 text-blue-700 border border-blue-200 px-3.5 py-1 rounded-full font-semibold">
-              Placement: {subI.pct}%
-            </span>
-          </div>
+      {/* Phase Content */}
+      {activeTab === "ALL" && (
+        <div className="space-y-5">
+          {localPhases.map((phase) => renderPhaseTableBlock(phase))}
+        </div>
+      )}
 
-          {/* Key Eligibility Figures — unified horizontal container with subtle dividers */}
-          <div className="border border-gray-200 rounded-xl bg-white p-4 shadow-sm">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-gray-200">
-              <div className="px-4 py-2 lg:first:pl-2">
-                <span className="text-xs text-gray-500 font-medium block">Total Admitted</span>
-                {isEditing ? (
-                  <input
-                    type="number"
-                    value={phaseI.total_admitted}
-                    onChange={(e) =>
-                      handleFieldChange("I", "total_admitted", parseInt(e.target.value) || 0)
-                    }
-                    className="w-full mt-1 p-1 border rounded text-lg font-bold"
-                  />
-                ) : (
-                  <span className="text-2xl font-bold text-gray-900 mt-1 block">{phaseI.total_admitted}</span>
-                )}
-              </div>
+      {(activeTab === "I" || activeTab === "II" || activeTab === "III") && (
+        <div>
+          {localPhases
+            .filter((p) => p.phase === activeTab)
+            .map((phase) => renderPhaseTableBlock(phase))}
+        </div>
+      )}
 
-              <div className="px-4 py-2">
-                <span className="text-xs text-gray-500 font-medium block">Opt Out of Campus</span>
-                {isEditing ? (
-                  <input
-                    type="number"
-                    value={phaseI.opt_out}
-                    onChange={(e) =>
-                      handleFieldChange("I", "opt_out", parseInt(e.target.value) || 0)
-                    }
-                    className="w-full mt-1 p-1 border rounded text-lg font-bold"
-                  />
-                ) : (
-                  <span className="text-2xl font-bold text-gray-900 mt-1 block">{phaseI.opt_out}</span>
-                )}
-              </div>
-
-              <div className="px-4 py-2">
-                <span className="text-xs text-gray-500 font-medium block">Interested in Placement</span>
-                {isEditing ? (
-                  <input
-                    type="number"
-                    value={phaseI.interested}
-                    onChange={(e) =>
-                      handleFieldChange("I", "interested", parseInt(e.target.value) || 0)
-                    }
-                    className="w-full mt-1 p-1 border rounded text-lg font-bold"
-                  />
-                ) : (
-                  <span className="text-2xl font-bold text-gray-900 mt-1 block">{phaseI.interested}</span>
-                )}
-              </div>
-
-              <div className="px-4 py-2">
-                <span className="text-xs text-gray-500 font-medium block">Eligible</span>
-                {isEditing ? (
-                  <input
-                    type="number"
-                    value={phaseI.eligible}
-                    onChange={(e) =>
-                      handleFieldChange("I", "eligible", parseInt(e.target.value) || 0)
-                    }
-                    className="w-full mt-1 p-1 border rounded text-lg font-bold"
-                  />
-                ) : (
-                  <span className="text-2xl font-bold text-gray-900 mt-1 block">{phaseI.eligible}</span>
-                )}
-              </div>
-
-              <div className="px-4 py-2 lg:last:pr-2">
-                <span className="text-xs text-gray-500 font-medium block">Company Visited</span>
-                <span className="text-2xl font-bold text-gray-900 mt-1 block">{subI.compSum}</span>
-              </div>
+      {/* Grand Summary Table & Phase Bar Chart (shown on ALL & SUMMARY) */}
+      {(activeTab === "ALL" || activeTab === "SUMMARY") && (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 print-avoid-break">
+          <div className="lg:col-span-7 overflow-hidden rounded-md border border-slate-300">
+            <div className="bg-[#e8f0fe] px-3.5 py-2 text-xs font-bold text-[#153f74] border-b border-slate-300">
+              Consolidated Phase Summary — {report.program} ({report.batch} Batch)
             </div>
-          </div>
-
-          {/* Monthly Table — reference style */}
-          <div className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-sm">
-            <table className="report-phase-table">
+            <table className="w-full text-xs official-excel-table">
               <thead>
-                <tr>
-                  <th className="text-left w-1/3">Month</th>
-                  <th className="text-center w-1/3">Company Visited</th>
-                  <th className="text-center w-1/3">Students Placed</th>
+                <tr className="bg-slate-50">
+                  <th className="text-left">Phase Category</th>
+                  <th className="text-center">Companies</th>
+                  <th className="text-center">On-Campus</th>
+                  <th className="text-center">Off-Campus</th>
+                  <th className="text-center">Total Placed</th>
+                  <th className="text-center">% of Interested</th>
                 </tr>
               </thead>
               <tbody>
-                {PHASE_MONTHS.I.map((m) => {
-                  const mData = phaseI.monthly_data?.[m] || { companies: 0, placed: 0 };
+                {localPhases.map((p) => {
+                  const sub = (p.students_placed || 0) + (p.off_campus_placed || 0);
+                  const pct =
+                    grandTotals.interestedBase > 0
+                      ? ((sub / grandTotals.interestedBase) * 100).toFixed(2)
+                      : "0.00";
                   return (
-                    <tr key={m}>
-                      <td className="text-gray-800 font-medium text-xs uppercase tracking-wide">{m}</td>
-                      <td className="text-center text-sm">
-                        {isEditing ? (
-                          <input
-                            type="number"
-                            min="0"
-                            value={mData.companies}
-                            onChange={(e) =>
-                              handleMonthChange("I", m, "companies", parseInt(e.target.value) || 0)
-                            }
-                            className="w-20 p-1 border border-gray-300 rounded text-center text-sm font-medium focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                        ) : (
-                          <span className="text-gray-700">{mData.companies}</span>
-                        )}
+                    <tr key={p.phase}>
+                      <td className="font-semibold text-slate-800">
+                        {DEFAULT_PHASE_LABELS[p.phase]}
                       </td>
-                      <td className="text-center text-sm">
-                        {isEditing ? (
-                          <input
-                            type="number"
-                            min="0"
-                            value={mData.placed}
-                            onChange={(e) =>
-                              handleMonthChange("I", m, "placed", parseInt(e.target.value) || 0)
-                            }
-                            className="w-20 p-1 border border-gray-300 rounded text-center text-sm font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                        ) : (
-                          <span className="text-gray-900 font-semibold">{mData.placed}</span>
-                        )}
+                      <td className="text-center">{p.companies_visited}</td>
+                      <td className="text-center">{p.students_placed}</td>
+                      <td className="text-center">{p.off_campus_placed}</td>
+                      <td className="text-center font-bold text-[#153f74]">
+                        {sub}
                       </td>
+                      <td className="text-center">{pct}%</td>
                     </tr>
                   );
                 })}
+                <tr className="bg-blue-50/70 font-bold text-slate-900">
+                  <td>Grand Total (Phase I + II + III)</td>
+                  <td className="text-center text-[#153f74]">
+                    {grandTotals.totalCompanies}
+                  </td>
+                  <td className="text-center">{grandTotals.totalOnCampus}</td>
+                  <td className="text-center">{grandTotals.totalOffCampus}</td>
+                  <td className="text-center text-emerald-700">
+                    {grandTotals.grandPlaced}
+                  </td>
+                  <td className="text-center text-[#0059b3]">
+                    {grandTotals.pct}%
+                  </td>
+                </tr>
               </tbody>
-              <tfoot>
-                <tr className="row-subtotal">
-                  <td className="text-xs font-bold uppercase tracking-wider">SUB TOTAL (A)</td>
-                  <td className="text-center text-sm font-bold text-gray-900">{subI.compSum}</td>
-                  <td className="text-center text-sm font-bold text-gray-900">{subI.placedSum}</td>
-                </tr>
-                <tr className="row-percentage">
-                  <td className="text-xs font-semibold text-gray-800">% of Placement (out of Interested)</td>
-                  <td colSpan={2} className="text-center font-extrabold text-sm text-blue-700">{subI.pct}%</td>
-                </tr>
-              </tfoot>
             </table>
+          </div>
+
+          <div className="lg:col-span-5 rounded-md border border-slate-300 bg-white p-3.5">
+            <h4 className="text-xs font-bold uppercase tracking-wide text-[#153f74] mb-2">
+              Phase-wise Placement Visual ({report.program} — {report.batch})
+            </h4>
+            <div className="h-[200px] w-full min-w-[240px]">
+              <ResponsiveContainer width="100%" height="100%" minWidth={240}>
+                <BarChart
+                  data={phaseChartData}
+                  margin={{ top: 10, right: 12, left: -14, bottom: 2 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#334155" }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#64748b" }} />
+                  <Tooltip contentStyle={{ fontSize: "12px", borderRadius: "6px" }} />
+                  <Legend wrapperStyle={{ fontSize: "11px" }} />
+                  <Bar dataKey="Companies" fill="#153f74" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="Placed" fill="#0059b3" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Phase II Tab View */}
-      {activeSubTab === "II" && (
-        <div className="space-y-6 report-tab-content">
-          <div className="flex justify-between items-center border-b border-gray-100 pb-4">
-            <h3 className="text-base font-bold text-gray-900 flex items-center gap-2.5">
-              <span className="w-1 h-5 rounded-full bg-blue-600 inline-block flex-shrink-0"></span>
-              Phase II (B) — 2027 Batch
-            </h3>
-            <span className="text-xs bg-blue-50 text-blue-700 border border-blue-200 px-3.5 py-1 rounded-full font-semibold">
-              Placement: {subII.pct}%
-            </span>
+      {/* Two-row Official Excel Signatories & Due Date Footer */}
+      <div className="border-t border-slate-200 pt-4 space-y-3 text-xs print-avoid-break">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-center">
+          <div className="rounded border border-slate-200 bg-slate-50/70 p-2.5">
+            <p className="text-[10px] font-bold uppercase text-slate-500">Prepared By</p>
+            <p className="font-bold text-slate-900 mt-0.5">
+              {report.signatories?.clerk?.name || "Rajesh Singh"}
+            </p>
+            <p className="text-slate-600">
+              {report.signatories?.clerk?.designation || "Sr.Clerk"}
+            </p>
           </div>
-
-          {/* Key Eligibility Figures — matching Option 1 horizontal divided row */}
-          <div className="border border-gray-200 rounded-xl bg-white p-4 shadow-sm">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-gray-200">
-              <div className="px-4 py-2 lg:first:pl-2">
-                <span className="text-xs text-gray-500 font-medium block">Total Admitted</span>
-                {isEditing ? (
-                  <input
-                    type="number"
-                    value={phaseII.total_admitted}
-                    onChange={(e) =>
-                      handleFieldChange("II", "total_admitted", parseInt(e.target.value) || 0)
-                    }
-                    className="w-full mt-1 p-1 border rounded text-lg font-bold"
-                  />
-                ) : (
-                  <span className="text-2xl font-bold text-gray-900 mt-1 block">{phaseII.total_admitted}</span>
-                )}
-              </div>
-
-              <div className="px-4 py-2">
-                <span className="text-xs text-gray-500 font-medium block">Opted for Higher Studies</span>
-                {isEditing ? (
-                  <input
-                    type="number"
-                    value={phaseII.opted_higher_studies}
-                    onChange={(e) =>
-                      handleFieldChange("II", "opted_higher_studies", parseInt(e.target.value) || 0)
-                    }
-                    className="w-full mt-1 p-1 border rounded text-lg font-bold"
-                  />
-                ) : (
-                  <span className="text-2xl font-bold text-gray-900 mt-1 block">{phaseII.opted_higher_studies}</span>
-                )}
-              </div>
-
-              <div className="px-4 py-2">
-                <span className="text-xs text-gray-500 font-medium block">Interested in Placement</span>
-                {isEditing ? (
-                  <input
-                    type="number"
-                    value={phaseII.interested}
-                    onChange={(e) =>
-                      handleFieldChange("II", "interested", parseInt(e.target.value) || 0)
-                    }
-                    className="w-full mt-1 p-1 border rounded text-lg font-bold"
-                  />
-                ) : (
-                  <span className="text-2xl font-bold text-gray-900 mt-1 block">{phaseII.interested}</span>
-                )}
-              </div>
-
-              <div className="px-4 py-2">
-                <span className="text-xs text-gray-500 font-medium block">Eligible</span>
-                {isEditing ? (
-                  <input
-                    type="number"
-                    value={phaseII.eligible}
-                    onChange={(e) =>
-                      handleFieldChange("II", "eligible", parseInt(e.target.value) || 0)
-                    }
-                    className="w-full mt-1 p-1 border rounded text-lg font-bold"
-                  />
-                ) : (
-                  <span className="text-2xl font-bold text-gray-900 mt-1 block">{phaseII.eligible}</span>
-                )}
-              </div>
-
-              <div className="px-4 py-2 lg:last:pr-2">
-                <span className="text-xs text-gray-500 font-medium block">Company Visited</span>
-                <span className="text-2xl font-bold text-gray-900 mt-1 block">{subII.compSum}</span>
-              </div>
-            </div>
+          <div className="rounded border border-slate-200 bg-slate-50/70 p-2.5">
+            <p className="text-[10px] font-bold uppercase text-slate-500">Verified By</p>
+            <p className="font-bold text-slate-900 mt-0.5">
+              {report.signatories?.placement_officer?.name || "Ms. Rupali Mane"}
+            </p>
+            <p className="text-slate-600">
+              {report.signatories?.placement_officer?.designation || "Dy.(Placement Officer)"}
+            </p>
           </div>
-
-          {/* Monthly Table — reference style */}
-          <div className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-sm">
-            <table className="report-phase-table">
-              <thead>
-                <tr>
-                  <th className="text-left w-1/3">Month</th>
-                  <th className="text-center w-1/3">Company Visited</th>
-                  <th className="text-center w-1/3">Students Placed</th>
-                </tr>
-              </thead>
-              <tbody>
-                {PHASE_MONTHS.II.map((m) => {
-                  const mData = phaseII.monthly_data?.[m] || { companies: 0, placed: 0 };
-                  return (
-                    <tr key={m}>
-                      <td className="text-gray-800 font-medium text-xs uppercase tracking-wide">{m}</td>
-                      <td className="text-center text-sm">
-                        {isEditing ? (
-                          <input
-                            type="number"
-                            min="0"
-                            value={mData.companies}
-                            onChange={(e) =>
-                              handleMonthChange("II", m, "companies", parseInt(e.target.value) || 0)
-                            }
-                            className="w-20 p-1 border border-gray-300 rounded text-center text-sm font-medium focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                        ) : (
-                          <span className="text-gray-700">{mData.companies}</span>
-                        )}
-                      </td>
-                      <td className="text-center text-sm">
-                        {isEditing ? (
-                          <input
-                            type="number"
-                            min="0"
-                            value={mData.placed}
-                            onChange={(e) =>
-                              handleMonthChange("II", m, "placed", parseInt(e.target.value) || 0)
-                            }
-                            className="w-20 p-1 border border-gray-300 rounded text-center text-sm font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                        ) : (
-                          <span className="text-gray-900 font-semibold">{mData.placed}</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-              <tfoot>
-                <tr className="row-subtotal">
-                  <td className="text-xs font-bold uppercase tracking-wider">SUB TOTAL (B)</td>
-                  <td className="text-center text-sm font-bold text-gray-900">{subII.compSum}</td>
-                  <td className="text-center text-sm font-bold text-gray-900">{subII.placedSum}</td>
-                </tr>
-                <tr className="row-percentage">
-                  <td className="text-xs font-semibold text-gray-800">% of Placement (B)</td>
-                  <td colSpan={2} className="text-center font-extrabold text-sm text-blue-700">{subII.pct}%</td>
-                </tr>
-                <tr className="row-combined">
-                  <td className="text-xs font-bold uppercase tracking-wider">Total (A + B)</td>
-                  <td className="text-center text-sm font-bold text-gray-900">{subI.compSum + subII.compSum}</td>
-                  <td className="text-center text-sm font-bold text-gray-900">{subI.totalPlaced + subII.totalPlaced}</td>
-                </tr>
-              </tfoot>
-            </table>
+          <div className="rounded border border-slate-200 bg-slate-50/70 p-2.5">
+            <p className="text-[10px] font-bold uppercase text-slate-500">Approved By</p>
+            <p className="font-bold text-slate-900 mt-0.5">
+              {report.signatories?.dean?.name || "Dr. Zahir Aalam"}
+            </p>
+            <p className="text-slate-600">
+              {report.signatories?.dean?.designation || "Dean(TP&IL)"}
+            </p>
           </div>
         </div>
-      )}
 
-      {/* Phase III Tab View */}
-      {activeSubTab === "III" && (
-        <div className="space-y-6 report-tab-content">
-          <div className="flex justify-between items-center border-b border-gray-100 pb-4">
-            <h3 className="text-base font-bold text-gray-900 flex items-center gap-2.5">
-              <span className="w-1 h-5 rounded-full bg-blue-600 inline-block flex-shrink-0"></span>
-              Phase III (C) — 2027 Batch
-            </h3>
-            <span className="text-xs bg-blue-50 text-blue-700 border border-blue-200 px-3.5 py-1 rounded-full font-semibold">
-              Placement: {subIII.pct}%
-            </span>
-          </div>
-
-          {/* Key Eligibility Figures — matching Option 1 horizontal divided row */}
-          <div className="border border-gray-200 rounded-xl bg-white p-4 shadow-sm">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-gray-200">
-              <div className="px-4 py-2 lg:first:pl-2">
-                <span className="text-xs text-gray-500 font-medium block">Total Admitted</span>
-                {isEditing ? (
-                  <input
-                    type="number"
-                    value={phaseIII.total_admitted}
-                    onChange={(e) =>
-                      handleFieldChange("III", "total_admitted", parseInt(e.target.value) || 0)
-                    }
-                    className="w-full mt-1 p-1 border rounded text-lg font-bold"
-                  />
-                ) : (
-                  <span className="text-2xl font-bold text-gray-900 mt-1 block">{phaseIII.total_admitted}</span>
-                )}
-              </div>
-
-              <div className="px-4 py-2">
-                <span className="text-xs text-gray-500 font-medium block">Opted for Higher Studies</span>
-                {isEditing ? (
-                  <input
-                    type="number"
-                    value={phaseIII.opted_higher_studies}
-                    onChange={(e) =>
-                      handleFieldChange("III", "opted_higher_studies", parseInt(e.target.value) || 0)
-                    }
-                    className="w-full mt-1 p-1 border rounded text-lg font-bold"
-                  />
-                ) : (
-                  <span className="text-2xl font-bold text-gray-900 mt-1 block">{phaseIII.opted_higher_studies}</span>
-                )}
-              </div>
-
-              <div className="px-4 py-2">
-                <span className="text-xs text-gray-500 font-medium block">Interested in Placement</span>
-                {isEditing ? (
-                  <input
-                    type="number"
-                    value={phaseIII.interested}
-                    onChange={(e) =>
-                      handleFieldChange("III", "interested", parseInt(e.target.value) || 0)
-                    }
-                    className="w-full mt-1 p-1 border rounded text-lg font-bold"
-                  />
-                ) : (
-                  <span className="text-2xl font-bold text-gray-900 mt-1 block">{phaseIII.interested}</span>
-                )}
-              </div>
-
-              <div className="px-4 py-2">
-                <span className="text-xs text-gray-500 font-medium block">Eligible</span>
-                {isEditing ? (
-                  <input
-                    type="number"
-                    value={phaseIII.eligible}
-                    onChange={(e) =>
-                      handleFieldChange("III", "eligible", parseInt(e.target.value) || 0)
-                    }
-                    className="w-full mt-1 p-1 border rounded text-lg font-bold"
-                  />
-                ) : (
-                  <span className="text-2xl font-bold text-gray-900 mt-1 block">{phaseIII.eligible}</span>
-                )}
-              </div>
-
-              <div className="px-4 py-2 lg:last:pr-2">
-                <span className="text-xs text-gray-500 font-medium block">Company Visited</span>
-                <span className="text-2xl font-bold text-gray-900 mt-1 block">{subIII.compSum}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Monthly Table — reference style */}
-          <div className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-sm">
-            <table className="report-phase-table">
-              <thead>
-                <tr>
-                  <th className="text-left w-1/3">Month</th>
-                  <th className="text-center w-1/3">Company Visited</th>
-                  <th className="text-center w-1/3">Students Placed</th>
-                </tr>
-              </thead>
-              <tbody>
-                {PHASE_MONTHS.III.map((m) => {
-                  const mData = phaseIII.monthly_data?.[m] || { companies: 0, placed: 0 };
-                  return (
-                    <tr key={m}>
-                      <td className="text-gray-800 font-medium text-xs uppercase tracking-wide">{m}</td>
-                      <td className="text-center text-sm">
-                        {isEditing ? (
-                          <input
-                            type="number"
-                            min="0"
-                            value={mData.companies}
-                            onChange={(e) =>
-                              handleMonthChange("III", m, "companies", parseInt(e.target.value) || 0)
-                            }
-                            className="w-20 p-1 border border-gray-300 rounded text-center text-sm font-medium focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                        ) : (
-                          <span className="text-gray-700">{mData.companies}</span>
-                        )}
-                      </td>
-                      <td className="text-center text-sm">
-                        {isEditing ? (
-                          <input
-                            type="number"
-                            min="0"
-                            value={mData.placed}
-                            onChange={(e) =>
-                              handleMonthChange("III", m, "placed", parseInt(e.target.value) || 0)
-                            }
-                            className="w-20 p-1 border border-gray-300 rounded text-center text-sm font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                        ) : (
-                          <span className="text-gray-900 font-semibold">{mData.placed}</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-                <tr>
-                  <td className="font-semibold text-gray-800 text-xs uppercase tracking-wide">Off-Campus</td>
-                  <td className="text-center text-gray-400 text-sm">—</td>
-                  <td className="text-center text-sm">
-                    {isEditing ? (
-                      <input
-                        type="number"
-                        min="0"
-                        value={phaseIII.off_campus_placed || 0}
-                        onChange={(e) =>
-                          handleFieldChange("III", "off_campus_placed", parseInt(e.target.value) || 0)
-                        }
-                        className="w-20 p-1 border border-gray-300 rounded text-center font-bold text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
-                      />
-                    ) : (
-                      <span className="font-bold text-gray-900">{phaseIII.off_campus_placed || 0}</span>
-                    )}
-                  </td>
-                </tr>
-              </tbody>
-              <tfoot>
-                <tr className="row-subtotal">
-                  <td className="text-xs font-bold uppercase tracking-wider">SUB TOTAL (C)</td>
-                  <td className="text-center text-sm font-bold text-gray-900">{subIII.compSum}</td>
-                  <td className="text-center text-sm font-bold text-gray-900">{subIII.totalPlaced}</td>
-                </tr>
-                <tr className="row-percentage">
-                  <td className="text-xs font-semibold text-gray-800">% of Placement (C)</td>
-                  <td colSpan={2} className="text-center font-extrabold text-sm text-blue-700">{subIII.pct}%</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-slate-50 px-3.5 py-2 text-[11px] text-slate-600">
+          <span>Due Date: {report.due_date || "—"}</span>
+          <span>Completion Date: {report.completion_date || report.report_date || "—"}</span>
+          <span>Reason (if late): {report.reason_if_late || "N/A"}</span>
         </div>
-      )}
-
-      {/* Overall Summary View */}
-      {activeSubTab === "SUMMARY" && (
-        <div className="space-y-6 report-tab-content">
-          <div className="flex justify-between items-center border-b border-gray-100 pb-4">
-            <div>
-              <h3 className="text-base font-bold text-gray-900 flex items-center gap-2.5">
-                <span className="w-1 h-5 rounded-full bg-blue-600 inline-block flex-shrink-0"></span>
-                Overall Phase-wise Summary — 2027 Batch
-              </h3>
-              <p className="text-xs text-gray-500 mt-1">
-                Cumulative totals across Phase I (A), Phase II (B), and Phase III (C)
-              </p>
-            </div>
-            <span className="text-xs bg-blue-50 text-blue-700 border border-blue-200 px-3.5 py-1 rounded-full font-semibold">
-              Overall Placement: {overallPercentage}%
-            </span>
-          </div>
-
-          {/* Key Overall Figures — matching Option 1 horizontal divided row */}
-          <div className="border border-gray-200 rounded-xl bg-white p-4 shadow-sm">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-gray-200">
-              <div className="px-4 py-2 lg:first:pl-2">
-                <span className="text-xs text-gray-500 font-medium block">Total Placed (A+B+C)</span>
-                <span className="text-2xl font-bold text-gray-900 mt-1 block">{grandTotalPlaced}</span>
-              </div>
-
-              <div className="px-4 py-2">
-                <span className="text-xs text-gray-500 font-medium block">Companies Visited</span>
-                <span className="text-2xl font-bold text-gray-900 mt-1 block">{grandTotalCompanies}</span>
-              </div>
-
-              <div className="px-4 py-2">
-                <span className="text-xs text-gray-500 font-medium block">Overall Placement %</span>
-                <span className="text-2xl font-bold text-blue-600 mt-1 block">{overallPercentage}%</span>
-              </div>
-
-              <div className="px-4 py-2">
-                <span className="text-xs text-gray-500 font-medium block">Total Admitted</span>
-                <span className="text-2xl font-bold text-gray-900 mt-1 block">{phaseI.total_admitted}</span>
-              </div>
-
-              <div className="px-4 py-2 lg:last:pr-2">
-                <span className="text-xs text-gray-500 font-medium block">Interested in Placement</span>
-                <span className="text-2xl font-bold text-gray-900 mt-1 block">{phaseI.interested}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Breakdown Comparison Table */}
-          <div className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-sm">
-            <table className="report-phase-table">
-              <thead>
-                <tr>
-                  <th className="text-left w-2/5">Phase Category</th>
-                  <th className="text-center w-1/5">Company Visited</th>
-                  <th className="text-center w-1/5">Students Placed</th>
-                  <th className="text-center w-1/5">% of Placement</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td className="font-semibold text-gray-900">
-                    Phase I (A) — June to December
-                  </td>
-                  <td className="text-center text-gray-700">{subI.compSum}</td>
-                  <td className="text-center font-semibold text-gray-900">{subI.totalPlaced}</td>
-                  <td className="text-center font-bold text-blue-700">{subI.pct}%</td>
-                </tr>
-                <tr>
-                  <td className="font-semibold text-gray-900">
-                    Phase II (B) — January to May
-                  </td>
-                  <td className="text-center text-gray-700">{subII.compSum}</td>
-                  <td className="text-center font-semibold text-gray-900">{subII.totalPlaced}</td>
-                  <td className="text-center font-bold text-blue-700">{subII.pct}%</td>
-                </tr>
-                <tr>
-                  <td className="font-semibold text-gray-900">
-                    Phase III (C) — June to December + Off-Campus
-                  </td>
-                  <td className="text-center text-gray-700">{subIII.compSum}</td>
-                  <td className="text-center font-semibold text-gray-900">{subIII.totalPlaced}</td>
-                  <td className="text-center font-bold text-blue-700">{subIII.pct}%</td>
-                </tr>
-              </tbody>
-              <tfoot>
-                <tr className="row-grandtotal">
-                  <td className="uppercase tracking-wider">Grand Total (A + B + C)</td>
-                  <td className="text-center text-sm">{grandTotalCompanies}</td>
-                  <td className="text-center font-extrabold text-sm text-gray-900">
-                    {grandTotalPlaced}
-                  </td>
-                  <td className="text-center font-extrabold text-sm text-blue-700">{overallPercentage}%</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-
-          {/* Signatories Block from Template */}
-          <div className="bg-gray-50/70 p-5 rounded-xl border border-gray-200 text-xs space-y-4">
-            <h4 className="font-bold text-gray-800 border-b border-gray-200 pb-2">Approval Signatories</h4>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-1">
-              <div className="bg-white border border-gray-200 p-3 rounded-lg text-center shadow-xs">
-                <div className="font-bold text-gray-900">(Rajesh Singh)</div>
-                <div className="text-gray-500 text-[11px] mt-0.5">Sr.Clerk</div>
-                <div className="text-gray-400 text-[11px] mt-2">Date: 16/10/2026</div>
-              </div>
-              <div className="bg-white border border-gray-200 p-3 rounded-lg text-center shadow-xs">
-                <div className="font-bold text-gray-900">(Ms. Rupali Mane)</div>
-                <div className="text-gray-500 text-[11px] mt-0.5">Dy. (Placement Officer)</div>
-                <div className="text-gray-400 text-[11px] mt-2">Date: 16/10/2026</div>
-              </div>
-              <div className="bg-white border border-gray-200 p-3 rounded-lg text-center shadow-xs">
-                <div className="font-bold text-gray-900">(Dr. Zahir Aalam)</div>
-                <div className="text-gray-500 text-[11px] mt-0.5">Dean (TP&IL)</div>
-                <div className="text-gray-400 text-[11px] mt-2">Date: 16/10/2026</div>
-              </div>
-              <div className="bg-white border border-gray-200 p-3 rounded-lg text-center shadow-xs">
-                <div className="font-bold text-gray-900">(Dr. R.R. Sedamkar)</div>
-                <div className="text-gray-500 text-[11px] mt-0.5">Vice-Principal</div>
-                <div className="text-gray-400 text-[11px] mt-2">Date: 16/10/2026</div>
-              </div>
-            </div>
-
-            <div className="text-gray-600 space-y-1 pt-2 border-t border-gray-200 text-[11px]">
-              <div>
-                <strong className="text-gray-700">Due Date:</strong> 19/10/2026
-              </div>
-              <div>
-                <strong className="text-gray-700">Completion Date:</strong> 16/10/2026
-              </div>
-              <div>
-                <strong className="text-gray-700">If not Completed as per the due date (Reason):</strong> Capgemini result Declared as on 16/10/2026
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      </div>
     </div>
   );
 };

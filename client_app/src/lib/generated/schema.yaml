@@ -1065,26 +1065,84 @@ paths:
           description: No response body
   /api/reports/companies/:
     get:
-      operationId: reports_companies_retrieve
+      operationId: reports_companies_list
+      parameters:
+      - in: query
+        name: current_batch_only
+        schema:
+          type: string
+      - in: query
+        name: program
+        schema:
+          type: string
+      - in: query
+        name: report_id
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
       tags:
       - reports
       security:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CompanyRecord'
+          description: ''
     post:
       operationId: reports_companies_create
+      parameters:
+      - in: query
+        name: current_batch_only
+        schema:
+          type: string
+      - in: query
+        name: program
+        schema:
+          type: string
+      - in: query
+        name: report_id
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
       tags:
       - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyRecordRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CompanyRecordRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CompanyRecordRequest'
+        required: true
       security:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CompanyRecord'
+          description: ''
   /api/reports/companies/{id}/:
     get:
-      operationId: reports_companies_retrieve_2
+      operationId: reports_companies_retrieve
       parameters:
       - in: path
         name: id
@@ -1097,7 +1155,11 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyRecord'
+          description: ''
     put:
       operationId: reports_companies_update
       parameters:
@@ -1108,11 +1170,27 @@ paths:
         required: true
       tags:
       - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyRecordRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CompanyRecordRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CompanyRecordRequest'
+        required: true
       security:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyRecord'
+          description: ''
     patch:
       operationId: reports_companies_partial_update
       parameters:
@@ -1123,11 +1201,26 @@ paths:
         required: true
       tags:
       - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedCompanyRecordRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedCompanyRecordRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedCompanyRecordRequest'
       security:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyRecord'
+          description: ''
     delete:
       operationId: reports_companies_destroy
       parameters:
@@ -1143,28 +1236,288 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/reports/generate-from-db/:
+    post:
+      operationId: reports_generate_from_db_create
+      description: Generate/refresh a 4-sheet report directly from live portal Student,
+        Offer, and Drive records.
+      tags:
+      - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerateFromDbRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GenerateFromDbRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GenerateFromDbRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/reports/master-upload/{job_id}/cancel/:
+    post:
+      operationId: reports_master_upload_cancel_create
+      description: Cancel an in-progress chunked upload and clean up temporary chunks.
+      parameters:
+      - in: path
+        name: job_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - reports
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MasterReportUploadJob'
+          description: ''
+  /api/reports/master-upload/{job_id}/chunk/{chunk_index}/:
+    post:
+      operationId: reports_master_upload_chunk_create
+      description: Receive one binary or multipart chunk without holding DB row locks
+        across parallel workers.
+      parameters:
+      - in: path
+        name: chunk_index
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: job_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - reports
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: string
+              format: binary
+          application/x-www-form-urlencoded:
+            schema:
+              type: string
+              format: binary
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    put:
+      operationId: reports_master_upload_chunk_update
+      description: Receive one binary or multipart chunk without holding DB row locks
+        across parallel workers.
+      parameters:
+      - in: path
+        name: chunk_index
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: job_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - reports
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: string
+              format: binary
+          application/x-www-form-urlencoded:
+            schema:
+              type: string
+              format: binary
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/reports/master-upload/{job_id}/complete/:
+    post:
+      operationId: reports_master_upload_complete_create
+      description: Assemble uploaded chunks, validate file signature, and enqueue
+        background parser & calculation.
+      parameters:
+      - in: path
+        name: job_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - reports
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MasterReportUploadJob'
+          description: ''
+  /api/reports/master-upload/{job_id}/status/:
+    get:
+      operationId: reports_master_upload_status_retrieve
+      description: Poll status and calculated department report summaries for an upload
+        job.
+      parameters:
+      - in: path
+        name: job_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - reports
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MasterReportUploadJob'
+          description: ''
+  /api/reports/master-upload/init/:
+    post:
+      operationId: reports_master_upload_init_create
+      description: Initialize a <=500 MB chunked master database upload job.
+      tags:
+      - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MasterUploadInitRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MasterUploadInitRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MasterUploadInitRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MasterReportUploadJob'
+          description: ''
+  /api/reports/options/:
+    get:
+      operationId: reports_options_retrieve
+      description: Return canonical TCET departments, available batches, and existing
+        report summaries.
+      tags:
+      - reports
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/reports/reports/:
     get:
-      operationId: reports_reports_retrieve
+      operationId: reports_reports_list
+      parameters:
+      - in: query
+        name: batch
+        schema:
+          type: string
+      - in: query
+        name: program
+        schema:
+          type: string
       tags:
       - reports
       security:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PlacementReportList'
+          description: ''
     post:
       operationId: reports_reports_create
+      parameters:
+      - in: query
+        name: batch
+        schema:
+          type: string
+      - in: query
+        name: program
+        schema:
+          type: string
       tags:
       - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlacementReportRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PlacementReportRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PlacementReportRequest'
+        required: true
       security:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PlacementReportList'
+          description: ''
   /api/reports/reports/{id}/:
     get:
-      operationId: reports_reports_retrieve_2
+      operationId: reports_reports_retrieve
       parameters:
       - in: path
         name: id
@@ -1177,7 +1530,11 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacementReport'
+          description: ''
     put:
       operationId: reports_reports_update
       parameters:
@@ -1188,11 +1545,27 @@ paths:
         required: true
       tags:
       - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlacementReportRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PlacementReportRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PlacementReportRequest'
+        required: true
       security:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacementReport'
+          description: ''
     patch:
       operationId: reports_reports_partial_update
       parameters:
@@ -1203,11 +1576,26 @@ paths:
         required: true
       tags:
       - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedPlacementReportRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedPlacementReportRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedPlacementReportRequest'
       security:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacementReport'
+          description: ''
     delete:
       operationId: reports_reports_destroy
       parameters:
@@ -1223,9 +1611,43 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/reports/reports/{report_pk}/companies/bulk/:
+    post:
+      operationId: reports_reports_companies_bulk_create
+      description: Replace all CompanyRecord rows scoped to the given report.
+      parameters:
+      - in: path
+        name: report_pk
+        schema:
+          type: integer
+        required: true
+      tags:
+      - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyRecordsBulkRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CompanyRecordsBulkRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CompanyRecordsBulkRequestRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CompanyRecord'
+          description: ''
   /api/reports/reports/{report_pk}/entries/:
     get:
-      operationId: reports_reports_entries_retrieve
+      operationId: reports_reports_entries_list
       parameters:
       - in: path
         name: report_pk
@@ -1238,7 +1660,13 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PlacementRegisterEntry'
+          description: ''
     post:
       operationId: reports_reports_entries_create
       parameters:
@@ -1249,14 +1677,32 @@ paths:
         required: true
       tags:
       - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlacementRegisterEntryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PlacementRegisterEntryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PlacementRegisterEntryRequest'
+        required: true
       security:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PlacementRegisterEntry'
+          description: ''
   /api/reports/reports/{report_pk}/entries/{id}/:
     get:
-      operationId: reports_reports_entries_retrieve_2
+      operationId: reports_reports_entries_retrieve
       parameters:
       - in: path
         name: id
@@ -1274,7 +1720,11 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacementRegisterEntry'
+          description: ''
     put:
       operationId: reports_reports_entries_update
       parameters:
@@ -1290,11 +1740,27 @@ paths:
         required: true
       tags:
       - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlacementRegisterEntryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PlacementRegisterEntryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PlacementRegisterEntryRequest'
+        required: true
       security:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacementRegisterEntry'
+          description: ''
     patch:
       operationId: reports_reports_entries_partial_update
       parameters:
@@ -1310,11 +1776,26 @@ paths:
         required: true
       tags:
       - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedPlacementRegisterEntryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedPlacementRegisterEntryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedPlacementRegisterEntryRequest'
       security:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacementRegisterEntry'
+          description: ''
     delete:
       operationId: reports_reports_entries_destroy
       parameters:
@@ -1347,14 +1828,33 @@ paths:
         required: true
       tags:
       - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterEntriesBulkRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegisterEntriesBulkRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegisterEntriesBulkRequestRequest'
       security:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
-  /api/reports/reports/{report_pk}/phases/:
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PlacementRegisterEntry'
+          description: ''
+  /api/reports/reports/{report_pk}/export-xlsx/:
     get:
-      operationId: reports_reports_phases_retrieve
+      operationId: reports_reports_export_xlsx_retrieve
+      description: Export the official 4-sheet Excel (.xlsx) workbook with embedded
+        statistics bar charts.
       parameters:
       - in: path
         name: report_pk
@@ -1367,7 +1867,34 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/reports/reports/{report_pk}/phases/:
+    get:
+      operationId: reports_reports_phases_list
+      parameters:
+      - in: path
+        name: report_pk
+        schema:
+          type: integer
+        required: true
+      tags:
+      - reports
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PhaseWiseReport'
+          description: ''
     post:
       operationId: reports_reports_phases_create
       parameters:
@@ -1378,14 +1905,32 @@ paths:
         required: true
       tags:
       - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhaseWiseReportRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PhaseWiseReportRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PhaseWiseReportRequest'
+        required: true
       security:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PhaseWiseReport'
+          description: ''
   /api/reports/reports/{report_pk}/phases/{id}/:
     get:
-      operationId: reports_reports_phases_retrieve_2
+      operationId: reports_reports_phases_retrieve
       parameters:
       - in: path
         name: id
@@ -1403,7 +1948,11 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhaseWiseReport'
+          description: ''
     put:
       operationId: reports_reports_phases_update
       parameters:
@@ -1419,11 +1968,27 @@ paths:
         required: true
       tags:
       - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhaseWiseReportRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PhaseWiseReportRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PhaseWiseReportRequest'
+        required: true
       security:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhaseWiseReport'
+          description: ''
     patch:
       operationId: reports_reports_phases_partial_update
       parameters:
@@ -1439,22 +2004,122 @@ paths:
         required: true
       tags:
       - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedPhaseWiseReportRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedPhaseWiseReportRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedPhaseWiseReportRequest'
       security:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhaseWiseReport'
+          description: ''
+  /api/reports/reports/{report_pk}/phases/bulk/:
+    post:
+      operationId: reports_reports_phases_bulk_create
+      description: Upsert Phase I, II, and III reports for a PlacementReport.
+      parameters:
+      - in: path
+        name: report_pk
+        schema:
+          type: integer
+        required: true
+      tags:
+      - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhaseWiseBulkRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PhaseWiseBulkRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PhaseWiseBulkRequestRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PhaseWiseReport'
+          description: ''
+  /api/reports/reports/{report_pk}/recalculate/:
+    post:
+      operationId: reports_reports_recalculate_create
+      description: Recalculate Dual Offers, Phase-I processes, Phase-Wise breakdown,
+        and Company records from Register.
+      parameters:
+      - in: path
+        name: report_pk
+        schema:
+          type: integer
+        required: true
+      tags:
+      - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacementReport'
+          description: ''
   /api/reports/reports/by-batch/:
     get:
       operationId: reports_reports_by_batch_retrieve
-      description: Get report by batch+program, or return 404.
+      description: Get report by batch + program (case-insensitive fallback), or return
+        404.
+      parameters:
+      - in: query
+        name: batch
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: program
+        schema:
+          type: string
       tags:
       - reports
       security:
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacementReport'
+          description: ''
   /api/staff/bulk-import/history/:
     get:
       operationId: staff_bulk_import_history_retrieve
@@ -2980,6 +3645,14 @@ components:
     BlankEnum:
       enum:
       - ''
+    CampusOnOffEnum:
+      enum:
+      - 'ON'
+      - 'OFF'
+      type: string
+      description: |-
+        * `ON` - On Campus
+        * `OFF` - Off Campus
     CardEnum:
       enum:
       - Green
@@ -3006,6 +3679,87 @@ components:
         * `placement` - Placement
         * `internship` - Internship
         * `resource` - Resource
+    CompanyRecord:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        company_name:
+          type: string
+          maxLength: 255
+        first_visit_year:
+          type: string
+          maxLength: 10
+        mnc_status:
+          oneOf:
+          - $ref: '#/components/schemas/MncStatusEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        criteria_yes_no:
+          type: string
+          maxLength: 5
+        technical_yes_no:
+          type: string
+          maxLength: 5
+        batch_data: {}
+        notes:
+          type: string
+        is_current_batch:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        report:
+          type: integer
+          nullable: true
+      required:
+      - company_name
+      - created_at
+      - id
+      - updated_at
+    CompanyRecordRequest:
+      type: object
+      properties:
+        company_name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        first_visit_year:
+          type: string
+          maxLength: 10
+        mnc_status:
+          oneOf:
+          - $ref: '#/components/schemas/MncStatusEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        criteria_yes_no:
+          type: string
+          maxLength: 5
+        technical_yes_no:
+          type: string
+          maxLength: 5
+        batch_data: {}
+        notes:
+          type: string
+        is_current_batch:
+          type: boolean
+        report:
+          type: integer
+          nullable: true
+      required:
+      - company_name
+    CompanyRecordsBulkRequestRequest:
+      type: object
+      properties:
+        companies:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
     ConsentEnum:
       enum:
       - placement
@@ -3141,6 +3895,16 @@ components:
       - training_performance
       - uid
       - user
+    EmployerCategoryEnum:
+      enum:
+      - CAT-1
+      - CAT-2
+      - CAT-3
+      type: string
+      description: |-
+        * `CAT-1` - CAT-1 (Super Dream)
+        * `CAT-2` - CAT-2 (Dream)
+        * `CAT-3` - CAT-3 (Normal)
     FormData:
       type: object
       description: 'A drive: the company, its notice and its roles, written in one
@@ -3250,6 +4014,28 @@ components:
       - min_tenth_marks
       - name
       - notice
+    GenerateFromDbRequestRequest:
+      type: object
+      properties:
+        batch:
+          type: string
+          minLength: 1
+          maxLength: 50
+        program:
+          type: string
+          minLength: 1
+          default: ALL
+          maxLength: 50
+      required:
+      - batch
+    ImportModeEnum:
+      enum:
+      - replace
+      - merge
+      type: string
+      description: |-
+        * `replace` - replace
+        * `merge` - merge
     InterestedStudentApplication:
       type: object
       properties:
@@ -3299,7 +4085,7 @@ components:
           maxLength: 100
         total_hours:
           type: integer
-          maximum: 4294967295
+          maximum: 9223372036854775807
           minimum: 0
           format: int64
         start_date:
@@ -3354,6 +4140,131 @@ components:
       - role
       - salary
       - skills
+    MasterReportUploadJob:
+      type: object
+      description: Serializer for chunked master database upload job state.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        file_name:
+          type: string
+          readOnly: true
+        file_size:
+          type: integer
+          readOnly: true
+        total_chunks:
+          type: integer
+          readOnly: true
+        received_chunks:
+          readOnly: true
+        target_batch:
+          type: string
+          readOnly: true
+        target_program:
+          type: string
+          readOnly: true
+        import_mode:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/MasterReportUploadJobStatusEnum'
+          readOnly: true
+        progress_pct:
+          type: integer
+          readOnly: true
+        progress_message:
+          type: string
+          readOnly: true
+        summary:
+          readOnly: true
+        error_message:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        completed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - completed_at
+      - created_at
+      - error_message
+      - file_name
+      - file_size
+      - id
+      - import_mode
+      - progress_message
+      - progress_pct
+      - received_chunks
+      - status
+      - summary
+      - target_batch
+      - target_program
+      - total_chunks
+      - updated_at
+    MasterReportUploadJobStatusEnum:
+      enum:
+      - UPLOADING
+      - PROCESSING
+      - COMPLETED
+      - FAILED
+      type: string
+      description: |-
+        * `UPLOADING` - Uploading Chunks
+        * `PROCESSING` - Processing & Calculating
+        * `COMPLETED` - Completed
+        * `FAILED` - Failed
+    MasterUploadInitRequest:
+      type: object
+      properties:
+        file_name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        file_size:
+          type: integer
+          maximum: 524288000
+          minimum: 1
+        total_chunks:
+          type: integer
+          maximum: 2000
+          minimum: 1
+        target_batch:
+          type: string
+          default: ''
+          maxLength: 50
+        target_program:
+          type: string
+          default: AUTO
+          maxLength: 50
+        import_mode:
+          allOf:
+          - $ref: '#/components/schemas/ImportModeEnum'
+          default: replace
+      required:
+      - file_name
+      - file_size
+      - total_chunks
+    MncStatusEnum:
+      enum:
+      - MNCs
+      - Indian Company
+      type: string
+      description: |-
+        * `MNCs` - MNCs
+        * `Indian Company` - Indian Company
+        * `` - —
     NotInterestedStudentApplication:
       type: object
       properties:
@@ -3436,7 +4347,7 @@ components:
           maxLength: 50
         version_count:
           type: integer
-          maximum: 4294967295
+          maximum: 9223372036854775807
           minimum: 0
           format: int64
         custom_data: {}
@@ -3539,7 +4450,7 @@ components:
           maxLength: 50
         version_count:
           type: integer
-          maximum: 4294967295
+          maximum: 9223372036854775807
           minimum: 0
           format: int64
         custom_data: {}
@@ -3852,6 +4763,34 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StudentAnalytics'
+    PatchedCompanyRecordRequest:
+      type: object
+      properties:
+        company_name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        first_visit_year:
+          type: string
+          maxLength: 10
+        mnc_status:
+          oneOf:
+          - $ref: '#/components/schemas/MncStatusEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        criteria_yes_no:
+          type: string
+          maxLength: 5
+        technical_yes_no:
+          type: string
+          maxLength: 5
+        batch_data: {}
+        notes:
+          type: string
+        is_current_batch:
+          type: boolean
+        report:
+          type: integer
+          nullable: true
     PatchedFormDataRequest:
       type: object
       description: 'A drive: the company, its notice and its roles, written in one
@@ -3961,7 +4900,7 @@ components:
           maxLength: 50
         version_count:
           type: integer
-          maximum: 4294967295
+          maximum: 9223372036854775807
           minimum: 0
           format: int64
         custom_data: {}
@@ -3982,6 +4921,188 @@ components:
           type: string
           format: uuid
           nullable: true
+    PatchedPhaseWiseReportRequest:
+      type: object
+      properties:
+        phase:
+          $ref: '#/components/schemas/PhaseEnum'
+        total_admitted:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        opt_out:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        opted_higher_studies:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        interested:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        eligible:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        companies_visited:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        students_placed:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        monthly_data: {}
+        off_campus_placed:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        due_date:
+          type: string
+          format: date
+          nullable: true
+        completion_date:
+          type: string
+          format: date
+          nullable: true
+        reason_if_late:
+          type: string
+        report:
+          type: integer
+    PatchedPlacementRegisterEntryRequest:
+      type: object
+      properties:
+        sr_no:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        branch:
+          type: string
+          minLength: 1
+          maxLength: 50
+        division:
+          type: string
+          maxLength: 10
+        tnp_uid:
+          type: string
+          minLength: 1
+          maxLength: 100
+        student_name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        employer_visit_date:
+          type: string
+          maxLength: 100
+        employer_category:
+          $ref: '#/components/schemas/EmployerCategoryEnum'
+        placement_type:
+          $ref: '#/components/schemas/PlacementTypeEnum'
+        employer_name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        stipend_offered:
+          type: string
+          maxLength: 50
+        salary_lpa:
+          type: number
+          format: double
+          nullable: true
+        num_offers:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        remark:
+          type: string
+        dual_offer:
+          type: boolean
+        campus_on_off:
+          $ref: '#/components/schemas/CampusOnOffEnum'
+        date_of_joining:
+          type: string
+          format: date
+          nullable: true
+        report:
+          type: integer
+    PatchedPlacementReportRequest:
+      type: object
+      properties:
+        batch:
+          type: string
+          minLength: 1
+          maxLength: 50
+        program:
+          type: string
+          minLength: 1
+          default: MCA
+          maxLength: 50
+        ref_no:
+          type: string
+          maxLength: 100
+        report_no:
+          type: string
+          maxLength: 100
+        revision:
+          $ref: '#/components/schemas/RevisionEnum'
+        report_date:
+          type: string
+          format: date
+          nullable: true
+        admitted_final_year:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        opt_out:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        interested:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        eligible:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        not_eligible:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        due_date:
+          type: string
+          format: date
+          nullable: true
+        completion_date:
+          type: string
+          format: date
+          nullable: true
+        reason_if_late:
+          type: string
+        signatories: {}
+        copy_to: {}
+        phase1_processes: {}
+        extra_metadata: {}
+        is_draft:
+          type: boolean
     PatchedStudentRequest:
       type: object
       properties:
@@ -4050,6 +5171,158 @@ components:
           type: boolean
         joined_company:
           type: boolean
+    PhaseEnum:
+      enum:
+      - I
+      - II
+      - III
+      type: string
+      description: |-
+        * `I` - Phase I (A)
+        * `II` - Phase II (B)
+        * `III` - Phase III (C)
+    PhaseWiseBulkRequestRequest:
+      type: object
+      properties:
+        phases:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+    PhaseWiseReport:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        sub_total:
+          type: string
+          readOnly: true
+        placement_percentage:
+          type: string
+          readOnly: true
+        phase:
+          $ref: '#/components/schemas/PhaseEnum'
+        total_admitted:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        opt_out:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        opted_higher_studies:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        interested:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        eligible:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        companies_visited:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        students_placed:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        monthly_data: {}
+        off_campus_placed:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        due_date:
+          type: string
+          format: date
+          nullable: true
+        completion_date:
+          type: string
+          format: date
+          nullable: true
+        reason_if_late:
+          type: string
+        report:
+          type: integer
+      required:
+      - id
+      - phase
+      - placement_percentage
+      - report
+      - sub_total
+    PhaseWiseReportRequest:
+      type: object
+      properties:
+        phase:
+          $ref: '#/components/schemas/PhaseEnum'
+        total_admitted:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        opt_out:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        opted_higher_studies:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        interested:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        eligible:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        companies_visited:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        students_placed:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        monthly_data: {}
+        off_campus_placed:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        due_date:
+          type: string
+          format: date
+          nullable: true
+        completion_date:
+          type: string
+          format: date
+          nullable: true
+        reason_if_late:
+          type: string
+        report:
+          type: integer
+      required:
+      - phase
+      - report
     PlacementCompanyProgress:
       type: object
       properties:
@@ -4068,6 +5341,374 @@ components:
         final_result:
           type: string
           maxLength: 100
+    PlacementRegisterEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        sr_no:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        branch:
+          type: string
+          maxLength: 50
+        division:
+          type: string
+          maxLength: 10
+        tnp_uid:
+          type: string
+          maxLength: 100
+        student_name:
+          type: string
+          maxLength: 255
+        employer_visit_date:
+          type: string
+          maxLength: 100
+        employer_category:
+          $ref: '#/components/schemas/EmployerCategoryEnum'
+        placement_type:
+          $ref: '#/components/schemas/PlacementTypeEnum'
+        employer_name:
+          type: string
+          maxLength: 255
+        stipend_offered:
+          type: string
+          maxLength: 50
+        salary_lpa:
+          type: number
+          format: double
+          nullable: true
+        num_offers:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        remark:
+          type: string
+        dual_offer:
+          type: boolean
+        campus_on_off:
+          $ref: '#/components/schemas/CampusOnOffEnum'
+        date_of_joining:
+          type: string
+          format: date
+          nullable: true
+        report:
+          type: integer
+      required:
+      - branch
+      - employer_name
+      - id
+      - report
+      - sr_no
+      - student_name
+      - tnp_uid
+    PlacementRegisterEntryRequest:
+      type: object
+      properties:
+        sr_no:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        branch:
+          type: string
+          minLength: 1
+          maxLength: 50
+        division:
+          type: string
+          maxLength: 10
+        tnp_uid:
+          type: string
+          minLength: 1
+          maxLength: 100
+        student_name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        employer_visit_date:
+          type: string
+          maxLength: 100
+        employer_category:
+          $ref: '#/components/schemas/EmployerCategoryEnum'
+        placement_type:
+          $ref: '#/components/schemas/PlacementTypeEnum'
+        employer_name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        stipend_offered:
+          type: string
+          maxLength: 50
+        salary_lpa:
+          type: number
+          format: double
+          nullable: true
+        num_offers:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        remark:
+          type: string
+        dual_offer:
+          type: boolean
+        campus_on_off:
+          $ref: '#/components/schemas/CampusOnOffEnum'
+        date_of_joining:
+          type: string
+          format: date
+          nullable: true
+        report:
+          type: integer
+      required:
+      - branch
+      - employer_name
+      - report
+      - sr_no
+      - student_name
+      - tnp_uid
+    PlacementReport:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        register_entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlacementRegisterEntry'
+          readOnly: true
+        phase_reports:
+          type: array
+          items:
+            $ref: '#/components/schemas/PhaseWiseReport'
+          readOnly: true
+        company_records:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompanyRecord'
+          readOnly: true
+        statistics:
+          type: string
+          readOnly: true
+        batch:
+          type: string
+          maxLength: 50
+        program:
+          type: string
+          default: MCA
+          maxLength: 50
+        ref_no:
+          type: string
+          maxLength: 100
+        report_no:
+          type: string
+          maxLength: 100
+        revision:
+          $ref: '#/components/schemas/RevisionEnum'
+        report_date:
+          type: string
+          format: date
+          nullable: true
+        admitted_final_year:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        opt_out:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        interested:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        eligible:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        not_eligible:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        due_date:
+          type: string
+          format: date
+          nullable: true
+        completion_date:
+          type: string
+          format: date
+          nullable: true
+        reason_if_late:
+          type: string
+        signatories: {}
+        copy_to: {}
+        phase1_processes: {}
+        extra_metadata: {}
+        is_draft:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - batch
+      - company_records
+      - created_at
+      - id
+      - phase_reports
+      - register_entries
+      - statistics
+      - updated_at
+    PlacementReportList:
+      type: object
+      description: Lightweight serializer for list views.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        batch:
+          type: string
+          maxLength: 50
+        program:
+          type: string
+          default: MCA
+          maxLength: 50
+        ref_no:
+          type: string
+          maxLength: 100
+        report_no:
+          type: string
+          maxLength: 100
+        report_date:
+          type: string
+          format: date
+          nullable: true
+        is_draft:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - batch
+      - id
+      - updated_at
+    PlacementReportRequest:
+      type: object
+      properties:
+        batch:
+          type: string
+          minLength: 1
+          maxLength: 50
+        program:
+          type: string
+          minLength: 1
+          default: MCA
+          maxLength: 50
+        ref_no:
+          type: string
+          maxLength: 100
+        report_no:
+          type: string
+          maxLength: 100
+        revision:
+          $ref: '#/components/schemas/RevisionEnum'
+        report_date:
+          type: string
+          format: date
+          nullable: true
+        admitted_final_year:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        opt_out:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        interested:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        eligible:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        not_eligible:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        due_date:
+          type: string
+          format: date
+          nullable: true
+        completion_date:
+          type: string
+          format: date
+          nullable: true
+        reason_if_late:
+          type: string
+        signatories: {}
+        copy_to: {}
+        phase1_processes: {}
+        extra_metadata: {}
+        is_draft:
+          type: boolean
+      required:
+      - batch
+    PlacementTypeEnum:
+      enum:
+      - Regular
+      - HackwithInfy
+      - AEDP
+      - PLI
+      - OJT
+      - Off-Campus
+      type: string
+      description: |-
+        * `Regular` - Regular
+        * `HackwithInfy` - HackwithInfy
+        * `AEDP` - AEDP
+        * `PLI` - PLI
+        * `OJT` - OJT
+        * `Off-Campus` - Off-Campus
+    RegisterEntriesBulkRequestRequest:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+    RevisionEnum:
+      enum:
+      - A
+      - B
+      - C
+      type: string
+      description: |-
+        * `A` - A
+        * `B` - B
+        * `C` - C
     RoleEnum:
       enum:
       - student

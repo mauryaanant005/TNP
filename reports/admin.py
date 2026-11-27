@@ -1,5 +1,11 @@
 from django.contrib import admin
-from .models import PlacementReport, PlacementRegisterEntry, CompanyRecord, PhaseWiseReport
+from .models import (
+    PlacementReport,
+    PlacementRegisterEntry,
+    CompanyRecord,
+    PhaseWiseReport,
+    MasterReportUploadJob,
+)
 
 
 class PlacementRegisterEntryInline(admin.TabularInline):
@@ -37,3 +43,10 @@ class CompanyRecordAdmin(admin.ModelAdmin):
 class PhaseWiseReportAdmin(admin.ModelAdmin):
     list_display = ["report", "phase", "total_admitted", "students_placed", "companies_visited"]
     list_filter = ["phase"]
+
+
+@admin.register(MasterReportUploadJob)
+class MasterReportUploadJobAdmin(admin.ModelAdmin):
+    list_display = ["id", "file_name", "target_batch", "target_program", "status", "progress_pct", "created_at"]
+    list_filter = ["status", "target_batch"]
+    search_fields = ["file_name"]

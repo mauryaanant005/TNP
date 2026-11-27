@@ -403,6 +403,10 @@ STORAGES = {
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# Support large chunked uploads and streamed master database parsing up to 500 MB
+FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024   # 10 MB threshold before spilling to temp disk
+DATA_UPLOAD_MAX_MEMORY_SIZE = 32 * 1024 * 1024   # 32 MB per multipart request chunk
+
 
 if IS_DEV:
     CORS_ALLOWED_ORIGINS = [
