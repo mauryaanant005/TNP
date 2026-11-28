@@ -84,7 +84,7 @@ export const ReportStatisticsCharts: React.FC<ReportStatisticsChartsProps> = ({
   const hasSalaryData = salaryStats.max != null && salaryStats.max > 0;
 
   return (
-    <div className="space-y-4 report-charts-stack">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 report-charts-stack">
       {/* Chart 0: No. of Students Placed (Excel AM40:AN43) */}
       <div className="rounded-lg border border-slate-200 bg-white p-3.5 shadow-sm print-avoid-break">
         <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">

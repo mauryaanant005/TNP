@@ -55,6 +55,12 @@
   .recharts-responsive-container {
     min-width: 240px !important;
   }
+
+  .report-charts-stack {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+  }
 }
 
 .print-only-container .no-print {

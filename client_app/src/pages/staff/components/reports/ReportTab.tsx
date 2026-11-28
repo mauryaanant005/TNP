@@ -879,10 +879,10 @@ export const ReportTab: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* SECTIONS 04–07 TABLE (LEFT) + BOTH OFFICIAL EXCEL BAR CHARTS (RIGHT) */}
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
-          {/* Left 5-column Excel Sections 04-07 */}
-          <div className="lg:col-span-7 overflow-x-auto rounded-md border border-slate-300 print-avoid-break">
+        {/* SECTIONS 04–07 TABLE + SIDE-BY-SIDE BAR CHARTS ROW */}
+        <div className="space-y-5">
+          {/* 5-column Excel Sections 04-07 */}
+          <div className="overflow-x-auto rounded-md border border-slate-300 print-avoid-break">
             <div className="bg-[#e8f0fe] px-3.5 py-2 text-xs font-bold text-[#153f74] border-b border-slate-300">
               2. Placement Summary &amp; Package Statistics (Sections 04 – 07)
             </div>
@@ -1080,8 +1080,8 @@ export const ReportTab: React.FC<Props> = ({
             </table>
           </div>
 
-          {/* Right Bar Charts matching Excel AM40:AN43 & AM53:AN58 */}
-          <div className="lg:col-span-5">
+          {/* Side-by-side Bar Charts matching Excel AM40:AN43 & AM53:AN58 */}
+          <div>
             <ReportStatisticsCharts
               program={report.program}
               batch={report.batch}
