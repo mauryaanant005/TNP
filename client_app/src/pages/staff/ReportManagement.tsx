@@ -502,7 +502,10 @@ const ReportManagement: React.FC = () => {
           program: selectedProgram,
         }),
       });
-      if (!res.ok) throw new Error("Failed to sync from portal DB");
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.detail || `Failed to sync from portal DB (HTTP ${res.status})`);
+      }
       await Promise.all([
         loadReportData(selectedBatch, selectedProgram),
         fetchOptions(),

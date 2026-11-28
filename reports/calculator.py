@@ -567,8 +567,9 @@ def generate_report_from_portal_db(batch: str, program: str) -> tuple[PlacementR
     from student.models import Student, StudentOffer
     from placements.models import CompanyRegistration
 
-    batch = str(batch).strip()
-    norm_prog = "ALL" if program.strip().upper() == "ALL" else normalize_department_and_division(program)[0] or program.strip()
+    batch = str(batch or "").strip()
+    raw_prog = str(program or "").strip()
+    norm_prog = "ALL" if raw_prog.upper() == "ALL" else normalize_department_and_division(raw_prog)[0] or raw_prog
 
     students_qs = Student.objects.filter(batch=batch).select_related("user")
     if norm_prog != "ALL":
@@ -605,10 +606,19 @@ def generate_report_from_portal_db(batch: str, program: str) -> tuple[PlacementR
     drives = list(CompanyRegistration.objects.filter(batch=batch).select_related("notice").prefetch_related("job_offers"))
     relevant_drives = []
     for drv in drives:
-        if norm_prog == "ALL" or drv.departments.lower() == "all" or not drv.selected_departments:
+        drv_depts = (drv.departments or "").strip().lower()
+        raw_sel = drv.selected_departments
+        if isinstance(raw_sel, str):
+            sel_items = [x.strip() for x in raw_sel.split(",") if x.strip()]
+        elif isinstance(raw_sel, (list, tuple, set)):
+            sel_items = [str(x).strip() for x in raw_sel if x is not None and str(x).strip()]
+        else:
+            sel_items = []
+
+        if norm_prog == "ALL" or drv_depts == "all" or not sel_items:
             relevant_drives.append(drv)
         else:
-            sel_norms = {normalize_department_and_division(d)[0] for d in drv.selected_departments}
+            sel_norms = {normalize_department_and_division(d)[0] for d in sel_items}
             if norm_prog in sel_norms:
                 relevant_drives.append(drv)
 
@@ -639,6 +649,14 @@ def generate_report_from_portal_db(batch: str, program: str) -> tuple[PlacementR
 
     offer_counts_by_company: dict[tuple[str, str], list[StudentOffer]] = defaultdict(list)
 
+    def _fmt_date(val: Any, fmt: str, default: str = "") -> str:
+        if val is None or val == "":
+            return default
+        if isinstance(val, (dt.date, dt.datetime)):
+            return val.strftime(fmt)
+        parsed = parse_flexible_date(str(val))
+        return parsed.strftime(fmt) if parsed else default
+
     for idx, off in enumerate(offers, start=1):
         stu = off.student
         stu_dept, stu_div = normalize_department_and_division(stu.department, stu.division)
@@ -654,56 +672,65 @@ def generate_report_from_portal_db(batch: str, program: str) -> tuple[PlacementR
         else:
             p_type = "Regular"
 
-        is_dual = stu.uid in seen_students
-        seen_students.add(stu.uid)
-        campus = "OFF" if "off" in (off.company.name or "").lower() or p_type == "Off-Campus" else "ON"
-        visit_dt = off.offer_date.strftime("%d/%m/%Y") if off.offer_date else ""
+        stu_uid = str(stu.uid or "").strip()
+        is_dual = bool(stu_uid and stu_uid in seen_students)
+        if stu_uid:
+            seen_students.add(stu_uid)
+        co_name = str(off.company.name if getattr(off, "company", None) else "Unknown").strip() or "Unknown"
+        campus = "OFF" if "off" in co_name.lower() or p_type == "Off-Campus" else "ON"
+        visit_dt = _fmt_date(off.offer_date, "%d/%m/%Y", "")
+        stu_name = (
+            (stu.user.full_name if getattr(stu, "user", None) else None)
+            or stu_uid
+            or "Student"
+        )
+        remark_val = str(off.status or "offered").strip().title()
 
         entry = PlacementRegisterEntry.objects.create(
             report=report,
             sr_no=idx,
-            branch=branch_disp or norm_prog,
-            division=stu_div,
-            tnp_uid=stu.uid,
-            student_name=(stu.user.full_name if stu.user else stu.uid),
-            employer_visit_date=visit_dt,
-            employer_category=cat,
-            placement_type=p_type,
-            employer_name=off.company.name,
+            branch=(branch_disp or norm_prog)[:50],
+            division=(stu_div or "")[:10],
+            tnp_uid=stu_uid[:100],
+            student_name=str(stu_name).strip()[:255],
+            employer_visit_date=visit_dt[:100],
+            employer_category=cat[:20],
+            placement_type=p_type[:50],
+            employer_name=co_name[:255],
             stipend_offered="",
             salary_lpa=sal_lpa,
             num_offers=1,
-            remark=off.status.title(),
+            remark=remark_val[:100],
             dual_offer=is_dual,
-            campus_on_off=campus,
+            campus_on_off=campus[:10],
         )
         reg_entries.append(entry)
-        offer_counts_by_company[(off.company.name, p_type)].append(off)
+        offer_counts_by_company[(co_name, p_type)].append(off)
 
     # Build Phase-I Processes from offers + registered drives with zero offers ("In Process")
     processes = _group_entries_into_phase1_processes(reg_entries)
     covered_bases = {normalize_base_company(p["name_of_employer"]) for p in processes}
     next_sr = len(processes) + 1
     for drv in relevant_drives:
-        base = normalize_base_company(drv.name)
+        drv_name = str(drv.name or "").strip() or "Unknown"
+        base = normalize_base_company(drv_name)
         if base in covered_bases:
             continue
         covered_bases.add(base)
-        n_date = drv.notice.date if drv.notice else None
+        n_date = drv.notice.date if getattr(drv, "notice", None) else None
         first_job = drv.job_offers.first()
         sal_lpa = normalize_salary_lpa(first_job.salary) if first_job else None
         p_type = "PLI" if drv.is_aedp_or_pli else ("AEDP" if drv.is_aedp_or_ojt else "Regular")
-        appeared_cnt = drv.company.filter(batch=batch).count() if hasattr(drv, "company") else 0
-        # Safely check related name from StudentPlacementAppliedCompany
+        # Safely check related name from StudentPlacementAppliedCompany (has no `batch` column)
         try:
-            appeared_cnt = drv.company.filter(interested=True).count()
+            appeared_cnt = drv.company.filter(interested=True).count() if hasattr(drv, "company") else 0
         except Exception:
             appeared_cnt = 0
         processes.append({
             "sr_no": next_sr,
-            "notice_month": n_date.strftime("%B") if n_date else "",
-            "date_of_process": n_date.strftime("%d/%m/%Y") if n_date else "—",
-            "name_of_employer": drv.name,
+            "notice_month": _fmt_date(n_date, "%B", ""),
+            "date_of_process": _fmt_date(n_date, "%d/%m/%Y", "—"),
+            "name_of_employer": drv_name,
             "employer_category": classify_salary_category(sal_lpa),
             "type_of_placement": p_type,
             "salary_lpa": f"{sal_lpa:.2f}" if sal_lpa else "0.00",
@@ -733,13 +760,14 @@ def generate_report_from_portal_db(batch: str, program: str) -> tuple[PlacementR
         existing_global = CompanyRecord.objects.filter(company_name__iexact=c_name, report__isnull=True).first()
         b_data = dict(existing_global.batch_data) if existing_global and existing_global.batch_data else {}
         b_data[batch] = str(sel_cnt) if sel_cnt > 0 else "In Process"
+        first_yr = (existing_global.first_visit_year if existing_global else batch) or batch
         CompanyRecord.objects.create(
             report=report,
-            company_name=c_name,
-            first_visit_year=(existing_global.first_visit_year if existing_global else batch),
-            mnc_status=(existing_global.mnc_status if existing_global else ""),
-            criteria_yes_no=(existing_global.criteria_yes_no if existing_global else "Yes"),
-            technical_yes_no=(existing_global.technical_yes_no if existing_global else ""),
+            company_name=c_name[:255],
+            first_visit_year=str(first_yr)[:10],
+            mnc_status=str(existing_global.mnc_status if existing_global else "")[:50],
+            criteria_yes_no=str(existing_global.criteria_yes_no if existing_global else "Yes")[:20],
+            technical_yes_no=str(existing_global.technical_yes_no if existing_global else "")[:20],
             batch_data=b_data,
             is_current_batch=True,
         )

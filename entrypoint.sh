@@ -74,6 +74,18 @@ if users_to_fix:
     User.objects.bulk_update(users_to_fix, ['password'])
     print(f"Repaired passwords for {len(users_to_fix)} user accounts.")
 PYEOF
+
+  echo "Ensuring initial placement report data exists in database..."
+  python manage.py shell <<'PYEOF'
+from reports.models import PlacementReport
+from django.core.management import call_command
+
+if not PlacementReport.objects.exists():
+    print("No PlacementReport found - seeding initial 2027 MCA report...")
+    call_command("seed_report_2027")
+else:
+    print(f"PlacementReport rows already present ({PlacementReport.objects.count()}) - skipping seed.")
+PYEOF
 fi
 
 echo "Starting: $@"

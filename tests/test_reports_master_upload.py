@@ -419,3 +419,71 @@ def test_upload_rejects_bad_magic_and_oversize(api_client, make_user, settings, 
     job = MasterReportUploadJob.objects.get(pk=job_id)
     assert job.status == "FAILED"
     assert not (tmp_path / "tmp_master_uploads" / str(job_id)).exists()
+
+
+def test_generate_report_from_portal_db_with_unoffered_drive_string_notice_date_and_nulls(api_client, make_user):
+    """Regression: un-offered drives, string Notice.date, and nullable fields must not 500."""
+    from student.models import StudentPlacementAppliedCompany
+
+    api_client.force_login(make_user("staff"))
+
+    s_it = factories.StudentFactory(uid="0101-IT009-27", department="IT", batch="2027", consent="placement")
+    # Drive with 0 offers & string notice.date (as created by NoticeFactory / legacy rows)
+    notice = factories.NoticeFactory(date="2026-09-15")
+    unoffered_drive = factories.CompanyRegistrationFactory(
+        name="InProcess Tech",
+        batch="2027",
+        departments="",
+        selected_departments=["IT"],
+        notice=notice,
+    )
+    job_open = factories.JobOfferFactory(form=unoffered_drive, salary="7.2")
+    StudentPlacementAppliedCompany.objects.create(
+        student=s_it,
+        company=unoffered_drive,
+        job_offer=job_open,
+        interested=True,
+    )
+
+    # Offer with empty status and string offer_date
+    comp_offer = factories.CompanyRegistrationFactory(
+        name="Offered Corp",
+        batch="2027",
+        departments="all",
+        selected_departments=[],
+    )
+    job_offer = factories.JobOfferFactory(form=comp_offer, salary="8.0")
+    factories.StudentOfferFactory(
+        student=s_it,
+        company=comp_offer,
+        job_offer=job_offer,
+        salary=8.0,
+        status="",
+    )
+
+    res = api_client.post(
+        "/api/reports/generate-from-db/",
+        data={"batch": "2027", "program": "IT"},
+        format="json",
+    )
+    assert res.status_code == 200, res.content
+    report_data = res.data["report"]
+    assert report_data["program"] == "IT"
+    assert len(report_data["phase1_processes"]) == 2
+    in_proc = [p for p in report_data["phase1_processes"] if p["name_of_employer"] == "InProcess Tech"][0]
+    assert in_proc["notice_month"] == "September"
+    assert in_proc["date_of_process"] == "15/09/2026"
+    assert in_proc["appeared"] == 1
+    assert in_proc["pct_age"] == "In Process"
+
+
+def test_seed_report_2027_populates_all_sheets():
+    from django.core.management import call_command
+    from reports.models import PlacementReport
+
+    call_command("seed_report_2027")
+    report = PlacementReport.objects.get(batch="2027", program="MCA")
+    assert report.register_entries.count() == 16
+    assert report.company_records.count() == 17
+    assert len(report.phase1_processes) > 0
+    assert report.phase_reports.filter(phase="I").exists()

@@ -173,11 +173,17 @@ class Command(BaseCommand):
             created_count = 0
             for c in COMPANIES_2027:
                 obj, was_created = CompanyRecord.objects.get_or_create(
+                    report=report,
                     company_name=c["company_name"],
                     defaults={k: v for k, v in c.items() if k != "company_name"},
                 )
                 if was_created:
                     created_count += 1
+
+            if not report.phase1_processes and report.register_entries.exists():
+                from reports.calculator import rebuild_report_from_register
+
+                rebuild_report_from_register(report, overwrite_phase1=True)
 
             self.stdout.write(f"Created {created_count} company records")
             self.stdout.write(self.style.SUCCESS("Seeding complete"))

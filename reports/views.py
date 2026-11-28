@@ -522,7 +522,16 @@ def report_generate_from_db(request):
     batch = req_ser.validated_data["batch"].strip()
     program = req_ser.validated_data["program"].strip()
 
-    report, summary = generate_report_from_portal_db(batch=batch, program=program)
+    try:
+        report, summary = generate_report_from_portal_db(batch=batch, program=program)
+    except ValueError as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+    except Exception as exc:
+        logger.exception("Failed to generate report from portal DB (batch=%s, program=%s)", batch, program)
+        return Response(
+            {"detail": f"Failed to sync from portal DB: {exc}"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
     return Response(
         {
             "summary": summary,
