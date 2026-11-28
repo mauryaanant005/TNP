@@ -75,16 +75,38 @@ if users_to_fix:
     print(f"Repaired passwords for {len(users_to_fix)} user accounts.")
 PYEOF
 
-  echo "Ensuring initial placement report data exists in database..."
+  echo "Ensuring 2027 MCA report and live portal cohort reports exist in database..."
+  python manage.py seed_report_2027
   python manage.py shell <<'PYEOF'
+from student.models import Student
 from reports.models import PlacementReport
-from django.core.management import call_command
+from reports.department_utils import normalize_department_and_division
+from reports.calculator import generate_report_from_portal_db
 
-if not PlacementReport.objects.exists():
-    print("No PlacementReport found - seeding initial 2027 MCA report...")
-    call_command("seed_report_2027")
-else:
-    print(f"PlacementReport rows already present ({PlacementReport.objects.count()}) - skipping seed.")
+cohorts = set()
+batches = set()
+for b, d in Student.objects.exclude(batch="").exclude(department="").values_list("batch", "department").distinct():
+    norm_b = str(b or "").strip()[:20]
+    norm_d, _ = normalize_department_and_division(d)
+    if norm_b and norm_b.lower() != "all" and norm_d:
+        cohorts.add((norm_b, norm_d[:50]))
+        batches.add(norm_b)
+
+for b in sorted(batches):
+    cohorts.add((b, "ALL"))
+
+for b, p in sorted(cohorts):
+    existing = PlacementReport.objects.filter(batch=b, program=p).first()
+    if existing and (
+        int(existing.admitted_final_year or 0) > 0
+        or bool(existing.phase1_processes)
+        or existing.register_entries.exists()
+    ):
+        continue
+    try:
+        generate_report_from_portal_db(batch=b, program=p)
+    except Exception as exc:
+        print(f"Skipping startup portal report sync for {p} ({b}): {exc}")
 PYEOF
 fi
 

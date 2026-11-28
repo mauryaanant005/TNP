@@ -622,6 +622,22 @@ def generate_report_from_portal_db(batch: str, program: str) -> tuple[PlacementR
             if norm_prog in sel_norms:
                 relevant_drives.append(drv)
 
+    existing_report = PlacementReport.objects.filter(batch=batch, program=norm_prog).first()
+    if (
+        existing_report is not None
+        and admitted == 0
+        and len(offers) == 0
+        and (
+            int(existing_report.admitted_final_year or 0) > 0
+            or bool(existing_report.phase1_processes)
+            or existing_report.register_entries.exists()
+        )
+    ):
+        raise ValueError(
+            f"No live portal students or offers found for {norm_prog} ({batch}). "
+            "Existing uploaded/seeded report data was preserved."
+        )
+
     report, created = PlacementReport.objects.get_or_create(
         batch=batch,
         program=norm_prog,

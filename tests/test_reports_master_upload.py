@@ -481,9 +481,39 @@ def test_seed_report_2027_populates_all_sheets():
     from django.core.management import call_command
     from reports.models import PlacementReport
 
+    # Simulate production's empty 2027 MCA shell before seeding
+    shell = PlacementReport.objects.create(batch="2027", program="MCA", admitted_final_year=0, phase1_processes=[])
     call_command("seed_report_2027")
-    report = PlacementReport.objects.get(batch="2027", program="MCA")
+    report = PlacementReport.objects.get(pk=shell.pk)
+    assert report.admitted_final_year == 125
+    assert report.opt_out == 4
+    assert report.interested == 121
+    assert report.eligible == 117
     assert report.register_entries.count() == 16
-    assert report.company_records.count() == 17
-    assert len(report.phase1_processes) > 0
-    assert report.phase_reports.filter(phase="I").exists()
+    assert report.company_records.count() == 22
+    assert len(report.phase1_processes) == 26
+    assert report.phase_reports.count() == 3
+
+    # Re-running without --force preserves manual edits
+    report.admitted_final_year = 130
+    report.save(update_fields=["admitted_final_year"])
+    call_command("seed_report_2027")
+    report.refresh_from_db()
+    assert report.admitted_final_year == 130
+
+
+def test_generate_report_from_portal_db_preserves_populated_report_when_portal_empty(api_client, make_user):
+    from django.core.management import call_command
+
+    api_client.force_login(make_user("staff"))
+    call_command("seed_report_2027")
+
+    res = api_client.post(
+        "/api/reports/generate-from-db/",
+        data={"batch": "2027", "program": "MCA"},
+        format="json",
+    )
+    assert res.status_code == 400
+    assert "preserved" in res.data["detail"].lower()
+    from reports.models import PlacementReport
+    assert PlacementReport.objects.get(batch="2027", program="MCA").admitted_final_year == 125
