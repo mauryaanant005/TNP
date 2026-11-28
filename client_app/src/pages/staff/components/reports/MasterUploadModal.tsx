@@ -1,10 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
-  Database,
   FileSpreadsheet,
   Loader2,
-  RefreshCw,
   Upload,
   X,
   AlertTriangle,
@@ -48,25 +46,19 @@ const CHUNK_SIZE = 4 * 1024 * 1024; // 4 MB chunks stay well under CDN/proxy cap
 const PARALLEL_WORKERS = 4;
 const ALLOWED_EXT_RE = /\.(xlsx|xlsm|xls|csv|tsv)$/i;
 
-type ModalMode = "file" | "portal_db";
-
 export const MasterUploadModal: React.FC<MasterUploadModalProps> = ({
   open,
   onClose,
   departments,
   batches,
   currentBatch,
-  currentProgram,
   onSuccessSelectReport,
 }) => {
-  const [mode, setMode] = useState<ModalMode>("file");
   const [file, setFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
 
   const [targetBatch, setTargetBatch] = useState(currentBatch || "2027");
   const [targetProgram, setTargetProgram] = useState("AUTO");
-  const [dbBatch, setDbBatch] = useState(currentBatch || "2027");
-  const [dbProgram, setDbProgram] = useState(currentProgram || "MCA");
   const [importMode, setImportMode] = useState<"replace" | "merge">("replace");
 
   const [phase, setPhase] = useState<
@@ -93,15 +85,13 @@ export const MasterUploadModal: React.FC<MasterUploadModalProps> = ({
   useEffect(() => {
     if (open) {
       setTargetBatch(currentBatch || "2027");
-      setDbBatch(currentBatch || "2027");
-      setDbProgram(currentProgram || "MCA");
     } else {
       if (pollTimerRef.current) {
         window.clearTimeout(pollTimerRef.current);
         pollTimerRef.current = null;
       }
     }
-  }, [open, currentBatch, currentProgram]);
+  }, [open, currentBatch]);
 
   useEffect(() => {
     return () => {
@@ -372,57 +362,7 @@ export const MasterUploadModal: React.FC<MasterUploadModalProps> = ({
     }
   };
 
-  const handleGenerateFromPortalDb = async () => {
-    setPhase("processing");
-    setProgressPct(45);
-    setStatusMessage(`Aggregating live student & offer records for ${dbBatch} (${dbProgram})...`);
-    setErrorDetail("");
-    setGeneratedCohorts([]);
 
-    try {
-      const res = await apiFetch("/api/reports/generate-from-db/", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRFToken": getCookie("csrftoken") || "",
-        },
-        body: JSON.stringify({
-          batch: dbBatch,
-          program: dbProgram,
-        }),
-      });
-      if (!res.ok) {
-        const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.detail || `Generation failed (HTTP ${res.status})`);
-      }
-      const data = await res.json();
-      const s = data.summary || {};
-      const stats = data.report?.statistics || {};
-      setPhase("completed");
-      setProgressPct(100);
-      setStatusMessage("Live portal data synced and recalculated.");
-      setGeneratedCohorts([
-        {
-          report_id: data.report?.id,
-          batch: s.batch || dbBatch,
-          program: s.program || dbProgram,
-          admitted: s.admitted ?? 0,
-          interested: s.interested ?? 0,
-          eligible: s.eligible ?? 0,
-          students_placed: stats.students_placed ?? s.placed_offers ?? 0,
-          total_offers: stats.total_offers ?? s.placed_offers ?? 0,
-          companies_visited: stats.companies_visited ?? s.companies_visited ?? 0,
-          placement_pct: stats.placement_pct_of_interested ?? 0,
-          avg_salary_lpa: stats.salary?.avg ?? null,
-        },
-      ]);
-      toast.success(`Report generated for ${s.program || dbProgram} (${dbBatch})`);
-    } catch (err) {
-      setPhase("error");
-      setErrorDetail(err instanceof Error ? err.message : "Database generation failed.");
-      toast.error("Failed to generate report from portal DB.");
-    }
-  };
 
   const isBusy = phase === "uploading" || phase === "processing";
 
@@ -438,7 +378,7 @@ export const MasterUploadModal: React.FC<MasterUploadModalProps> = ({
                 Generate Department Placement Report
               </h2>
               <p className="text-[11px] text-blue-100">
-                Upload Master Database (&le; 500 MB) or calculate directly from live Portal DB
+                Upload Master Database (&le; 500 MB) to generate &amp; update placement reports
               </p>
             </div>
           </div>
@@ -452,45 +392,23 @@ export const MasterUploadModal: React.FC<MasterUploadModalProps> = ({
           </button>
         </div>
 
-        {/* Mode Tabs */}
+        {/* Mode Tabs — Upload only */}
         <div className="flex border-b border-slate-200 bg-slate-50 px-5 pt-2.5 gap-2">
           <button
             type="button"
             disabled={isBusy}
             onClick={() => {
               resetJobState();
-              setMode("file");
             }}
-            className={`inline-flex items-center gap-1.5 rounded-t-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
-              mode === "file"
-                ? "border-slate-200 border-b-white bg-white text-[#153f74] -mb-px"
-                : "border-transparent bg-transparent text-slate-600 hover:text-slate-900"
-            }`}
+            className="inline-flex items-center gap-1.5 rounded-t-md border px-3.5 py-2 text-xs font-semibold transition-colors border-slate-200 border-b-white bg-white text-[#153f74] -mb-px"
           >
             <Upload className="h-3.5 w-3.5" />
             Upload Master Database (&le; 500 MB)
           </button>
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={() => {
-              resetJobState();
-              setMode("portal_db");
-            }}
-            className={`inline-flex items-center gap-1.5 rounded-t-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
-              mode === "portal_db"
-                ? "border-slate-200 border-b-white bg-white text-[#153f74] -mb-px"
-                : "border-transparent bg-transparent text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <Database className="h-3.5 w-3.5" />
-            Sync from Live Portal DB
-          </button>
         </div>
 
         <div className="max-h-[75vh] overflow-y-auto p-5 space-y-4">
-          {mode === "file" ? (
-            <>
+          <>
               {/* Dropzone */}
               <div
                 onDragOver={(e) => {
@@ -600,45 +518,7 @@ export const MasterUploadModal: React.FC<MasterUploadModalProps> = ({
                 </div>
               </div>
             </>
-          ) : (
-            <div className="space-y-3 rounded-md border border-slate-200 bg-slate-50 p-4">
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Aggregates verified portal students (consent, opt-out, eligibility, KTs), placement offers, and registered drives directly into the official 4-sheet structure with calculated Phase-I processes, Dual Offers, Company Counts, and Salary statistics.
-              </p>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wide text-slate-600 mb-1">
-                    Batch Year
-                  </label>
-                  <input
-                    type="text"
-                    disabled={isBusy}
-                    value={dbBatch}
-                    onChange={(e) => setDbBatch(e.target.value)}
-                    list="upload-batch-options"
-                    className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-[#0059b3] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wide text-slate-600 mb-1">
-                    Department / Program
-                  </label>
-                  <select
-                    disabled={isBusy}
-                    value={dbProgram}
-                    onChange={(e) => setDbProgram(e.target.value)}
-                    className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-[#0059b3] focus:outline-none"
-                  >
-                    {departments.map((d) => (
-                      <option key={d.code} value={d.code}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </div>
-          )}
+
 
           {/* Progress bar & streaming metrics */}
           {(phase === "uploading" || phase === "processing") && (
@@ -766,27 +646,15 @@ export const MasterUploadModal: React.FC<MasterUploadModalProps> = ({
             </button>
           )}
 
-          {mode === "file" ? (
-            <button
-              type="button"
-              disabled={!file || isBusy}
-              onClick={handleStartFileUpload}
-              className="inline-flex items-center gap-1.5 rounded bg-[#0059b3] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#153f74] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              {phase === "completed" ? "Upload Another File" : "Upload & Generate Reports"}
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={!dbBatch.trim() || isBusy}
-              onClick={handleGenerateFromPortalDb}
-              className="inline-flex items-center gap-1.5 rounded bg-[#0059b3] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#153f74] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Generate From Portal DB
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={!file || isBusy}
+            onClick={handleStartFileUpload}
+            className="inline-flex items-center gap-1.5 rounded bg-[#0059b3] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#153f74] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            {phase === "completed" ? "Upload Another File" : "Upload & Generate Reports"}
+          </button>
         </div>
       </div>
     </div>

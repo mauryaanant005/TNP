@@ -9,7 +9,6 @@ import {
   Upload,
   Download,
   Calculator,
-  Database,
   Info,
 } from "lucide-react";
 import { ReportTab } from "./components/reports/ReportTab";
@@ -27,7 +26,6 @@ import {
   CompanyRecord,
   PhaseWiseReport,
   DepartmentOption,
-  ReportOptionSummary,
   DEFAULT_DEPARTMENTS,
   DEFAULT_SIGNATORIES,
   normalizeEntriesWithDualOffers,
@@ -85,9 +83,6 @@ const ReportManagement: React.FC = () => {
     "2025",
     "2024",
   ]);
-  const [existingReports, setExistingReports] = useState<ReportOptionSummary[]>(
-    []
-  );
 
   const [selectedBatch, setSelectedBatch] = useState<string>(
     () => searchParams.get("batch") || "2027"
@@ -140,9 +135,6 @@ const ReportManagement: React.FC = () => {
         }
         if (Array.isArray(data.batches) && data.batches.length > 0) {
           setBatches(data.batches);
-        }
-        if (Array.isArray(data.reports)) {
-          setExistingReports(data.reports);
         }
       }
     } catch {
@@ -488,39 +480,7 @@ const ReportManagement: React.FC = () => {
     }
   };
 
-  const handleQuickGenerateFromPortalDb = async () => {
-    setRecalculating(true);
-    try {
-      const res = await apiFetch("/api/reports/generate-from-db/", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRFToken": getCookie("csrftoken") || "",
-        },
-        body: JSON.stringify({
-          batch: selectedBatch,
-          program: selectedProgram,
-        }),
-      });
-      if (!res.ok) {
-        const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.detail || `Failed to sync from portal DB (HTTP ${res.status})`);
-      }
-      await Promise.all([
-        loadReportData(selectedBatch, selectedProgram),
-        fetchOptions(),
-      ]);
-      toast.success(
-        `Generated ${selectedProgram} (${selectedBatch}) report from live portal data.`
-      );
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Portal DB generation failed."
-      );
-    } finally {
-      setRecalculating(false);
-    }
-  };
+
 
   const handleExportXlsx = async () => {
     if (!report.id) {
@@ -699,32 +659,7 @@ const ReportManagement: React.FC = () => {
               </div>
             </div>
 
-            {existingReports.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
-                <span className="font-semibold text-slate-500">
-                  Generated Cohorts:
-                </span>
-                {existingReports.slice(0, 8).map((r) => {
-                  const isActive =
-                    r.batch === selectedBatch &&
-                    r.program.toUpperCase() === selectedProgram.toUpperCase();
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => handleCohortChange(r.batch, r.program)}
-                      className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-                        isActive
-                          ? "bg-[#153f74] text-white"
-                          : "border border-slate-300 bg-white text-slate-700 hover:border-[#0059b3] hover:text-[#0059b3]"
-                      }`}
-                    >
-                      {r.program} {r.batch}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+
           </div>
 
           {/* Empty / New Cohort Notice Bar */}
@@ -737,7 +672,7 @@ const ReportManagement: React.FC = () => {
                   <strong>
                     {selectedProgram} ({selectedBatch} Batch)
                   </strong>
-                  . Upload a Master Database, sync from Portal DB, or add entries manually.
+                  . Upload a Master Database or add entries manually.
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -747,14 +682,6 @@ const ReportManagement: React.FC = () => {
                   className="rounded bg-[#0059b3] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#153f74]"
                 >
                   Upload Master DB
-                </button>
-                <button
-                  type="button"
-                  onClick={handleQuickGenerateFromPortalDb}
-                  disabled={recalculating}
-                  className="inline-flex items-center gap-1 rounded border border-[#0059b3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0059b3] hover:bg-blue-50 disabled:opacity-50"
-                >
-                  <Database className="h-3 w-3" /> Sync Portal DB
                 </button>
               </div>
             </div>
@@ -832,7 +759,7 @@ const ReportManagement: React.FC = () => {
         )}
       </div>
 
-      {/* Upload Master Database & Live Portal DB Modal */}
+      {/* Upload Master Database Modal */}
       <MasterUploadModal
         open={isMasterModalOpen}
         onClose={() => setIsMasterModalOpen(false)}
