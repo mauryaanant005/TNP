@@ -95,10 +95,9 @@ SIGNATORIES_2027 = {
 
 
 def _report_is_empty(report: PlacementReport) -> bool:
-    """Return True if an existing report row holds no populated data (empty shell)."""
+    """Return True if an existing report row is an unpopulated shell (0 admitted and 0 register entries)."""
     return (
         int(report.admitted_final_year or 0) == 0
-        and not report.phase1_processes
         and not report.register_entries.exists()
     )
 
