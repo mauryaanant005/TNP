@@ -27,7 +27,7 @@ MONTH_NAMES = [
 PHASE_MONTHS = {
     "I": ["JUNE", "JULY", "AUG", "SEPT", "OCT", "NOV", "DEC"],
     "II": ["JAN", "FEB", "MAR", "APR", "MAY"],
-    "III": ["JUNE", "JULY", "AUG", "SEPT", "OCT", "NOV", "DEC"],
+    "III": ["APR", "MAY"],
 }
 
 _MONTH_ABBR = {

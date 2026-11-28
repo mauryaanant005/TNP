@@ -67,8 +67,8 @@ function buildNormalizedPhases(
     }
     if (found?.monthly_data) {
       for (const [k, v] of Object.entries(found.monthly_data)) {
-        if (!monthly[k]) {
-          monthly[k] = v || { companies: 0, placed: 0 };
+        if (!monthly[k] && v && ((v.companies || 0) > 0 || (v.placed || 0) > 0)) {
+          monthly[k] = v;
         }
       }
     }

@@ -1053,6 +1053,10 @@ def process_master_database_job(job_id: str, file_path_str: str) -> dict[str, An
                         or cnt > 0
                         or (val_str.upper() not in ("", "—", "-", "0", "NV", "NA", "NONE"))
                     )
+                    # Only include companies that actually belong to the uploaded file's active batch
+                    # (skip historical-only rows from prior years with no activity in batch `b`)
+                    if from_sheet3 and not is_cur:
+                        continue
                     first_yr = str(meta.get("first_visit_year") or (b if not from_sheet3 else ""))[:10]
                     if cname.lower() in existing_co_names:
                         co_obj = existing_co_names[cname.lower()]

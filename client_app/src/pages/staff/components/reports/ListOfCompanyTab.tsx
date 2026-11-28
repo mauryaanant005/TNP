@@ -16,6 +16,7 @@ interface Props {
   report?: PlacementReport;
   companies: CompanyRecord[];
   onUpdateCompanies: (companies: CompanyRecord[]) => void;
+  onCompaniesChangedAndSync?: (companies: CompanyRecord[]) => Promise<void> | void;
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
@@ -28,6 +29,7 @@ export const ListOfCompanyTab: React.FC<Props> = ({
   report,
   companies,
   onUpdateCompanies,
+  onCompaniesChangedAndSync,
   loading,
   error,
   onRetry,
@@ -171,7 +173,7 @@ export const ListOfCompanyTab: React.FC<Props> = ({
     setIsModalOpen(true);
   };
 
-  const handleSaveCompany = (e: React.FormEvent) => {
+  const handleSaveCompany = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.company_name.trim()) {
       toast.error("Company name is required.");
@@ -182,27 +184,34 @@ export const ListOfCompanyTab: React.FC<Props> = ({
       ...formData,
       report: report?.id ?? formData.report ?? null,
       company_name: formData.company_name.trim(),
+      notes: (formData.notes || "").trim(),
       is_current_batch:
         Boolean(curVal && curVal !== "—" && curVal !== "0") ||
         formData.is_current_batch,
     };
 
-    if (editingIndex !== null && editingIndex >= 0) {
-      const next = [...companies];
-      next[editingIndex] = cleaned;
-      onUpdateCompanies(next);
-      toast.success("Company record updated.");
-    } else {
-      onUpdateCompanies([cleaned, ...companies]);
-      toast.success("Company added to list.");
+    const next =
+      editingIndex !== null && editingIndex >= 0
+        ? companies.map((item, i) => (i === editingIndex ? cleaned : item))
+        : [cleaned, ...companies];
+
+    onUpdateCompanies(next);
+    if (onCompaniesChangedAndSync) {
+      await onCompaniesChangedAndSync(next);
     }
+    toast.success(
+      editingIndex !== null ? "Company details updated." : "Company & details added."
+    );
     setIsModalOpen(false);
   };
 
-  const handleDeleteCompany = (company: CompanyRecord) => {
+  const handleDeleteCompany = async (company: CompanyRecord) => {
     const next = companies.filter((c) => c !== company);
     onUpdateCompanies(next);
-    toast.success(`Removed "${company.company_name}". Click Save Draft to persist.`);
+    if (onCompaniesChangedAndSync) {
+      await onCompaniesChangedAndSync(next);
+    }
+    toast.success(`Removed "${company.company_name}".`);
   };
 
   if (error) {
@@ -298,7 +307,7 @@ export const ListOfCompanyTab: React.FC<Props> = ({
             onClick={openAddModal}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#0059b3] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#153f74] shadow-sm"
           >
-            <Plus className="h-3.5 w-3.5" /> Add Single Company
+            <Plus className="h-3.5 w-3.5" /> Add Company &amp; Details
           </button>
         </div>
 
@@ -336,6 +345,9 @@ export const ListOfCompanyTab: React.FC<Props> = ({
                 </th>
                 <th colSpan={batchYears.length} className="text-center">
                   Placement Statistics — Year-wise Selections
+                </th>
+                <th rowSpan={2} className="text-left min-w-[140px]">
+                  Details / Notes
                 </th>
                 <th rowSpan={2} className="w-16 text-center no-print">
                   Actions
@@ -420,6 +432,9 @@ export const ListOfCompanyTab: React.FC<Props> = ({
                           </td>
                         );
                       })}
+                      <td className="text-slate-600 text-[10px] max-w-[180px] truncate" title={c.notes || ""}>
+                        {c.notes || "—"}
+                      </td>
                       <td className="text-center no-print">
                         <div className="inline-flex items-center gap-1">
                           <button
@@ -688,6 +703,21 @@ export const ListOfCompanyTab: React.FC<Props> = ({
                     </div>
                   ))}
                 </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Company Details / Notes (Role, Package LPA, Drive Info)
+                </label>
+                <textarea
+                  rows={2}
+                  value={formData.notes || ""}
+                  onChange={(e) =>
+                    setFormData((p) => ({ ...p, notes: e.target.value }))
+                  }
+                  placeholder="e.g. Software Engineer — 6.5 LPA, On-Campus Pool Drive"
+                  className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-slate-900 bg-white focus:border-[#0059b3] focus:outline-none"
+                />
               </div>
 
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">

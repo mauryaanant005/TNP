@@ -344,13 +344,46 @@ const ReportManagement: React.FC = () => {
     setRecalculating(true);
     try {
       if (report.id) {
+        const csrfToken = getCookie("csrftoken") || "";
+        const reportPayload = {
+          ...report,
+          batch: selectedBatch,
+          program: selectedProgram,
+        };
+        delete reportPayload.register_entries;
+        delete reportPayload.phase_reports;
+        delete reportPayload.company_records;
+        delete reportPayload.statistics;
+
+        // Persist any unsaved in-memory edits before server recalculation so user edits are never reset
+        const saveRes = await apiFetch(`/api/reports/reports/${report.id}/`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": csrfToken,
+          },
+          body: JSON.stringify(reportPayload),
+        });
+        if (!saveRes.ok) {
+          throw new Error("Failed to sync report edits before recalculation");
+        }
+
+        await apiFetch(`/api/reports/reports/${report.id}/entries/bulk/`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": csrfToken,
+          },
+          body: JSON.stringify({ entries }),
+        });
+
         const res = await apiFetch(
           `/api/reports/reports/${report.id}/recalculate/`,
           {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              "X-CSRFToken": getCookie("csrftoken") || "",
+              "X-CSRFToken": csrfToken,
             },
             body: JSON.stringify({ overwrite_phase1: true }),
           }
@@ -363,7 +396,8 @@ const ReportManagement: React.FC = () => {
         if (updated.company_records) {
           setCompanies(updated.company_records);
         }
-        toast.success("All Phase-I, Phase-wise & salary statistics recalculated.");
+        setLastSaved(new Date().toLocaleTimeString());
+        toast.success("Edits saved & all Phase-I, Phase-wise & salary statistics recalculated.");
       } else {
         const { entries: tagged } = normalizeEntriesWithDualOffers(entries);
         setEntries(tagged);
@@ -423,6 +457,35 @@ const ReportManagement: React.FC = () => {
       ...prev,
       phase1_processes: rebuiltPhase1,
     }));
+  };
+
+  const handleSyncAfterCompanyChange = async (
+    updatedCompanies: CompanyRecord[]
+  ) => {
+    setCompanies(updatedCompanies);
+    if (report.id) {
+      try {
+        const csrfToken = getCookie("csrftoken") || "";
+        const res = await apiFetch(
+          `/api/reports/reports/${report.id}/companies/bulk/`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRFToken": csrfToken,
+            },
+            body: JSON.stringify({ companies: updatedCompanies }),
+          }
+        );
+        if (res.ok) {
+          const savedList: CompanyRecord[] = await res.json();
+          setCompanies(savedList);
+          setLastSaved(new Date().toLocaleTimeString());
+        }
+      } catch {
+        // Keep updated state locally so Save Draft can retry
+      }
+    }
   };
 
   const handleQuickGenerateFromPortalDb = async () => {
@@ -745,6 +808,7 @@ const ReportManagement: React.FC = () => {
                 report={report}
                 companies={companies}
                 onUpdateCompanies={setCompanies}
+                onCompaniesChangedAndSync={handleSyncAfterCompanyChange}
                 loading={companiesLoading}
                 error={companiesError}
                 onRetry={() => loadReportData(selectedBatch, selectedProgram)}

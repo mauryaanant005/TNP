@@ -526,10 +526,13 @@ export const ReportTab: React.FC<Props> = ({
                 Individual drive processes alongside admission consent &amp; Phase-I unique placements
               </p>
             </div>
-            {mode === "edit" && (
+            {onUpdateReport && (
               <button
                 type="button"
-                onClick={handleAddProcessRow}
+                onClick={() => {
+                  if (mode !== "edit") setMode("edit");
+                  handleAddProcessRow();
+                }}
                 className="inline-flex items-center gap-1 rounded bg-[#0059b3] px-3 py-1 text-xs font-semibold text-white hover:bg-[#153f74] no-print"
               >
                 <Plus className="h-3.5 w-3.5" /> Add Single Drive Row
@@ -602,7 +605,7 @@ export const ReportTab: React.FC<Props> = ({
                 ) : (
                   processes.map((proc, idx) => (
                     <tr
-                      key={`${proc.sr_no}-${proc.name_of_employer}-${idx}`}
+                      key={`proc-row-${idx}`}
                       className="hover:bg-blue-50/40"
                     >
                       <td className="text-center font-semibold">
@@ -617,7 +620,7 @@ export const ReportTab: React.FC<Props> = ({
                                 Number(e.target.value) || 1
                               )
                             }
-                            className="w-10 rounded border border-slate-300 px-1 py-0.5 text-center"
+                            className="w-10 rounded border border-slate-300 bg-white text-slate-900 px-1 py-0.5 text-center"
                           />
                         ) : (
                           proc.sr_no
@@ -631,7 +634,7 @@ export const ReportTab: React.FC<Props> = ({
                             onChange={(e) =>
                               updateProcessRow(idx, "notice_month", e.target.value)
                             }
-                            className="w-20 rounded border border-slate-300 px-1.5 py-0.5"
+                            className="w-20 rounded border border-slate-300 bg-white text-slate-900 px-1.5 py-0.5"
                           />
                         ) : (
                           proc.notice_month || "—"
@@ -649,7 +652,7 @@ export const ReportTab: React.FC<Props> = ({
                                 e.target.value
                               )
                             }
-                            className="w-24 rounded border border-slate-300 px-1.5 py-0.5"
+                            className="w-24 rounded border border-slate-300 bg-white text-slate-900 px-1.5 py-0.5"
                           />
                         ) : (
                           proc.date_of_process || "—"
@@ -667,7 +670,8 @@ export const ReportTab: React.FC<Props> = ({
                                 e.target.value
                               )
                             }
-                            className="w-full min-w-[140px] rounded border border-slate-300 px-1.5 py-0.5"
+                            placeholder="Company name"
+                            className="w-full min-w-[140px] rounded border border-slate-300 bg-white text-slate-900 px-1.5 py-0.5"
                           />
                         ) : (
                           proc.name_of_employer
