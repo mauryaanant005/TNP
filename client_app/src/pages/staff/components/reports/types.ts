@@ -310,27 +310,32 @@ export function normalizeEntriesWithDualOffers(
   };
 }
 
-/** Derive grouped Phase-I rows from register entries when editing unsaved local drafts. */
+/** Merge PlacementRegister offers into Phase-I rows locally without dropping In-Process drives. */
 export function buildPhase1ProcessesFromEntries(
   entries: PlacementRegisterEntry[],
   existingProcesses: Phase1Process[] = []
 ): Phase1Process[] {
-  const existingZeroRows = existingProcesses.filter((p) => (p.selected || 0) === 0);
   const companySrMap = new Map<string, number>();
-  const groupMap = new Map<string, Phase1Process>();
+  let maxSr = 0;
 
+  for (const p of existingProcesses) {
+    const sr = Number(p.sr_no) || 0;
+    if (sr > maxSr) maxSr = sr;
+    const base = normalizeBaseCompany(p.name_of_employer || "");
+    if (base && sr > 0 && !companySrMap.has(base)) {
+      companySrMap.set(base, sr);
+    }
+  }
+
+  const groupMap = new Map<string, Phase1Process>();
   for (const e of entries) {
     const base = normalizeBaseCompany(e.employer_name);
     if (!base) continue;
-    if (!companySrMap.has(base)) {
-      companySrMap.set(base, companySrMap.size + 1);
-    }
-    const sr_no = companySrMap.get(base)!;
     const sal = e.salary_lpa != null ? Number(e.salary_lpa).toFixed(2) : "0.00";
     const key = `${e.employer_name.trim()}|${e.employer_category}|${e.placement_type}|${sal}`;
     if (!groupMap.has(key)) {
       groupMap.set(key, {
-        sr_no,
+        sr_no: companySrMap.get(base) || 0,
         notice_month: "",
         date_of_process: e.employer_visit_date || "—",
         name_of_employer: e.employer_name.trim(),
@@ -347,27 +352,45 @@ export function buildPhase1ProcessesFromEntries(
     g.appeared = Math.max(g.appeared, g.selected);
   }
 
-  const out: Phase1Process[] = Array.from(groupMap.values()).map((row) => ({
-    ...row,
-    pct_age:
-      row.appeared > 0
-        ? `${((row.selected / row.appeared) * 100).toFixed(2)}%`
-        : "In Process",
-  }));
-
-  const coveredBases = new Set(out.map((r) => normalizeBaseCompany(r.name_of_employer)));
-  for (const zeroRow of existingZeroRows) {
-    const base = normalizeBaseCompany(zeroRow.name_of_employer);
-    if (base && !coveredBases.has(base)) {
-      coveredBases.add(base);
-      if (!companySrMap.has(base)) {
-        companySrMap.set(base, companySrMap.size + 1);
+  const consumed = new Set<string>();
+  const out: Phase1Process[] = existingProcesses.map((p) => {
+    const pBase = normalizeBaseCompany(p.name_of_employer || "");
+    let matchedCount = 0;
+    let matched = false;
+    for (const [k, row] of groupMap.entries()) {
+      if (consumed.has(k)) continue;
+      const rBase = normalizeBaseCompany(row.name_of_employer);
+      const exact = row.name_of_employer.toLowerCase() === (p.name_of_employer || "").trim().toLowerCase();
+      if (exact || (pBase && rBase === pBase && row.employer_category === p.employer_category && row.type_of_placement === p.type_of_placement)) {
+        matchedCount += row.selected;
+        consumed.add(k);
+        matched = true;
       }
-      out.push({
-        ...zeroRow,
-        sr_no: companySrMap.get(base)!,
-      });
     }
+    const sel = matched ? matchedCount : (Number(p.selected) || 0);
+    const app = Math.max(Number(p.appeared) || 0, sel);
+    return {
+      ...p,
+      selected: sel,
+      appeared: app,
+      pct_age: app > 0 && sel > 0 ? `${((sel / app) * 100).toFixed(2)}%` : (p.pct_age || "In Process"),
+    };
+  });
+
+  for (const [k, row] of groupMap.entries()) {
+    if (consumed.has(k)) continue;
+    const base = normalizeBaseCompany(row.name_of_employer);
+    let sr = companySrMap.get(base) || 0;
+    if (!sr) {
+      maxSr += 1;
+      sr = maxSr;
+      companySrMap.set(base, sr);
+    }
+    out.push({
+      ...row,
+      sr_no: sr,
+      pct_age: row.appeared > 0 ? `${((row.selected / row.appeared) * 100).toFixed(2)}%` : "In Process",
+    });
   }
 
   return out;

@@ -427,7 +427,7 @@ export const MasterUploadModal: React.FC<MasterUploadModalProps> = ({
   const isBusy = phase === "uploading" || phase === "processing";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px]">
+    <div className="fixed inset-0 z-[1100] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px]">
       <div className="w-full max-w-3xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xl">
         {/* Header bar matching TCET portal style */}
         <div className="flex items-center justify-between border-b border-slate-200 bg-[#153f74] px-5 py-3.5 text-white">
@@ -445,7 +445,7 @@ export const MasterUploadModal: React.FC<MasterUploadModalProps> = ({
           <button
             type="button"
             onClick={isBusy ? handleCancelUpload : onClose}
-            className="rounded p-1 text-blue-100 hover:bg-white/10 hover:text-white"
+            className="rounded bg-transparent p-1.5 text-white hover:bg-white/15"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />
@@ -464,7 +464,7 @@ export const MasterUploadModal: React.FC<MasterUploadModalProps> = ({
             className={`inline-flex items-center gap-1.5 rounded-t-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
               mode === "file"
                 ? "border-slate-200 border-b-white bg-white text-[#153f74] -mb-px"
-                : "border-transparent text-slate-600 hover:text-slate-900"
+                : "border-transparent bg-transparent text-slate-600 hover:text-slate-900"
             }`}
           >
             <Upload className="h-3.5 w-3.5" />
@@ -480,7 +480,7 @@ export const MasterUploadModal: React.FC<MasterUploadModalProps> = ({
             className={`inline-flex items-center gap-1.5 rounded-t-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
               mode === "portal_db"
                 ? "border-slate-200 border-b-white bg-white text-[#153f74] -mb-px"
-                : "border-transparent text-slate-600 hover:text-slate-900"
+                : "border-transparent bg-transparent text-slate-600 hover:text-slate-900"
             }`}
           >
             <Database className="h-3.5 w-3.5" />

@@ -19,6 +19,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .calculator import (
+    _MONTH_ABBR,
     DEFAULT_SIGNATORIES,
     PHASE_MONTHS,
     classify_salary_category,
@@ -530,10 +531,11 @@ def _ingest_tcet_4sheet_workbook(
                 current_phase = "III"
                 acc.explicit_phase_wise[current_phase] = {"monthly_data": {}, "off_campus_placed": 0}
             elif current_phase:
-                if upper in PHASE_MONTHS[current_phase]:
+                norm_m = _MONTH_ABBR.get(upper, upper)
+                if norm_m in PHASE_MONTHS[current_phase]:
                     c_cnt = safe_int(row_vals[1]) or 0
                     p_cnt = safe_int(row_vals[2]) or 0
-                    acc.explicit_phase_wise[current_phase]["monthly_data"][upper] = {"companies": c_cnt, "placed": p_cnt}
+                    acc.explicit_phase_wise[current_phase]["monthly_data"][norm_m] = {"companies": c_cnt, "placed": p_cnt}
                 elif "OFF-CAMPUS" in upper or "OFF CAMPUS" in upper:
                     acc.explicit_phase_wise[current_phase]["off_campus_placed"] = safe_int(row_vals[2]) or 0
                 elif "TOTAL ADMITTED" in upper:
@@ -546,6 +548,121 @@ def _ingest_tcet_4sheet_workbook(
                     acc.explicit_phase_wise[current_phase]["interested"] = safe_int(row_vals[2]) or 0
                 elif "ELIGIBLE" in upper:
                     acc.explicit_phase_wise[current_phase]["eligible"] = safe_int(row_vals[2]) or 0
+
+    # Ingest List of Company sheet if present
+    if "list of company" in sheet_map:
+        ws_co = wb[sheet_map["list of company"]]
+        batch_col_map: dict[int, str] = {}
+        name_col_idx: int | None = None
+        first_yr_col_idx: int | None = None
+        mnc_col_idx: int | None = None
+        criteria_col_idx: int | None = None
+        tech_col_idx: int | None = None
+
+        for r_idx, row_vals in enumerate(ws_co.iter_rows(values_only=True), start=1):
+            row_list = list(row_vals)
+            if r_idx <= 12 and (
+                name_col_idx is None
+                or not _clean_str(row_list[name_col_idx] if name_col_idx < len(row_list) else "")
+            ):
+                # Inspect header & subheader rows (R5/R6) for Company Name and Batch Year columns
+                for c_idx, cell in enumerate(row_list):
+                    txt = _clean_str(cell).lower()
+                    if not txt:
+                        continue
+                    if "name of the company" in txt or txt == "company name":
+                        name_col_idx = c_idx
+                    elif "first time" in txt or "first visit" in txt:
+                        first_yr_col_idx = c_idx
+                    elif txt in ("mnc", "mncs / indian company", "yes/no") and mnc_col_idx is None:
+                        mnc_col_idx = c_idx
+                    elif "criteria" in txt:
+                        criteria_col_idx = c_idx
+                    elif "technical" in txt:
+                        tech_col_idx = c_idx
+                    elif re.fullmatch(r"20\d{2}", txt):
+                        batch_col_map[c_idx] = txt
+                continue
+
+            c_name = _clean_str(row_list[name_col_idx]) if (name_col_idx is not None and name_col_idx < len(row_list)) else ""
+            if not c_name:
+                continue
+            c_low = c_name.lower()
+            # Stop immediately once Sheet 3 footer totals or signatory block starts
+            if any(
+                k in c_low
+                for k in (
+                    "no of company visited",
+                    "no. of companies visited",
+                    "visited twice",
+                    "sr. clerk",
+                    "sr.clerk",
+                    "placement officer",
+                    "placement co-ordinator",
+                    "dean",
+                    "vice-principal",
+                    "principal",
+                    "due date",
+                    "completion date",
+                    "rajesh singh",
+                    "rupali mane",
+                    "dr.zahir",
+                    "dr. zahir",
+                    "dr. r.r",
+                    "dr.b.k",
+                )
+            ) or (c_name.startswith("(") and c_name.endswith(")")):
+                break
+            if c_low in ("total", "grand total", "name of the company"):
+                continue
+
+            bdata: dict[str, str] = {}
+            for col_i, yr_str in batch_col_map.items():
+                if col_i < len(row_list) and row_list[col_i] is not None:
+                    val_s = _clean_str(row_list[col_i])
+                    if val_s and not (val_s.startswith("(") and len(val_s) > 10):
+                        bdata[yr_str] = val_s
+
+            raw_fy = _clean_str(row_list[first_yr_col_idx]) if (first_yr_col_idx is not None and first_yr_col_idx < len(row_list)) else ""
+            m_fy = re.search(r"(?:19|20)\d{2}", raw_fy)
+            clean_fy = m_fy.group(0) if m_fy else (raw_fy[:10] if len(raw_fy) <= 10 and not raw_fy.startswith("(") else "")
+
+            mnc_raw = _clean_str(row_list[mnc_col_idx]) if (mnc_col_idx is not None and mnc_col_idx < len(row_list)) else ""
+            if mnc_raw not in ("MNCs", "Indian Company"):
+                mnc_raw = "MNCs" if "mnc" in mnc_raw.lower() else ("Indian Company" if "indian" in mnc_raw.lower() else "")
+
+            cur_val = bdata.get(detected_batch, "")
+            is_cur = bool(cur_val and cur_val.upper() not in ("—", "-", "0", "NV", "NA", "NONE"))
+
+            co_key = c_name.strip().lower()
+            acc.company_meta[co_key] = {
+                "company_name": c_name,
+                "first_visit_year": clean_fy,
+                "mnc_status": mnc_raw,
+                "criteria_yes_no": (_clean_str(row_list[criteria_col_idx]) if (criteria_col_idx is not None and criteria_col_idx < len(row_list)) else "")[:5],
+                "technical_yes_no": (_clean_str(row_list[tech_col_idx]) if (tech_col_idx is not None and tech_col_idx < len(row_list)) else "")[:5],
+                "batch_data": bdata,
+                "is_current_batch": is_cur,
+                "from_sheet3": True,
+            }
+
+    # Ensure every Phase-I / Register employer is also represented in company_meta
+    for proc in acc.phase1_explicit_processes:
+        cname = _clean_str(proc.get("name_of_employer"))
+        if not cname:
+            continue
+        base_co = normalize_base_company(cname)
+        # Check if parent or exact company already present from Sheet 3
+        if cname.lower() not in acc.company_meta and not any(base_co and base_co in k for k in acc.company_meta):
+            acc.company_meta[cname.lower()] = {
+                "company_name": cname,
+                "first_visit_year": detected_batch,
+                "mnc_status": "",
+                "criteria_yes_no": "",
+                "technical_yes_no": "",
+                "batch_data": {detected_batch: str(proc.get("selected") or "In Process")},
+                "is_current_batch": True,
+            }
 
     # Check if there are additional student roster sheets (e.g. MCA, COMP, IT) in the same workbook
     for sname in wb.sheetnames:
@@ -924,25 +1041,38 @@ def process_master_database_job(job_id: str, file_path_str: str) -> dict[str, An
                 for base_co, meta in acc.company_meta.items():
                     cname = meta["company_name"]
                     cnt = offer_counts_by_co.get(cname, 0)
-                    val_str = str(cnt) if cnt > 0 else "In Process"
+                    existing_bdata = dict(meta.get("batch_data") or {})
+                    from_sheet3 = bool(meta.get("from_sheet3"))
+                    if cnt > 0:
+                        existing_bdata[b] = str(cnt)
+                    elif b not in existing_bdata:
+                        existing_bdata[b] = "—" if from_sheet3 else "In Process"
+                    val_str = existing_bdata.get(b, "—")
+                    is_cur = (
+                        bool(meta.get("is_current_batch"))
+                        or cnt > 0
+                        or (val_str.upper() not in ("", "—", "-", "0", "NV", "NA", "NONE"))
+                    )
+                    first_yr = str(meta.get("first_visit_year") or (b if not from_sheet3 else ""))[:10]
                     if cname.lower() in existing_co_names:
                         co_obj = existing_co_names[cname.lower()]
                         bdata = dict(co_obj.batch_data or {})
+                        bdata.update(existing_bdata)
                         bdata[b] = val_str
                         co_obj.batch_data = bdata
-                        co_obj.is_current_batch = True
+                        co_obj.is_current_batch = is_cur
                         co_obj.save(update_fields=["batch_data", "is_current_batch"])
                     else:
                         co_to_create.append(
                             CompanyRecord(
                                 report=report,
                                 company_name=cname[:255],
-                                first_visit_year=meta.get("first_visit_year") or b,
-                                mnc_status=meta.get("mnc_status") or "",
-                                criteria_yes_no=meta.get("criteria_yes_no") or "",
-                                technical_yes_no=meta.get("technical_yes_no") or "",
-                                batch_data={b: val_str},
-                                is_current_batch=True,
+                                first_visit_year=first_yr,
+                                mnc_status=str(meta.get("mnc_status") or "")[:50],
+                                criteria_yes_no=str(meta.get("criteria_yes_no") or "")[:5],
+                                technical_yes_no=str(meta.get("technical_yes_no") or "")[:5],
+                                batch_data=existing_bdata,
+                                is_current_batch=is_cur,
                             )
                         )
                 if co_to_create:

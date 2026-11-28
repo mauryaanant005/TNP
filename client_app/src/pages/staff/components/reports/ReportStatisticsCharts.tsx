@@ -115,6 +115,7 @@ export const ReportStatisticsCharts: React.FC<ReportStatisticsChartsProps> = ({
               />
               <XAxis
                 dataKey="label"
+                interval={0}
                 tick={{ fontSize: 11, fill: "#334155", fontWeight: 600 }}
                 axisLine={{ stroke: "#cbd5e1" }}
                 tickLine={false}
@@ -131,7 +132,11 @@ export const ReportStatisticsCharts: React.FC<ReportStatisticsChartsProps> = ({
                   fontSize: "12px",
                   borderRadius: "6px",
                   borderColor: "#cbd5e1",
+                  color: "#0f172a",
+                  backgroundColor: "#ffffff",
                 }}
+                labelStyle={{ color: "#0f172a", fontWeight: 700 }}
+                itemStyle={{ color: "#153f74", fontWeight: 600 }}
                 formatter={(val: number) => [val, "Count"]}
               />
               <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={54}>
@@ -180,6 +185,7 @@ export const ReportStatisticsCharts: React.FC<ReportStatisticsChartsProps> = ({
                 />
                 <XAxis
                   dataKey="label"
+                  interval={0}
                   tick={{ fontSize: 11, fill: "#334155", fontWeight: 600 }}
                   axisLine={{ stroke: "#cbd5e1" }}
                   tickLine={false}
@@ -196,7 +202,11 @@ export const ReportStatisticsCharts: React.FC<ReportStatisticsChartsProps> = ({
                     fontSize: "12px",
                     borderRadius: "6px",
                     borderColor: "#cbd5e1",
+                    color: "#0f172a",
+                    backgroundColor: "#ffffff",
                   }}
+                  labelStyle={{ color: "#0f172a", fontWeight: 700 }}
+                  itemStyle={{ color: "#153f74", fontWeight: 600 }}
                   formatter={(val: number) => [`₹${val.toFixed(2)} LPA`, "CTC"]}
                 />
                 <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={46}>

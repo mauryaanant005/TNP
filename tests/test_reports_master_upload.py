@@ -217,6 +217,43 @@ def test_chunked_4sheet_xlsx_upload_and_export_with_charts(api_client, make_user
     report_id = mech_res.data["id"]
     assert mech_res.data["statistics"]["students_placed"] == 2
     assert mech_res.data["statistics"]["salary"]["avg"] == 6.5
+    assert len(mech_res.data["company_records"]) >= 1
+    assert any(c["company_name"] == "Core Mech Industries" for c in mech_res.data["company_records"])
+
+    # Verify recalculation preserves existing In-Process (0 selection) Phase-I drives while adding/deleting manual rows
+    rep_obj = PlacementReport.objects.get(id=report_id)
+    rep_obj.phase1_processes = [
+        {
+            "sr_no": 1,
+            "notice_month": "August",
+            "date_of_process": "10/09/2026",
+            "name_of_employer": "Core Mech Industries",
+            "employer_category": "CAT-2",
+            "type_of_placement": "Regular",
+            "salary_lpa": "6.50",
+            "selected": 2,
+            "appeared": 30,
+            "pct_age": "6.67%",
+        },
+        {
+            "sr_no": 2,
+            "notice_month": "September",
+            "date_of_process": "—",
+            "name_of_employer": "InProcess Mech Corp",
+            "employer_category": "CAT-1",
+            "type_of_placement": "AEDP",
+            "salary_lpa": "12.00",
+            "selected": 0,
+            "appeared": 55,
+            "pct_age": "In Process",
+        },
+    ]
+    rep_obj.save(update_fields=["phase1_processes"])
+
+    recalc_res = api_client.post(f"/api/reports/reports/{report_id}/recalculate/", {"overwrite_phase1": True}, format="json")
+    assert recalc_res.status_code == 200
+    assert recalc_res.data["statistics"]["companies_visited"] == 2
+    assert any(p["name_of_employer"] == "InProcess Mech Corp" and p["appeared"] == 55 for p in recalc_res.data["phase1_processes"])
 
     # Export .xlsx and verify 4 official sheets + 2 native BarCharts
     exp_res = api_client.get(f"/api/reports/reports/{report_id}/export-xlsx/")

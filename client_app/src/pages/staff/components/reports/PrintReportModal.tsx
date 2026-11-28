@@ -57,7 +57,7 @@ export const PrintReportModal: React.FC<Props> = ({
   ).filter(Boolean);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-900/65 backdrop-blur-[1px]">
+    <div className="fixed inset-0 z-[1100] flex flex-col bg-slate-900/65 backdrop-blur-[1px]">
       {/* Modal Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-[#153f74] px-6 py-3 text-white shadow-md no-print">
         <div className="flex items-center gap-3">
@@ -90,7 +90,7 @@ export const PrintReportModal: React.FC<Props> = ({
                 className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                   viewMode === opt.key
                     ? "bg-white text-[#153f74] shadow-sm"
-                    : "text-blue-100 hover:bg-white/10 hover:text-white"
+                    : "bg-transparent text-blue-100 hover:bg-white/10 hover:text-white"
                 }`}
               >
                 {opt.key === "all" && <Layers className="h-3 w-3" />}
@@ -110,7 +110,7 @@ export const PrintReportModal: React.FC<Props> = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1.5 text-blue-100 hover:bg-white/10 hover:text-white"
+            className="rounded-md bg-transparent p-1.5 text-white hover:bg-white/15"
             aria-label="Close print preview"
           >
             <X className="h-4 w-4" />
@@ -122,7 +122,7 @@ export const PrintReportModal: React.FC<Props> = ({
       <div className="flex-1 overflow-y-auto bg-slate-200 p-6">
         <div
           ref={printAreaRef}
-          className="mx-auto max-w-[1280px] space-y-6 bg-white p-6 shadow-xl print-only-container"
+          className="mx-auto max-w-[1280px] space-y-6 bg-white p-6 text-slate-900 shadow-xl print-only-container"
         >
           {(viewMode === "report" || viewMode === "all") && (
             <div>

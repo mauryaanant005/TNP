@@ -83,7 +83,11 @@ export const ListOfCompanyTab: React.FC<Props> = ({
       }
       if (onlyCurrentBatch) {
         const val = String(c.batch_data?.[activeBatch] ?? "").trim();
-        if (!c.is_current_batch && (!val || val === "—" || val === "0")) {
+        const up = val.toUpperCase();
+        if (
+          !c.is_current_batch &&
+          (!val || up === "—" || up === "-" || up === "0" || up === "NV" || up === "NA")
+        ) {
           return false;
         }
       }
@@ -113,7 +117,8 @@ export const ListOfCompanyTab: React.FC<Props> = ({
     for (const c of companies) {
       for (const y of batchYears) {
         const raw = String(c.batch_data?.[y] ?? "").trim();
-        if (raw && raw !== "—" && raw !== "-" && raw !== "0") {
+        const up = raw.toUpperCase();
+        if (raw && up !== "—" && up !== "-" && up !== "0" && up !== "NV" && up !== "NA") {
           visitedCounts[y] += 1;
           const num = Number(raw);
           if (!Number.isNaN(num)) {
@@ -121,13 +126,11 @@ export const ListOfCompanyTab: React.FC<Props> = ({
           }
           if (y === activeBatch) {
             visitedCurrentBatch += 1;
-            const prevVisited = batchYears.some(
-              (py) =>
-                py !== activeBatch &&
-                String(c.batch_data?.[py] ?? "").trim() !== "" &&
-                String(c.batch_data?.[py] ?? "").trim() !== "—" &&
-                String(c.batch_data?.[py] ?? "").trim() !== "0"
-            );
+            const prevVisited = batchYears.some((py) => {
+              if (py === activeBatch) return false;
+              const pv = String(c.batch_data?.[py] ?? "").trim().toUpperCase();
+              return pv !== "" && pv !== "—" && pv !== "-" && pv !== "0" && pv !== "NV" && pv !== "NA";
+            });
             if (prevVisited) {
               visitedTwiceCurrent += 1;
             }
@@ -300,6 +303,18 @@ export const ListOfCompanyTab: React.FC<Props> = ({
         </div>
 
         {/* Company Table */}
+        {loading ? (
+          <div className="rounded-md border border-slate-300 bg-slate-50/50 py-10 px-4 text-center text-xs text-slate-500">
+            <RefreshCw className="mx-auto mb-1.5 h-5 w-5 animate-spin text-[#0059b3]" />
+            Loading company records...
+          </div>
+        ) : visibleRows.length === 0 ? (
+          <div className="rounded-md border border-slate-300 bg-slate-50/50 py-10 px-4 text-center text-xs text-slate-500">
+            <Building2 className="mx-auto mb-1.5 h-6 w-6 text-slate-300" />
+            No company records found for {activeProgram} ({activeBatch}). Click{" "}
+            <strong>Add Single Company</strong> or upload the Master Database.
+          </div>
+        ) : (
         <div className="overflow-x-auto rounded-md border border-slate-300">
           <table className="w-full text-[11px] official-excel-table">
             <thead>
@@ -342,29 +357,7 @@ export const ListOfCompanyTab: React.FC<Props> = ({
               </tr>
             </thead>
             <tbody>
-              {loading ? (
-                <tr>
-                  <td
-                    colSpan={7 + batchYears.length}
-                    className="py-10 text-center text-slate-500"
-                  >
-                    <RefreshCw className="mx-auto mb-1.5 h-5 w-5 animate-spin text-[#0059b3]" />
-                    Loading company records...
-                  </td>
-                </tr>
-              ) : visibleRows.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={7 + batchYears.length}
-                    className="py-10 text-center text-slate-500"
-                  >
-                    <Building2 className="mx-auto mb-1.5 h-6 w-6 text-slate-300" />
-                    No company records found for {activeProgram} ({activeBatch}). Click{" "}
-                    <strong>Add Single Company</strong> or upload the Master Database.
-                  </td>
-                </tr>
-              ) : (
-                visibleRows.map((c, idx) => {
+              {visibleRows.map((c, idx) => {
                   const displayIndex =
                     forceShowAll || showAllRows
                       ? idx + 1
@@ -402,8 +395,14 @@ export const ListOfCompanyTab: React.FC<Props> = ({
                       <td className="text-center">{c.technical_yes_no || "—"}</td>
                       {batchYears.map((y) => {
                         const rawVal = c.batch_data?.[y] || "—";
+                        const upVal = rawVal.toUpperCase();
                         const hasPlacement =
-                          rawVal !== "—" && rawVal !== "-" && rawVal !== "0" && rawVal !== "";
+                          rawVal !== "—" &&
+                          rawVal !== "-" &&
+                          rawVal !== "0" &&
+                          rawVal !== "" &&
+                          upVal !== "NV" &&
+                          upVal !== "NA";
                         return (
                           <td
                             key={y}
@@ -426,7 +425,7 @@ export const ListOfCompanyTab: React.FC<Props> = ({
                           <button
                             type="button"
                             onClick={() => openEditModal(c)}
-                            className="rounded p-1 text-slate-500 hover:bg-blue-50 hover:text-[#0059b3]"
+                            className="rounded bg-transparent p-1 text-slate-500 hover:bg-blue-50 hover:text-[#0059b3]"
                             title="Edit company"
                           >
                             <Edit2 className="h-3.5 w-3.5" />
@@ -434,7 +433,7 @@ export const ListOfCompanyTab: React.FC<Props> = ({
                           <button
                             type="button"
                             onClick={() => handleDeleteCompany(c)}
-                            className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                            className="rounded bg-transparent p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
                             title="Delete company"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -443,8 +442,7 @@ export const ListOfCompanyTab: React.FC<Props> = ({
                       </td>
                     </tr>
                   );
-                })
-              )}
+                })}
             </tbody>
             {companies.length > 0 && (
               <tfoot>
@@ -474,6 +472,7 @@ export const ListOfCompanyTab: React.FC<Props> = ({
             )}
           </table>
         </div>
+        )}
 
         {/* Pagination Controls on Screen */}
         {!forceShowAll && filtered.length > pageSize && (
@@ -485,7 +484,7 @@ export const ListOfCompanyTab: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setShowAllRows((prev) => !prev)}
-                className="rounded border border-slate-300 px-2.5 py-1 hover:bg-slate-50"
+                className="rounded border border-slate-300 bg-white px-2.5 py-1 hover:bg-slate-50"
               >
                 {showAllRows ? "Paginate (50/page)" : "Show All Rows"}
               </button>
@@ -495,7 +494,7 @@ export const ListOfCompanyTab: React.FC<Props> = ({
                     type="button"
                     disabled={safePage <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="rounded border border-slate-300 px-2.5 py-1 disabled:opacity-40"
+                    className="rounded border border-slate-300 bg-white px-2.5 py-1 disabled:opacity-40"
                   >
                     Prev
                   </button>
@@ -506,7 +505,7 @@ export const ListOfCompanyTab: React.FC<Props> = ({
                     type="button"
                     disabled={safePage >= totalPages}
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="rounded border border-slate-300 px-2.5 py-1 disabled:opacity-40"
+                    className="rounded border border-slate-300 bg-white px-2.5 py-1 disabled:opacity-40"
                   >
                     Next
                   </button>
@@ -555,7 +554,7 @@ export const ListOfCompanyTab: React.FC<Props> = ({
 
       {/* Add / Edit Single Company Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 no-print">
+        <div className="fixed inset-0 z-[1100] flex items-center justify-center bg-slate-900/50 p-4 no-print">
           <div className="w-full max-w-xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
             <div className="flex items-center justify-between bg-[#153f74] px-4 py-3 text-white">
               <h3 className="text-sm font-bold">
@@ -564,7 +563,8 @@ export const ListOfCompanyTab: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="rounded p-1 hover:bg-white/10"
+                className="rounded bg-transparent p-1 text-white hover:bg-white/15"
+                aria-label="Close company modal"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -694,7 +694,7 @@ export const ListOfCompanyTab: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="rounded border border-slate-300 px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
+                  className="rounded border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   Cancel
                 </button>

@@ -25,9 +25,36 @@ MONTH_NAMES = [
 ]
 
 PHASE_MONTHS = {
-    "I": ["JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"],
-    "II": ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY"],
-    "III": ["JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"],
+    "I": ["JUNE", "JULY", "AUG", "SEPT", "OCT", "NOV", "DEC"],
+    "II": ["JAN", "FEB", "MAR", "APR", "MAY"],
+    "III": ["JUNE", "JULY", "AUG", "SEPT", "OCT", "NOV", "DEC"],
+}
+
+_MONTH_ABBR = {
+    "JANUARY": "JAN",
+    "JAN": "JAN",
+    "FEBRUARY": "FEB",
+    "FEB": "FEB",
+    "MARCH": "MAR",
+    "MAR": "MAR",
+    "APRIL": "APR",
+    "APR": "APR",
+    "MAY": "MAY",
+    "JUNE": "JUNE",
+    "JUN": "JUNE",
+    "JULY": "JULY",
+    "JUL": "JULY",
+    "AUGUST": "AUG",
+    "AUG": "AUG",
+    "SEPTEMBER": "SEPT",
+    "SEPT": "SEPT",
+    "SEP": "SEPT",
+    "OCTOBER": "OCT",
+    "OCT": "OCT",
+    "NOVEMBER": "NOV",
+    "NOV": "NOV",
+    "DECEMBER": "DEC",
+    "DEC": "DEC",
 }
 
 DEFAULT_SIGNATORIES = {
@@ -164,19 +191,20 @@ def parse_flexible_date(val: Any) -> dt.date | None:
 
 
 def assign_phase_and_month(date_obj: dt.date | None, batch_year: int | None, is_off_campus: bool = False) -> tuple[str, str]:
-    """Determine (Phase 'I'/'II'/'III', MONTH_NAME) for a drive/offer date and graduating batch."""
+    """Determine (Phase 'I'/'II'/'III', abbreviated MONTH key) for a drive/offer date and graduating batch."""
     if is_off_campus:
-        month_name = MONTH_NAMES[date_obj.month - 1] if date_obj else "OCTOBER"
-        return "III", month_name
+        raw_m = MONTH_NAMES[date_obj.month - 1] if date_obj else "OCTOBER"
+        return "III", _MONTH_ABBR.get(raw_m, raw_m)
 
     if date_obj is None:
-        return "I", "OCTOBER"
+        return "I", "OCT"
 
-    month_name = MONTH_NAMES[date_obj.month - 1]
+    raw_m = MONTH_NAMES[date_obj.month - 1]
+    month_name = _MONTH_ABBR.get(raw_m, raw_m)
     year = date_obj.year
 
     if batch_year:
-        if year < batch_year or (year == batch_year and date_obj.month == 1 and False):
+        if year < batch_year:
             # Jun..Dec before graduating year -> Phase I
             if date_obj.month >= 6 or year < batch_year:
                 return "I", month_name if month_name in PHASE_MONTHS["I"] else "JUNE"
@@ -322,49 +350,120 @@ def compute_report_statistics(report: PlacementReport) -> dict[str, Any]:
     }
 
 
-def _group_entries_into_phase1_processes(entries: Iterable[PlacementRegisterEntry]) -> list[dict[str, Any]]:
-    """Convert PlacementRegisterEntry rows into grouped Section 01 Phase-I company drive rows."""
-    groups: dict[tuple[str, str, str, float], dict[str, Any]] = {}
+def _group_entries_into_phase1_processes(
+    entries: Iterable[PlacementRegisterEntry],
+    existing_processes: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Sync PlacementRegisterEntry counts into Phase-I drives while preserving In-Process drives & appeared counts."""
+    sorted_entries = sorted(entries, key=lambda x: x.sr_no)
+    existing = [dict(p) for p in (existing_processes or []) if isinstance(p, dict)]
+
+    # Bucket register entries by normalized parent company, and keep track of matched entry ids/indices
+    entry_groups: dict[tuple[str, str, str, float], list[PlacementRegisterEntry]] = defaultdict(list)
+    for e in sorted_entries:
+        sal_val = round(float(e.salary_lpa), 2) if e.salary_lpa else 0.0
+        key = (e.employer_name.strip(), e.employer_category or "CAT-3", e.placement_type or "Regular", sal_val)
+        entry_groups[key].append(e)
+
+    # First pass: match register groups onto existing Phase-I rows without erasing 0-selection / In-Process rows
+    consumed_keys: set[tuple[str, str, str, float]] = set()
+    merged: list[dict[str, Any]] = []
+    max_sr = 0
     company_sr_map: dict[str, int] = {}
 
-    # Preserve deterministic order by original entry sr_no
-    sorted_entries = sorted(entries, key=lambda x: x.sr_no)
-    for e in sorted_entries:
-        base = normalize_base_company(e.employer_name)
-        if base not in company_sr_map:
-            company_sr_map[base] = len(company_sr_map) + 1
-        sr_no = company_sr_map[base]
+    for row in existing:
+        try:
+            sr_int = int(row.get("sr_no") or 0)
+        except (TypeError, ValueError):
+            sr_int = 0
+        if sr_int > max_sr:
+            max_sr = sr_int
+        row_base = normalize_base_company(row.get("name_of_employer", ""))
+        if row_base and sr_int > 0 and row_base not in company_sr_map:
+            company_sr_map[row_base] = sr_int
 
-        dt_obj = parse_flexible_date(e.employer_visit_date)
-        month_str = dt_obj.strftime("%B") if dt_obj else ""
-        sal_val = round(float(e.salary_lpa), 2) if e.salary_lpa else 0.0
-        key = (e.employer_name.strip(), e.employer_category, e.placement_type, sal_val)
+        row_name = str(row.get("name_of_employer") or "").strip()
+        row_cat = str(row.get("employer_category") or "CAT-3").strip()
+        row_type = str(row.get("type_of_placement") or "Regular").strip()
+        row_sal = normalize_salary_lpa(row.get("salary_lpa")) or 0.0
 
-        if key not in groups:
-            groups[key] = {
-                "sr_no": sr_no,
-                "notice_month": month_str,
-                "date_of_process": e.employer_visit_date or "—",
-                "name_of_employer": e.employer_name.strip(),
-                "employer_category": e.employer_category or "CAT-3",
-                "type_of_placement": e.placement_type or "Regular",
-                "salary_lpa": f"{sal_val:.2f}" if sal_val > 0 else "0.00",
-                "selected": 0,
-                "appeared": 0,
-                "pct_age": "—",
-            }
-        groups[key]["selected"] += 1
-        groups[key]["appeared"] = max(groups[key]["appeared"], groups[key]["selected"])
+        # Find best matching unconsumed register group(s)
+        matched_count = 0
+        matched_any = False
+        for key, group_entries in entry_groups.items():
+            if key in consumed_keys:
+                continue
+            k_name, k_cat, k_type, k_sal = key
+            k_base = normalize_base_company(k_name)
+            exact_name = k_name.lower() == row_name.lower()
+            same_company = row_base and k_base == row_base
+            if exact_name or (same_company and k_cat == row_cat and k_type == row_type) or (
+                same_company and abs(k_sal - row_sal) < 0.05
+            ):
+                matched_count += len(group_entries)
+                consumed_keys.add(key)
+                matched_any = True
 
-    result = list(groups.values())
-    for item in result:
-        sel = item["selected"]
-        app = item["appeared"]
-        if app > 0:
-            item["pct_age"] = f"{(sel / app) * 100:.2f}%"
+        was_derived = bool(row.get("_derived_from_register"))
+        if not matched_any and was_derived:
+            # This row was auto-created purely from a manual Register entry that has now been deleted
+            continue
+
+        old_sel = int(row.get("selected") or 0)
+        app_val = int(row.get("appeared") or 0)
+        new_sel = matched_count if matched_any else (0 if was_derived else old_sel)
+        if not matched_any and not was_derived:
+            # Keep original In-Process (0 selected) rows; only clear selected count if entries existed elsewhere
+            # Wait: if register entries are empty altogether, preserve existing counts or set 0 safely
+            new_sel = 0 if row_base in {normalize_base_company(k[0]) for k in entry_groups} else old_sel
+            if row_base and old_sel > 0 and app_val <= old_sel and row.get("notice_month") == "":
+                continue
+
+        app_val = max(app_val, new_sel)
+        if app_val > 0:
+            pct_str = f"{(new_sel / app_val) * 100:.2f}%" if (new_sel > 0 or row.get("pct_age") != "In Process") else "In Process"
         else:
-            item["pct_age"] = "In Process"
-    return result
+            pct_str = "In Process"
+
+        row_copy = dict(row)
+        row_copy["selected"] = new_sel
+        row_copy["appeared"] = app_val
+        row_copy["pct_age"] = pct_str
+        merged.append(row_copy)
+
+    # Append any new employers/offers from Placement Register not yet in Phase-I processes
+    for key, group_entries in entry_groups.items():
+        if key in consumed_keys:
+            continue
+        k_name, k_cat, k_type, k_sal = key
+        base = normalize_base_company(k_name)
+        if base in company_sr_map:
+            sr_no = company_sr_map[base]
+        else:
+            max_sr += 1
+            sr_no = max_sr
+            if base:
+                company_sr_map[base] = sr_no
+
+        first_e = group_entries[0]
+        dt_obj = parse_flexible_date(first_e.employer_visit_date)
+        month_str = dt_obj.strftime("%B") if dt_obj else ""
+        sel = len(group_entries)
+        merged.append({
+            "sr_no": sr_no,
+            "notice_month": month_str,
+            "date_of_process": first_e.employer_visit_date or "—",
+            "name_of_employer": k_name,
+            "employer_category": k_cat,
+            "type_of_placement": k_type,
+            "salary_lpa": f"{k_sal:.2f}" if k_sal > 0 else "0.00",
+            "selected": sel,
+            "appeared": sel,
+            "pct_age": "100.00%" if sel > 0 else "In Process",
+            "_derived_from_register": True,
+        })
+
+    return merged
 
 
 @transaction.atomic
@@ -395,9 +494,11 @@ def rebuild_report_from_register(report: PlacementReport, overwrite_phase1: bool
     if to_update:
         PlacementRegisterEntry.objects.bulk_update(to_update, ["sr_no", "dual_offer"])
 
-    # 2. Rebuild Phase-I process table from register entries if requested or empty
+    # 2. Merge Register counts into Phase-I process table while preserving In-Process drives & appeared counts
     if overwrite_phase1 or not report.phase1_processes:
-        report.phase1_processes = _group_entries_into_phase1_processes(entries)
+        report.phase1_processes = _group_entries_into_phase1_processes(
+            entries, existing_processes=report.phase1_processes
+        )
         report.save(update_fields=["phase1_processes", "updated_at"])
 
     # 3. Rebuild PhaseWiseReport I, II, III monthly figures
@@ -417,11 +518,15 @@ def rebuild_report_from_register(report: PlacementReport, overwrite_phase1: bool
             monthly_counts[phase_key][month_name]["placed"] += 1
             monthly_counts[phase_key][month_name]["companies"].add(normalize_base_company(e.employer_name))
 
-    # Also include companies from phase1_processes with 0 selections ("In Process") in Phase I months
+    # Also include all Phase-I companies (including 0-selection "In Process" drives) in Phase I months
     for p in report.phase1_processes or []:
         m_raw = str(p.get("notice_month") or "").strip().upper()
-        if m_raw in monthly_counts["I"]:
-            monthly_counts["I"][m_raw]["companies"].add(normalize_base_company(p.get("name_of_employer", "")))
+        m_abbr = _MONTH_ABBR.get(m_raw, "OCT")
+        if m_abbr not in monthly_counts["I"]:
+            m_abbr = "OCT"
+        base_co = normalize_base_company(p.get("name_of_employer", ""))
+        if base_co:
+            monthly_counts["I"][m_abbr]["companies"].add(base_co)
 
     for phase_key, months in PHASE_MONTHS.items():
         serialized_months = {}

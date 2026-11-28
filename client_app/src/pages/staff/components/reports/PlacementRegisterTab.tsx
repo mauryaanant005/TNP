@@ -373,7 +373,7 @@ export const PlacementRegisterTab: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => openEditModal(e)}
-                          className="rounded p-1 text-slate-500 hover:bg-blue-50 hover:text-[#0059b3]"
+                          className="rounded bg-transparent p-1 text-slate-500 hover:bg-blue-50 hover:text-[#0059b3]"
                           title="Edit entry"
                         >
                           <Edit2 className="h-3.5 w-3.5" />
@@ -381,7 +381,7 @@ export const PlacementRegisterTab: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => handleDeleteEntry(e)}
-                          className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                          className="rounded bg-transparent p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
                           title="Delete entry"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -503,7 +503,7 @@ export const PlacementRegisterTab: React.FC<Props> = ({
 
       {/* Add / Edit Single Student Entry Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 no-print">
+        <div className="fixed inset-0 z-[1100] flex items-center justify-center bg-slate-900/50 p-4 no-print">
           <div className="w-full max-w-2xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
             <div className="flex items-center justify-between bg-[#153f74] px-4 py-3 text-white">
               <h3 className="text-sm font-bold">
@@ -514,7 +514,8 @@ export const PlacementRegisterTab: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="rounded p-1 hover:bg-white/10"
+                className="rounded bg-transparent p-1 text-white hover:bg-white/15"
+                aria-label="Close entry modal"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -777,7 +778,7 @@ export const PlacementRegisterTab: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    className="rounded border border-slate-300 px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
+                    className="rounded border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
                   >
                     Cancel
                   </button>

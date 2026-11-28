@@ -843,7 +843,7 @@ export const ReportTab: React.FC<Props> = ({
                           <button
                             type="button"
                             onClick={() => handleDeleteProcessRow(idx)}
-                            className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                            className="rounded bg-transparent p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
                             title="Delete drive row"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -1310,7 +1310,7 @@ export const ReportTab: React.FC<Props> = ({
                             (report.copy_to || []).filter((_, idx) => idx !== i)
                           )
                         }
-                        className="text-red-500 hover:text-red-700"
+                        className="bg-transparent text-red-500 hover:text-red-700"
                       >
                         &times;
                       </button>

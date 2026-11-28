@@ -310,7 +310,14 @@ const ReportManagement: React.FC = () => {
           }
         );
         if (!compRes.ok) {
-          throw new Error("Failed while saving company records");
+          const compErr = await compRes.json().catch(() => ({}));
+          const detail =
+            typeof compErr === "object"
+              ? JSON.stringify(compErr).slice(0, 180)
+              : "";
+          throw new Error(
+            `Failed while saving company records${detail ? `: ${detail}` : ""}`
+          );
         }
 
         // Reload fresh computed statistics & nested children
@@ -494,7 +501,7 @@ const ReportManagement: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-[#f0f4f8] pb-12">
+    <div className="min-h-screen bg-[#f0f4f8] text-slate-900 pb-12">
       {/* Top Action Header matching TCET white card theme */}
       <div className="bg-white border-b border-slate-200 px-5 py-4 shadow-sm no-print">
         <div className="max-w-[1440px] mx-auto flex flex-col gap-3">

@@ -424,6 +424,8 @@ export const PhaseWiseTab: React.FC<Props> = ({
           activeKey={activeTab}
           onChange={handleTabSwitch}
           idPrefix="phasewise-subtab"
+          gapClassName="gap-4"
+          wrap
         />
 
         <button
@@ -531,9 +533,12 @@ export const PhaseWiseTab: React.FC<Props> = ({
                   margin={{ top: 10, right: 12, left: -14, bottom: 2 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#334155" }} />
+                  <XAxis dataKey="name" interval={0} tick={{ fontSize: 11, fill: "#334155" }} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#64748b" }} />
-                  <Tooltip contentStyle={{ fontSize: "12px", borderRadius: "6px" }} />
+                  <Tooltip
+                    contentStyle={{ fontSize: "12px", borderRadius: "6px", backgroundColor: "#ffffff", borderColor: "#cbd5e1" }}
+                    labelStyle={{ color: "#0f172a", fontWeight: 700 }}
+                  />
                   <Legend wrapperStyle={{ fontSize: "11px" }} />
                   <Bar dataKey="Companies" fill="#153f74" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="Placed" fill="#0059b3" radius={[4, 4, 0, 0]} />

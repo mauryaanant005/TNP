@@ -14,6 +14,7 @@ interface TextTabsProps<T extends string> {
   idPrefix?: string;
   gapClassName?: string;
   tabClassName?: string;
+  wrap?: boolean;
 }
 
 export function TextTabs<T extends string>({
@@ -24,6 +25,7 @@ export function TextTabs<T extends string>({
   idPrefix = "text-tab",
   gapClassName = "gap-7",
   tabClassName = "",
+  wrap = false,
 }: TextTabsProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -56,7 +58,9 @@ export function TextTabs<T extends string>({
   return (
     <div
       ref={containerRef}
-      className={`relative flex items-center ${gapClassName} border-b border-gray-200 overflow-x-auto select-none no-print ${className}`}
+      className={`relative flex items-center ${gapClassName} border-b border-gray-200 ${
+        wrap ? "flex-wrap overflow-visible" : "overflow-x-auto"
+      } select-none no-print ${className}`}
       role="tablist"
       style={{
         background: "transparent",
