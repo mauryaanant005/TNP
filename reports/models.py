@@ -250,3 +250,70 @@ class MasterReportUploadJob(models.Model):
 
     def __str__(self):
         return f"MasterUploadJob {self.id} ({self.file_name} - {self.status})"
+
+
+class MasterSheetRow(models.Model):
+    """Canonical editable row in the Digital Mastersheet storing all Master DB upload fields.
+
+    Every Master DB upload populates these rows (or existing 4-sheet reports hydrate into them),
+    and saving the Digital Mastersheet atomically recalculates and updates all 4 official report sheets.
+    """
+
+    report = models.ForeignKey(
+        PlacementReport,
+        on_delete=models.CASCADE,
+        related_name="master_rows",
+    )
+    sr_no = models.PositiveIntegerField(default=1)
+
+    # Student & Cohort identity fields
+    uid = models.CharField(max_length=100, blank=True, default="")
+    roll_no = models.CharField(max_length=50, blank=True, default="")
+    student_name = models.CharField(max_length=255, blank=True, default="")
+    branch = models.CharField(max_length=50, blank=True, default="")
+    division = models.CharField(max_length=10, blank=True, default="")
+    batch = models.CharField(max_length=50, blank=True, default="")
+    academic_year = models.CharField(max_length=30, blank=True, default="")
+
+    # Consent & Eligibility fields
+    consent = models.CharField(max_length=50, blank=True, default="Placement")
+    opt_out = models.BooleanField(default=False)
+    higher_studies = models.BooleanField(default=False)
+    eligible = models.BooleanField(default=True)
+    is_kt = models.BooleanField(default=False)
+    is_blacklisted = models.BooleanField(default=False)
+    cgpa = models.FloatField(null=True, blank=True)
+
+    # Placement & Process Drive fields
+    employer_name = models.CharField(max_length=255, blank=True, default="")
+    employer_category = models.CharField(max_length=20, blank=True, default="")
+    placement_type = models.CharField(max_length=50, blank=True, default="")
+    placement_status = models.CharField(max_length=50, blank=True, default="")
+    selected = models.BooleanField(null=True, blank=True)
+    appeared = models.PositiveIntegerField(null=True, blank=True)
+    salary_lpa = models.FloatField(null=True, blank=True)
+    stipend_offered = models.CharField(max_length=50, blank=True, default="")
+    visit_date = models.CharField(max_length=100, blank=True, default="")
+    notice_month = models.CharField(max_length=30, blank=True, default="")
+    num_offers = models.PositiveIntegerField(null=True, blank=True)
+    dual_offer = models.BooleanField(default=False)
+    campus_on_off = models.CharField(max_length=10, blank=True, default="ON")
+    date_of_joining = models.DateField(null=True, blank=True)
+
+    # Company Record metadata fields (Sheet 3)
+    first_visit_year = models.CharField(max_length=10, blank=True, default="")
+    mnc_status = models.CharField(max_length=50, blank=True, default="")
+    criteria_yes_no = models.CharField(max_length=10, blank=True, default="")
+    technical_yes_no = models.CharField(max_length=10, blank=True, default="")
+
+    remark = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "reports_master_sheet_row"
+        ordering = ["sr_no", "id"]
+
+    def __str__(self):
+        label = self.student_name or self.uid or self.employer_name or f"Row {self.sr_no}"
+        return f"#{self.sr_no} {label}"

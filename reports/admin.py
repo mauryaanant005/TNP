@@ -22,6 +22,7 @@ from django.utils.safestring import mark_safe
 from .models import (
     CompanyRecord,
     MasterReportUploadJob,
+    MasterSheetRow,
     PhaseWiseReport,
     PlacementRegisterEntry,
     PlacementReport,
@@ -579,3 +580,28 @@ class MasterReportUploadJobAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request: HttpRequest, obj=None) -> bool:
         return False  # Upload jobs are read-only in admin — view only
+
+
+@admin.register(MasterSheetRow)
+class MasterSheetRowAdmin(admin.ModelAdmin):
+    """Editable Digital Mastersheet rows backed into report calculations."""
+
+    list_display = (
+        "report",
+        "sr_no",
+        "uid",
+        "student_name",
+        "branch",
+        "consent",
+        "eligible",
+        "employer_name",
+        "placement_status",
+        "salary_lpa",
+        "dual_offer",
+    )
+    list_display_links = ("sr_no", "uid", "student_name")
+    list_filter = ("report__batch", "report__program", "placement_status", "eligible", "opt_out", "is_kt")
+    search_fields = ("uid", "student_name", "employer_name", "branch")
+    ordering = ("report", "sr_no")
+    autocomplete_fields = ("report",)
+    list_per_page = 50

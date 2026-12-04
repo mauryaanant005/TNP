@@ -6,6 +6,7 @@ from .models import (
     CompanyRecord,
     PhaseWiseReport,
     MasterReportUploadJob,
+    MasterSheetRow,
 )
 
 
@@ -115,3 +116,21 @@ class PhaseWiseBulkRequestSerializer(serializers.Serializer):
 
 class CompanyRecordsBulkRequestSerializer(serializers.Serializer):
     companies = serializers.ListField(child=serializers.DictField(), default=list)
+
+
+class MasterSheetRowSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MasterSheetRow
+        fields = "__all__"
+
+
+class MasterSheetSaveRequestSerializer(serializers.Serializer):
+    batch = serializers.CharField(max_length=50)
+    program = serializers.CharField(max_length=50)
+    count_mode = serializers.ChoiceField(
+        choices=[("auto", "auto"), ("manual", "manual")],
+        required=False,
+        default="auto",
+    )
+    cohort_counts = serializers.DictField(required=False, default=dict)
+    rows = serializers.ListField(child=serializers.DictField(), default=list)

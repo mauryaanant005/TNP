@@ -1265,6 +1265,91 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/reports/master-sheet/:
+    get:
+      operationId: reports_master_sheet_retrieve
+      description: Return the Digital Mastersheet rows, cohort counts, and statistics
+        for a batch + department.
+      parameters:
+      - in: query
+        name: batch
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: program
+        schema:
+          type: string
+        required: true
+      tags:
+      - reports
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/reports/master-sheet/export/:
+    get:
+      operationId: reports_master_sheet_export_retrieve
+      description: Export the Digital Mastersheet columns to a re-uploadable Excel
+        (.xlsx) file.
+      parameters:
+      - in: query
+        name: batch
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: program
+        schema:
+          type: string
+        required: true
+      tags:
+      - reports
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/reports/master-sheet/save/:
+    post:
+      operationId: reports_master_sheet_save_create
+      description: Save Digital Mastersheet rows atomically and update all 4 placement
+        report sheets.
+      tags:
+      - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MasterSheetSaveRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MasterSheetSaveRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MasterSheetSaveRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/reports/master-upload/{job_id}/cancel/:
     post:
       operationId: reports_master_upload_cancel_create
@@ -3772,6 +3857,14 @@ components:
         * `placement+aedp/pli` - placement+aedp/pli
         * `Higher studies` - Higher studies
         * `Entrepreneurship` - Entrepreneurship
+    CountModeEnum:
+      enum:
+      - auto
+      - manual
+      type: string
+      description: |-
+        * `auto` - auto
+        * `manual` - manual
     CurrentCategoryEnum:
       enum:
       - Category 1
@@ -4225,6 +4318,32 @@ components:
         * `PROCESSING` - Processing & Calculating
         * `COMPLETED` - Completed
         * `FAILED` - Failed
+    MasterSheetSaveRequestRequest:
+      type: object
+      properties:
+        batch:
+          type: string
+          minLength: 1
+          maxLength: 50
+        program:
+          type: string
+          minLength: 1
+          maxLength: 50
+        count_mode:
+          allOf:
+          - $ref: '#/components/schemas/CountModeEnum'
+          default: auto
+        cohort_counts:
+          type: object
+          additionalProperties: {}
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+      required:
+      - batch
+      - program
     MasterUploadInitRequest:
       type: object
       properties:

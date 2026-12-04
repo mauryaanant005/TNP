@@ -10,11 +10,13 @@ import {
   Download,
   Calculator,
   Info,
+  Plus,
 } from "lucide-react";
 import { ReportTab } from "./components/reports/ReportTab";
 import { PhaseWiseTab } from "./components/reports/PhaseWiseTab";
 import { ListOfCompanyTab } from "./components/reports/ListOfCompanyTab";
 import { PlacementRegisterTab } from "./components/reports/PlacementRegisterTab";
+import { MasterSheetTab } from "./components/reports/MasterSheetTab";
 import { PrintReportModal } from "./components/reports/PrintReportModal";
 import { MasterUploadModal } from "./components/reports/MasterUploadModal";
 import { TextTabs } from "./components/reports/TextTabs";
@@ -26,6 +28,10 @@ import {
   CompanyRecord,
   PhaseWiseReport,
   DepartmentOption,
+  MasterCountMode,
+  MasterSheetCohortCounts,
+  MasterSheetResponse,
+  MasterSheetRow,
   DEFAULT_DEPARTMENTS,
   DEFAULT_SIGNATORIES,
   normalizeEntriesWithDualOffers,
@@ -36,9 +42,10 @@ import { apiFetch, toList } from "@/lib/api";
 import { SERVER_URL } from "@/constant";
 import { getCookie } from "@/utils";
 
-type ReportCategory = "report" | "phasewise" | "companies" | "register";
+type ReportCategory = "mastersheet" | "report" | "phasewise" | "companies" | "register";
 
 const TABS: { key: ReportCategory; label: string }[] = [
+  { key: "mastersheet", label: "Digital Mastersheet" },
   { key: "report", label: "Report" },
   { key: "phasewise", label: "Phase-wise Report" },
   { key: "companies", label: "List of Company" },
@@ -92,7 +99,10 @@ const ReportManagement: React.FC = () => {
   );
 
   const activeTab: ReportCategory =
-    tab === "phasewise" || tab === "companies" || tab === "register"
+    tab === "mastersheet" ||
+    tab === "phasewise" ||
+    tab === "companies" ||
+    tab === "register"
       ? tab
       : "report";
 
@@ -125,6 +135,21 @@ const ReportManagement: React.FC = () => {
   const [isPrintOpen, setIsPrintOpen] = useState(false);
   const [isMasterModalOpen, setIsMasterModalOpen] = useState(false);
 
+  // Digital Mastersheet state
+  const [masterRows, setMasterRows] = useState<MasterSheetRow[]>([]);
+  const [masterCountMode, setMasterCountMode] = useState<MasterCountMode>("auto");
+  const [masterCohortCounts, setMasterCohortCounts] = useState<MasterSheetCohortCounts>({
+    admitted_final_year: 0,
+    opt_out: 0,
+    interested: 0,
+    eligible: 0,
+    not_eligible: 0,
+  });
+  const [masterLoading, setMasterLoading] = useState(false);
+  const [masterDirty, setMasterDirty] = useState(false);
+  const [addingBatch, setAddingBatch] = useState(false);
+  const [newBatchInput, setNewBatchInput] = useState("");
+
   const fetchOptions = useCallback(async () => {
     try {
       const res = await apiFetch("/api/reports/options/");
@@ -141,6 +166,39 @@ const ReportManagement: React.FC = () => {
       // Keep default options gracefully
     }
   }, []);
+
+  const loadMasterSheetData = useCallback(
+    async (targetBatch: string, targetProgram: string) => {
+      setMasterLoading(true);
+      try {
+        const res = await apiFetch(
+          `/api/reports/master-sheet/?batch=${encodeURIComponent(
+            targetBatch
+          )}&program=${encodeURIComponent(targetProgram)}`
+        );
+        if (res.ok) {
+          const data: MasterSheetResponse = await res.json();
+          setMasterRows(data.rows || []);
+          setMasterCountMode(data.count_mode || "auto");
+          setMasterCohortCounts(
+            data.cohort_counts || {
+              admitted_final_year: 0,
+              opt_out: 0,
+              interested: 0,
+              eligible: 0,
+              not_eligible: 0,
+            }
+          );
+          setMasterDirty(false);
+        }
+      } catch {
+        // Keep current mastersheet fallback cleanly
+      } finally {
+        setMasterLoading(false);
+      }
+    },
+    []
+  );
 
   const loadReportData = useCallback(
     async (targetBatch: string, targetProgram: string) => {
@@ -209,10 +267,32 @@ const ReportManagement: React.FC = () => {
   }, [fetchOptions]);
 
   useEffect(() => {
-    void loadReportData(selectedBatch, selectedProgram);
-  }, [selectedBatch, selectedProgram, loadReportData]);
+    void Promise.all([
+      loadReportData(selectedBatch, selectedProgram),
+      loadMasterSheetData(selectedBatch, selectedProgram),
+    ]);
+  }, [selectedBatch, selectedProgram, loadReportData, loadMasterSheetData]);
+
+  useEffect(() => {
+    if (!masterDirty) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [masterDirty]);
 
   const handleCohortChange = (nextBatch: string, nextProgram: string) => {
+    if (
+      masterDirty &&
+      (nextBatch !== selectedBatch || nextProgram !== selectedProgram)
+    ) {
+      const ok = window.confirm(
+        "You have unsaved edits in the Digital Mastersheet. Switch cohort and discard unsaved edits?"
+      );
+      if (!ok) return;
+    }
     setSelectedBatch(nextBatch);
     setSelectedProgram(nextProgram);
     setSearchParams({ batch: nextBatch, program: nextProgram });
@@ -594,9 +674,10 @@ const ReportManagement: React.FC = () => {
                 type="button"
                 onClick={() => {
                   void loadReportData(selectedBatch, selectedProgram);
+                  void loadMasterSheetData(selectedBatch, selectedProgram);
                   void fetchOptions();
                 }}
-                disabled={loading}
+                disabled={loading || masterLoading}
                 className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-50"
               >
                 <RefreshCw
@@ -656,6 +737,56 @@ const ReportManagement: React.FC = () => {
                     </option>
                   ))}
                 </select>
+                {addingBatch ? (
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={newBatchInput}
+                      onChange={(e) => setNewBatchInput(e.target.value)}
+                      placeholder="e.g. 2028"
+                      maxLength={10}
+                      className="w-20 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 focus:border-[#0059b3] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const clean = newBatchInput.trim();
+                        if (/^20\d{2}$/.test(clean)) {
+                          setBatches((prev) =>
+                            Array.from(new Set([clean, ...prev])).sort().reverse()
+                          );
+                          setAddingBatch(false);
+                          setNewBatchInput("");
+                          handleCohortChange(clean, selectedProgram);
+                        } else {
+                          toast.error("Enter a valid 4-digit year such as 2028.");
+                        }
+                      }}
+                      className="rounded bg-[#0059b3] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#153f74]"
+                    >
+                      Add
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingBatch(false);
+                        setNewBatchInput("");
+                      }}
+                      className="rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-600"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setAddingBatch(true)}
+                    className="inline-flex items-center gap-0.5 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+                    title="Add or switch to a new Batch year"
+                  >
+                    <Plus className="h-3 w-3" /> New Batch
+                  </button>
+                )}
               </div>
             </div>
 
@@ -672,10 +803,17 @@ const ReportManagement: React.FC = () => {
                   <strong>
                     {selectedProgram} ({selectedBatch} Batch)
                   </strong>
-                  . Upload a Master Database or add entries manually.
+                  . Open the Digital Mastersheet to enter rows or upload a Master Database file.
                 </span>
               </div>
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleTabChange("mastersheet")}
+                  className="rounded border border-[#0059b3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0059b3] hover:bg-blue-50"
+                >
+                  Open Digital Mastersheet
+                </button>
                 <button
                   type="button"
                   onClick={() => setIsMasterModalOpen(true)}
@@ -710,6 +848,37 @@ const ReportManagement: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-6">
+            {activeTab === "mastersheet" && (
+              <MasterSheetTab
+                batch={selectedBatch}
+                program={selectedProgram}
+                companyNames={companyNames}
+                loading={masterLoading}
+                initialRows={masterRows}
+                initialCountMode={masterCountMode}
+                initialCohortCounts={masterCohortCounts}
+                existsInDb={reportExistsInDb}
+                onDirtyChange={setMasterDirty}
+                onSavedAndSynced={({
+                  report: updatedReport,
+                  rows: savedRows,
+                  countMode: nextMode,
+                  cohortCounts: nextCounts,
+                }) => {
+                  setReport(updatedReport);
+                  setReportExistsInDb(true);
+                  setEntries(updatedReport.register_entries || []);
+                  setPhaseReports(updatedReport.phase_reports || []);
+                  setCompanies(updatedReport.company_records || []);
+                  setMasterRows(savedRows);
+                  setMasterCountMode(nextMode);
+                  setMasterCohortCounts(nextCounts);
+                  setLastSaved(new Date().toLocaleTimeString());
+                  void fetchOptions();
+                }}
+              />
+            )}
+
             {activeTab === "report" && (
               <ReportTab
                 report={report}
@@ -769,7 +938,15 @@ const ReportManagement: React.FC = () => {
         currentProgram={selectedProgram}
         onSuccessSelectReport={(nextBatch, nextProgram) => {
           void fetchOptions();
-          handleCohortChange(nextBatch, nextProgram);
+          if (nextBatch === selectedBatch && nextProgram === selectedProgram) {
+            void loadReportData(nextBatch, nextProgram);
+            void loadMasterSheetData(nextBatch, nextProgram);
+          } else {
+            setMasterDirty(false);
+            setSelectedBatch(nextBatch);
+            setSelectedProgram(nextProgram);
+            setSearchParams({ batch: nextBatch, program: nextProgram });
+          }
         }}
       />
 
@@ -781,7 +958,7 @@ const ReportManagement: React.FC = () => {
         entries={entries}
         companies={companies}
         phaseReports={phaseReports}
-        defaultView={activeTab}
+        defaultView={activeTab === "mastersheet" ? "report" : activeTab}
       />
     </div>
   );

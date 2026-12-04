@@ -31,6 +31,13 @@ from .calculator import (
 )
 from .department_utils import CANONICAL_DEPARTMENTS, normalize_department_and_division
 from .master_parser import MAX_MASTER_UPLOAD_BYTES, validate_master_file_magic
+from .mastersheet import (
+    compute_row_student_counts,
+    export_mastersheet_xlsx,
+    hydrate_master_rows_from_report,
+    infer_count_mode,
+    save_mastersheet_and_sync_report,
+)
 from .models import (
     CompanyRecord,
     MasterReportUploadJob,
@@ -43,6 +50,7 @@ from .serializers import (
     CompanyRecordsBulkRequestSerializer,
     GenerateFromDbRequestSerializer,
     MasterReportUploadJobSerializer,
+    MasterSheetSaveRequestSerializer,
     MasterUploadInitSerializer,
     PhaseWiseBulkRequestSerializer,
     PhaseWiseReportSerializer,
@@ -583,6 +591,200 @@ def report_by_batch(request):
     if report is None:
         return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
     return Response(PlacementReportSerializer(report).data)
+
+
+# ─── Digital Mastersheet (unified editable table -> updates all 4 sheets) ────
+
+
+@extend_schema(
+    parameters=[
+        OpenApiParameter("batch", OpenApiTypes.STR, required=True),
+        OpenApiParameter("program", OpenApiTypes.STR, required=True),
+    ],
+    responses=OpenApiTypes.OBJECT,
+    description="Return the Digital Mastersheet rows, cohort counts, and statistics for a batch + department.",
+)
+@api_view(["GET"])
+@permission_classes([HasReportAccess])
+def master_sheet_get(request):
+    """Fetch Digital Mastersheet for (batch, program), hydrating from report tables when needed."""
+    batch = request.query_params.get("batch", "").strip()
+    raw_program = request.query_params.get("program", "MCA").strip()
+    if not batch:
+        return Response({"detail": "Query parameter 'batch' is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+    norm_prog = "ALL" if raw_program.upper() == "ALL" else (normalize_department_and_division(raw_program)[0] or raw_program)
+    report = (
+        PlacementReport.objects.filter(batch=batch, program=norm_prog).first()
+        or PlacementReport.objects.filter(batch=batch, program__iexact=norm_prog).first()
+    )
+
+    if report is None and norm_prog == "ALL":
+        dept_reports = list(
+            PlacementReport.objects.filter(batch=batch).exclude(program__iexact="ALL").order_by("program")
+        )
+        if dept_reports:
+            combined_rows = []
+            tot_adm = tot_opt = tot_elig = 0
+            for dr in dept_reports:
+                tot_adm += int(dr.admitted_final_year or 0)
+                tot_opt += int(dr.opt_out or 0)
+                tot_elig += int(dr.eligible or 0)
+                for row in hydrate_master_rows_from_report(dr):
+                    row["sr_no"] = len(combined_rows) + 1
+                    combined_rows.append(row)
+            tot_int = max(0, tot_adm - tot_opt)
+            tot_ne = max(0, tot_int - tot_elig)
+            return Response(
+                {
+                    "exists_in_db": False,
+                    "report_id": None,
+                    "batch": batch,
+                    "program": "ALL",
+                    "count_mode": "manual" if tot_adm > len(combined_rows) else "auto",
+                    "cohort_counts": {
+                        "admitted_final_year": tot_adm,
+                        "opt_out": tot_opt,
+                        "interested": tot_int,
+                        "eligible": tot_elig,
+                        "not_eligible": tot_ne,
+                    },
+                    "row_student_counts": compute_row_student_counts(combined_rows),
+                    "rows": combined_rows,
+                    "statistics": None,
+                    "updated_at": None,
+                },
+                status=status.HTTP_200_OK,
+            )
+
+    if report is None:
+        return Response(
+            {
+                "exists_in_db": False,
+                "report_id": None,
+                "batch": batch,
+                "program": norm_prog,
+                "count_mode": "auto",
+                "cohort_counts": {
+                    "admitted_final_year": 0,
+                    "opt_out": 0,
+                    "interested": 0,
+                    "eligible": 0,
+                    "not_eligible": 0,
+                },
+                "row_student_counts": {
+                    "admitted_final_year": 0,
+                    "opt_out": 0,
+                    "interested": 0,
+                    "eligible": 0,
+                    "not_eligible": 0,
+                },
+                "rows": [],
+                "statistics": None,
+                "updated_at": None,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    rows = hydrate_master_rows_from_report(report)
+    count_mode = infer_count_mode(report, rows)
+    serialized_report = PlacementReportSerializer(report).data
+    return Response(
+        {
+            "exists_in_db": True,
+            "report_id": report.id,
+            "batch": report.batch,
+            "program": report.program,
+            "count_mode": count_mode,
+            "cohort_counts": {
+                "admitted_final_year": int(report.admitted_final_year or 0),
+                "opt_out": int(report.opt_out or 0),
+                "interested": int(report.interested or 0),
+                "eligible": int(report.eligible or 0),
+                "not_eligible": int(report.not_eligible or 0),
+            },
+            "row_student_counts": compute_row_student_counts(rows),
+            "rows": rows,
+            "statistics": serialized_report.get("statistics"),
+            "updated_at": report.updated_at.isoformat() if report.updated_at else None,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@extend_schema(
+    request=MasterSheetSaveRequestSerializer,
+    responses=OpenApiTypes.OBJECT,
+    description="Save Digital Mastersheet rows atomically and update all 4 placement report sheets.",
+)
+@api_view(["POST"])
+@permission_classes([HasReportAccess])
+def master_sheet_save(request):
+    """Persist Digital Mastersheet and rebuild Report, Phase-wise, List of Company, and Placement Register."""
+    req_ser = MasterSheetSaveRequestSerializer(data=request.data)
+    req_ser.is_valid(raise_exception=True)
+    data = req_ser.validated_data
+
+    report, saved_rows = save_mastersheet_and_sync_report(
+        batch=data["batch"],
+        program=data["program"],
+        rows_data=data["rows"],
+        cohort_counts=data.get("cohort_counts"),
+        count_mode=data.get("count_mode") or "auto",
+    )
+    serialized_report = PlacementReportSerializer(report).data
+    return Response(
+        {
+            "detail": f"Digital Mastersheet saved & all reports updated for {report.program} ({report.batch} Batch).",
+            "count_mode": (report.extra_metadata or {}).get("master_count_mode", "auto"),
+            "cohort_counts": {
+                "admitted_final_year": int(report.admitted_final_year or 0),
+                "opt_out": int(report.opt_out or 0),
+                "interested": int(report.interested or 0),
+                "eligible": int(report.eligible or 0),
+                "not_eligible": int(report.not_eligible or 0),
+            },
+            "row_student_counts": compute_row_student_counts(saved_rows),
+            "rows": saved_rows,
+            "report": serialized_report,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@extend_schema(
+    parameters=[
+        OpenApiParameter("batch", OpenApiTypes.STR, required=True),
+        OpenApiParameter("program", OpenApiTypes.STR, required=True),
+    ],
+    responses={(200, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"): OpenApiTypes.BINARY},
+    description="Export the Digital Mastersheet columns to a re-uploadable Excel (.xlsx) file.",
+)
+@api_view(["GET"])
+@permission_classes([HasReportAccess])
+def master_sheet_export(request):
+    """Download current Digital Mastersheet as a standard Master DB Excel workbook."""
+    batch = request.query_params.get("batch", "").strip()
+    raw_program = request.query_params.get("program", "MCA").strip()
+    if not batch:
+        return Response({"detail": "Query parameter 'batch' is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+    norm_prog = "ALL" if raw_program.upper() == "ALL" else (normalize_department_and_division(raw_program)[0] or raw_program)
+    report = (
+        PlacementReport.objects.filter(batch=batch, program=norm_prog).first()
+        or PlacementReport.objects.filter(batch=batch, program__iexact=norm_prog).first()
+    )
+    rows = hydrate_master_rows_from_report(report) if report else []
+    stream = export_mastersheet_xlsx(batch, norm_prog, rows)
+    safe_prog = sanitize_upload_filename(norm_prog).replace("_", "-")
+    safe_batch = sanitize_upload_filename(batch)
+    filename = f"TCET_Digital_Mastersheet_{safe_batch}_{safe_prog}.xlsx"
+    response = HttpResponse(
+        stream.getvalue(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
 
 
 # ─── Chunked Master Database Upload (up to 500 MB) ────────────────────────────

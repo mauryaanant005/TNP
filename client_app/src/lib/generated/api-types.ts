@@ -1209,6 +1209,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reports/master-sheet/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Return the Digital Mastersheet rows, cohort counts, and statistics for a batch + department. */
+        get: operations["reports_master_sheet_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/master-sheet/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Export the Digital Mastersheet columns to a re-uploadable Excel (.xlsx) file. */
+        get: operations["reports_master_sheet_export_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/master-sheet/save/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Save Digital Mastersheet rows atomically and update all 4 placement report sheets. */
+        post: operations["reports_master_sheet_save_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reports/master-upload/{job_id}/cancel/": {
         parameters: {
             query?: never;
@@ -2785,6 +2836,12 @@ export interface components {
          */
         ConsentEnum: "placement" | "placement+aedp/pli" | "Higher studies" | "Entrepreneurship";
         /**
+         * @description * `auto` - auto
+         *     * `manual` - manual
+         * @enum {string}
+         */
+        CountModeEnum: "auto" | "manual";
+        /**
          * @description * `Category 1` - category 1
          *     * `Category 2` - category 2
          *     * `Category 3` - category 3
@@ -2948,6 +3005,18 @@ export interface components {
          * @enum {string}
          */
         MasterReportUploadJobStatusEnum: "UPLOADING" | "PROCESSING" | "COMPLETED" | "FAILED";
+        MasterSheetSaveRequestRequest: {
+            batch: string;
+            program: string;
+            /** @default auto */
+            count_mode: components["schemas"]["CountModeEnum"];
+            cohort_counts?: {
+                [key: string]: unknown;
+            };
+            rows?: {
+                [key: string]: unknown;
+            }[];
+        };
         MasterUploadInitRequest: {
             file_name: string;
             file_size: number;
@@ -5172,6 +5241,79 @@ export interface operations {
                 "application/json": components["schemas"]["GenerateFromDbRequestRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["GenerateFromDbRequestRequest"];
                 "multipart/form-data": components["schemas"]["GenerateFromDbRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    reports_master_sheet_retrieve: {
+        parameters: {
+            query: {
+                batch: string;
+                program: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    reports_master_sheet_export_retrieve: {
+        parameters: {
+            query: {
+                batch: string;
+                program: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
+    reports_master_sheet_save_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MasterSheetSaveRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MasterSheetSaveRequestRequest"];
+                "multipart/form-data": components["schemas"]["MasterSheetSaveRequestRequest"];
             };
         };
         responses: {

@@ -7,6 +7,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from reports.models import (
     CompanyRecord,
+    MasterSheetRow,
     PhaseWiseReport,
     PlacementRegisterEntry,
     PlacementReport,
@@ -171,6 +172,7 @@ class Command(BaseCommand):
             else:
                 self.stdout.write("Created PlacementReport 2027 MCA")
 
+            MasterSheetRow.objects.filter(report=report).delete()
             PlacementRegisterEntry.objects.filter(report=report).delete()
             PlacementRegisterEntry.objects.bulk_create(
                 [PlacementRegisterEntry(report=report, **e) for e in ENTRIES_2027]

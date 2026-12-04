@@ -28,6 +28,11 @@ urlpatterns = [
     path("companies/<int:pk>/", views.company_record_detail, name="company-detail"),
     path("reports/<int:report_pk>/companies/bulk/", views.company_records_bulk, name="company-bulk"),
 
+    # Digital Mastersheet (unified editable table -> updates all 4 report sheets)
+    path("master-sheet/", views.master_sheet_get, name="master-sheet-get"),
+    path("master-sheet/save/", views.master_sheet_save, name="master-sheet-save"),
+    path("master-sheet/export/", views.master_sheet_export, name="master-sheet-export"),
+
     # Chunked Master Database Upload (< 500 MB)
     path("master-upload/init/", views.master_upload_init, name="master-upload-init"),
     path("master-upload/<uuid:job_id>/chunk/<int:chunk_index>/", views.master_upload_chunk, name="master-upload-chunk"),

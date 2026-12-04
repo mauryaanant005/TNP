@@ -38,6 +38,7 @@ from .department_utils import (
 from .models import (
     CompanyRecord,
     MasterReportUploadJob,
+    MasterSheetRow,
     PhaseWiseReport,
     PlacementRegisterEntry,
     PlacementReport,
@@ -67,6 +68,7 @@ HEADER_SYNONYMS = {
     "branch": "branch",
     "branchdiv": "branch",
     "department": "branch",
+    "departmentbranch": "branch",
     "dept": "branch",
     "program": "branch",
     "course": "branch",
@@ -114,6 +116,7 @@ HEADER_SYNONYMS = {
     "dateofprocess": "visit_date",
     "dateofvisit": "visit_date",
     "visitdate": "visit_date",
+    "visitprocessdate": "visit_date",
     "offerdate": "visit_date",
     "monthofnoticeprepared": "notice_month",
     "noticemonth": "notice_month",
@@ -137,6 +140,7 @@ HEADER_SYNONYMS = {
     "firstvisityear": "first_visit_year",
     "mnc": "mnc_status",
     "mncstatus": "mnc_status",
+    "mncindian": "mnc_status",
     "criteriayesno": "criteria_yes_no",
     "criteria": "criteria_yes_no",
     "technicalyesno": "technical_yes_no",
@@ -282,6 +286,7 @@ class _CohortAccumulator:
         # student_key -> {"opt_out": bool, "eligible": bool, "has_student_info": bool}
         self.students: dict[str, dict[str, bool]] = {}
         self.register_rows: list[dict[str, Any]] = []
+        self.master_rows: list[dict[str, Any]] = []
         self.seen_offer_keys: set[tuple[str, str, str]] = set()
         self.company_meta: dict[str, dict[str, Any]] = {}
         self.phase1_explicit_processes: list[dict[str, Any]] = []
@@ -840,6 +845,63 @@ def process_master_database_job(job_id: str, file_path_str: str) -> dict[str, An
                     "date_of_joining": d_join,
                 })
 
+        # Capture full row fields for editable Digital Mastersheet
+        consent_clean = _clean_str(row_dict.get("consent")) or "Placement"
+        st_flags = acc.students.get(student_key, {}) if student_key else {}
+        d_raw_ms = row_dict.get("visit_date")
+        visit_str_ms = d_raw_ms.strftime("%d/%m/%Y") if isinstance(d_raw_ms, (dt.datetime, dt.date)) else _clean_str(d_raw_ms)
+        d_join_ms = parse_flexible_date(row_dict.get("date_of_joining"))
+        p_type_ms = _parse_placement_type(row_dict.get("placement_type")) if (employer or _clean_str(row_dict.get("placement_type"))) else ""
+        emp_cat_ms = classify_salary_category(salary, _clean_str(row_dict.get("employer_category"))) if (employer or salary is not None) else ""
+        try:
+            cgpa_val = float(row_dict.get("cgpa")) if _clean_str(row_dict.get("cgpa")) else None
+        except (TypeError, ValueError):
+            cgpa_val = None
+        try:
+            app_val = int(float(row_dict.get("appeared"))) if _clean_str(row_dict.get("appeared")) else None
+        except (TypeError, ValueError):
+            app_val = None
+        try:
+            n_off_val = int(float(row_dict.get("num_offers"))) if _clean_str(row_dict.get("num_offers")) else (1 if is_placed_row else 0)
+        except (TypeError, ValueError):
+            n_off_val = 1 if is_placed_row else 0
+
+        acc.master_rows.append({
+            "uid": uid[:100],
+            "roll_no": _clean_str(row_dict.get("roll_no"))[:50],
+            "student_name": stu_name[:255],
+            "branch": (format_branch_display(dept, div) or dept)[:50],
+            "division": div[:10],
+            "batch": batch[:50],
+            "academic_year": _clean_str(row_dict.get("academic_year"))[:30],
+            "consent": consent_clean[:50],
+            "opt_out": bool(st_flags.get("opt_out", False)),
+            "higher_studies": bool(_parse_bool_flag(row_dict.get("higher_studies")) is True or "higher" in consent_clean.lower()),
+            "eligible": bool(st_flags.get("eligible", True)),
+            "is_kt": bool(_parse_bool_flag(row_dict.get("is_kt")) is True),
+            "is_blacklisted": bool(_parse_bool_flag(row_dict.get("is_blacklisted")) is True),
+            "cgpa": cgpa_val,
+            "employer_name": employer[:255],
+            "employer_category": emp_cat_ms[:20],
+            "placement_type": p_type_ms[:50],
+            "placement_status": ("Selected" if is_placed_row else (_clean_str(row_dict.get("placement_status")) or ("Opt Out" if st_flags.get("opt_out") else ("In Process" if employer else "Unplaced"))))[:50],
+            "selected": is_placed_row if employer else None,
+            "appeared": app_val,
+            "salary_lpa": salary,
+            "stipend_offered": stipend[:50],
+            "visit_date": visit_str_ms[:100],
+            "notice_month": _clean_str(row_dict.get("notice_month"))[:30],
+            "num_offers": n_off_val,
+            "dual_offer": bool(_parse_bool_flag(row_dict.get("dual_offer"))),
+            "campus_on_off": _parse_campus(row_dict.get("campus_on_off"), employer, p_type_ms or "Regular")[:10],
+            "date_of_joining": d_join_ms,
+            "first_visit_year": _clean_str(row_dict.get("first_visit_year"))[:10],
+            "mnc_status": _clean_str(row_dict.get("mnc_status"))[:50],
+            "criteria_yes_no": _clean_str(row_dict.get("criteria_yes_no"))[:10],
+            "technical_yes_no": _clean_str(row_dict.get("technical_yes_no"))[:10],
+            "remark": _clean_str(row_dict.get("remark")),
+        })
+
     try:
         MasterReportUploadJob.objects.filter(id=job.id).update(
             status="PROCESSING",
@@ -927,6 +989,7 @@ def process_master_database_job(job_id: str, file_path_str: str) -> dict[str, An
                         sub = accumulators[(b, d)]
                         all_acc.students.update(sub.students)
                         all_acc.register_rows.extend(sub.register_rows)
+                        all_acc.master_rows.extend(sub.master_rows)
                         all_acc.company_meta.update(sub.company_meta)
                     accumulators[(b, "ALL")] = all_acc
 
@@ -1081,6 +1144,68 @@ def process_master_database_job(job_id: str, file_path_str: str) -> dict[str, An
                         )
                 if co_to_create:
                     CompanyRecord.objects.bulk_create(co_to_create, batch_size=250)
+
+                # Persist MasterSheetRow rows & count mode for Digital Mastersheet
+                from .mastersheet import hydrate_master_rows_from_report
+
+                extra_meta = dict(report.extra_metadata or {})
+                extra_meta["master_count_mode"] = "manual" if acc.explicit_counts else "auto"
+                report.extra_metadata = extra_meta
+                report.save(update_fields=["extra_metadata"])
+
+                if job.import_mode != "merge":
+                    MasterSheetRow.objects.filter(report=report).delete()
+                ms_start_sr = MasterSheetRow.objects.filter(report=report).count()
+                if acc.master_rows:
+                    ms_instances = [
+                        MasterSheetRow(report=report, sr_no=ms_start_sr + m_idx, **mdata)
+                        for m_idx, mdata in enumerate(acc.master_rows, start=1)
+                    ]
+                    MasterSheetRow.objects.bulk_create(ms_instances, batch_size=1000)
+                elif not MasterSheetRow.objects.filter(report=report).exists():
+                    hydrated = hydrate_master_rows_from_report(report)
+                    if hydrated:
+                        ms_instances = [
+                            MasterSheetRow(
+                                report=report,
+                                sr_no=h["sr_no"],
+                                uid=h["uid"],
+                                roll_no=h["roll_no"],
+                                student_name=h["student_name"],
+                                branch=h["branch"],
+                                division=h["division"],
+                                batch=h["batch"],
+                                academic_year=h["academic_year"],
+                                consent=h["consent"],
+                                opt_out=h["opt_out"],
+                                higher_studies=h["higher_studies"],
+                                eligible=h["eligible"],
+                                is_kt=h["is_kt"],
+                                is_blacklisted=h["is_blacklisted"],
+                                cgpa=h["cgpa"],
+                                employer_name=h["employer_name"],
+                                employer_category=h["employer_category"],
+                                placement_type=h["placement_type"],
+                                placement_status=h["placement_status"],
+                                selected=h["selected"],
+                                appeared=h["appeared"],
+                                salary_lpa=h["salary_lpa"],
+                                stipend_offered=h["stipend_offered"],
+                                visit_date=h["visit_date"],
+                                notice_month=h["notice_month"],
+                                num_offers=h["num_offers"],
+                                dual_offer=h["dual_offer"],
+                                campus_on_off=h["campus_on_off"],
+                                date_of_joining=parse_flexible_date(h["date_of_joining"]),
+                                first_visit_year=h["first_visit_year"],
+                                mnc_status=h["mnc_status"],
+                                criteria_yes_no=h["criteria_yes_no"],
+                                technical_yes_no=h["technical_yes_no"],
+                                remark=h["remark"],
+                            )
+                            for h in hydrated
+                        ]
+                        MasterSheetRow.objects.bulk_create(ms_instances, batch_size=500)
 
                 calc_stats = compute_report_statistics(report)
                 generated_reports_summary.append({

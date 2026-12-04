@@ -395,3 +395,363 @@ export function buildPhase1ProcessesFromEntries(
 
   return out;
 }
+
+export interface MasterSheetRow {
+  id?: number | null;
+  _clientId?: string;
+  sr_no: number;
+  uid: string;
+  roll_no: string;
+  student_name: string;
+  branch: string;
+  division: string;
+  batch: string;
+  academic_year: string;
+  consent: string;
+  opt_out: boolean;
+  higher_studies: boolean;
+  eligible: boolean;
+  is_kt: boolean;
+  is_blacklisted: boolean;
+  cgpa: number | null;
+  employer_name: string;
+  employer_category: string;
+  placement_type: string;
+  placement_status: string;
+  selected: boolean | null;
+  appeared: number | null;
+  salary_lpa: number | null;
+  stipend_offered: string;
+  visit_date: string;
+  notice_month: string;
+  num_offers: number | null;
+  dual_offer: boolean;
+  campus_on_off: string;
+  date_of_joining: string | null;
+  first_visit_year: string;
+  mnc_status: string;
+  criteria_yes_no: string;
+  technical_yes_no: string;
+  remark: string;
+}
+
+export interface MasterSheetCohortCounts {
+  admitted_final_year: number;
+  opt_out: number;
+  interested: number;
+  eligible: number;
+  not_eligible: number;
+}
+
+export type MasterCountMode = "auto" | "manual";
+
+export interface MasterSheetResponse {
+  exists_in_db: boolean;
+  report_id: number | null;
+  batch: string;
+  program: string;
+  count_mode: MasterCountMode;
+  cohort_counts: MasterSheetCohortCounts;
+  row_student_counts: MasterSheetCohortCounts;
+  rows: MasterSheetRow[];
+  statistics: ReportStatistics | null;
+  updated_at: string | null;
+}
+
+export interface MasterSheetValidationIssue {
+  rowIndex: number;
+  srNo: number;
+  field: string;
+  severity: "error" | "warning";
+  message: string;
+  fixType?: "convert_rupees_to_lpa" | "align_branch";
+}
+
+export function inferCategoryFromSalary(
+  salaryLpa: number | null,
+  fallback = "CAT-3"
+): "CAT-1" | "CAT-2" | "CAT-3" {
+  if (salaryLpa != null && Number.isFinite(salaryLpa) && salaryLpa > 0) {
+    if (salaryLpa >= 10) return "CAT-1";
+    if (salaryLpa >= 5) return "CAT-2";
+    return "CAT-3";
+  }
+  if (fallback === "CAT-1" || fallback === "CAT-2" || fallback === "CAT-3") {
+    return fallback;
+  }
+  return "CAT-3";
+}
+
+const MONTH_LABEL_BY_NUM = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** Extract notice month label from a visit date string such as '12/08/2026' or '2026-08-12'. */
+export function deriveMonthFromVisitDate(raw: string): string {
+  const s = (raw || "").trim();
+  if (!s || s === "—" || s === "-") return "";
+  const token = s.split(/[&,;]/)[0]?.trim() || s;
+  const iso = token.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (iso) {
+    const m = Number(iso[2]);
+    return m >= 1 && m <= 12 ? MONTH_LABEL_BY_NUM[m - 1] : "";
+  }
+  const dmy = token.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/);
+  if (dmy) {
+    const m = Number(dmy[2]);
+    return m >= 1 && m <= 12 ? MONTH_LABEL_BY_NUM[m - 1] : "";
+  }
+  return "";
+}
+
+function normalizeDeptStem(raw: string): string {
+  const stem = (raw || "").split(/[/\-\s]+/)[0].trim().toUpperCase();
+  const aliases: Record<string, string> = {
+    CMPN: "COMP",
+    CS: "COMP",
+    AIDS: "AI&DS",
+    AIML: "AI&ML",
+    EXTC: "E&TC",
+    ENTC: "E&TC",
+    ECS: "E&CS",
+    ELEX: "E&CS",
+    CSE: "CS&E",
+    IOT: "IoT",
+  };
+  return aliases[stem] || stem;
+}
+
+export function recomputeMasterSheetRealtime(
+  rows: MasterSheetRow[],
+  currentProgram: string
+): {
+  normalizedRows: MasterSheetRow[];
+  rowCounts: MasterSheetCohortCounts;
+  uniquePlaced: number;
+  totalOffers: number;
+  dualOfferStudents: number;
+  companiesVisited: number;
+  inProcessDrives: number;
+  avgSalary: number | null;
+  maxSalary: number | null;
+  issues: MasterSheetValidationIssue[];
+} {
+  const issues: MasterSheetValidationIssue[] = [];
+  const students = new Map<string, { optOut: boolean; eligible: boolean }>();
+  const placedKeysSeen = new Set<string>();
+  const offerCountsPerStudent = new Map<string, number>();
+  const duplicateOfferCheck = new Map<string, number>();
+  const companyBases = new Set<string>();
+  const inProcessBases = new Set<string>();
+  const placedSalaries: number[] = [];
+
+  let totalOffers = 0;
+
+  // Pass 1: aggregate student roster denominators & offer counts per UID
+  rows.forEach((r, idx) => {
+    const srNo = idx + 1;
+    const uid = (r.uid || "").trim();
+    const stuName = (r.student_name || "").trim();
+    const emp = (r.employer_name || "").trim();
+    const stuKey = (uid || stuName).toUpperCase();
+
+    if (stuKey) {
+      const cLow = (r.consent || "").toLowerCase();
+      const optOut =
+        Boolean(r.opt_out) ||
+        Boolean(r.higher_studies) ||
+        cLow.includes("higher") ||
+        cLow.includes("opt") ||
+        cLow.includes("entrepreneur") ||
+        cLow.includes("not interest");
+      const elig = !optOut && !r.is_kt && !r.is_blacklisted && r.eligible !== false;
+      const existing = students.get(stuKey);
+      if (existing) {
+        if (optOut) {
+          existing.optOut = true;
+          existing.eligible = false;
+        } else if (!elig) {
+          existing.eligible = false;
+        }
+      } else {
+        students.set(stuKey, { optOut, eligible: elig });
+      }
+    }
+
+    const isSelected = r.placement_status === "Selected";
+    if (isSelected) {
+      totalOffers += 1;
+      if (stuKey) {
+        offerCountsPerStudent.set(stuKey, (offerCountsPerStudent.get(stuKey) || 0) + 1);
+      }
+      if (!emp) {
+        issues.push({
+          rowIndex: idx,
+          srNo,
+          field: "employer_name",
+          severity: "error",
+          message: "Selected student row must specify an Employer Name.",
+        });
+      }
+      if (!uid && !stuName) {
+        issues.push({
+          rowIndex: idx,
+          srNo,
+          field: "student_name",
+          severity: "error",
+          message: "Selected row must have Student Name or T&P UID.",
+        });
+      }
+      if (r.opt_out || r.higher_studies) {
+        issues.push({
+          rowIndex: idx,
+          srNo,
+          field: "placement_status",
+          severity: "error",
+          message: "Opt-Out / Higher Studies student cannot be marked Selected.",
+        });
+      }
+      if (uid && emp) {
+        const dupKey = `${uid.toUpperCase()}|${emp.toLowerCase()}|${(r.placement_type || "Regular").toLowerCase()}`;
+        const prevSr = duplicateOfferCheck.get(dupKey);
+        if (prevSr != null) {
+          issues.push({
+            rowIndex: idx,
+            srNo,
+            field: "employer_name",
+            severity: "error",
+            message: `Duplicate Selected offer for ${uid} at ${emp} (matches row #${prevSr}).`,
+          });
+        } else {
+          duplicateOfferCheck.set(dupKey, srNo);
+        }
+      }
+      if (r.salary_lpa != null && r.salary_lpa > 0 && r.salary_lpa < 1000) {
+        placedSalaries.push(r.salary_lpa);
+      }
+    }
+
+    if (r.salary_lpa != null && r.salary_lpa >= 10000) {
+      issues.push({
+        rowIndex: idx,
+        srNo,
+        field: "salary_lpa",
+        severity: "warning",
+        message: `Salary ${r.salary_lpa} looks like INR rupees instead of LPA.`,
+        fixType: "convert_rupees_to_lpa",
+      });
+    } else if (r.salary_lpa != null && r.salary_lpa < 0) {
+      issues.push({
+        rowIndex: idx,
+        srNo,
+        field: "salary_lpa",
+        severity: "error",
+        message: "Salary (LPA) cannot be negative.",
+      });
+    }
+
+    if (r.cgpa != null && (r.cgpa < 0 || r.cgpa > 10)) {
+      issues.push({
+        rowIndex: idx,
+        srNo,
+        field: "cgpa",
+        severity: "error",
+        message: "CGPA must be between 0.00 and 10.00.",
+      });
+    }
+
+    if (
+      currentProgram &&
+      currentProgram.toUpperCase() !== "ALL" &&
+      (r.branch || "").trim()
+    ) {
+      const rowStem = normalizeDeptStem(r.branch);
+      const targetStem = normalizeDeptStem(currentProgram);
+      if (rowStem && targetStem && rowStem !== targetStem) {
+        issues.push({
+          rowIndex: idx,
+          srNo,
+          field: "branch",
+          severity: "warning",
+          message: `Branch '${r.branch}' belongs to ${rowStem}, current view is ${currentProgram}.`,
+          fixType: "align_branch",
+        });
+      }
+    }
+
+    if (emp) {
+      const base = normalizeBaseCompany(emp);
+      if (base) {
+        companyBases.add(base);
+        if (r.placement_status === "In Process") {
+          inProcessBases.add(base);
+        }
+      }
+    }
+  });
+
+  // Pass 2: tag sequential sr_no and repeat dual offers
+  const normalizedRows: MasterSheetRow[] = rows.map((r, idx) => {
+    const uid = (r.uid || "").trim();
+    const stuName = (r.student_name || "").trim();
+    const stuKey = (uid || stuName).toUpperCase();
+    const isSelected = r.placement_status === "Selected";
+    let isDual = false;
+    if (isSelected && stuKey) {
+      isDual = placedKeysSeen.has(stuKey);
+      placedKeysSeen.add(stuKey);
+    }
+    return {
+      ...r,
+      sr_no: idx + 1,
+      dual_offer: isDual,
+    };
+  });
+
+  let optOutCount = 0;
+  let eligibleCount = 0;
+  for (const st of students.values()) {
+    if (st.optOut) optOutCount += 1;
+    else if (st.eligible) eligibleCount += 1;
+  }
+  const admitted = students.size;
+  const interested = Math.max(0, admitted - optOutCount);
+  const notEligible = Math.max(0, interested - eligibleCount);
+
+  let dualOfferStudents = 0;
+  for (const cnt of offerCountsPerStudent.values()) {
+    if (cnt > 1) dualOfferStudents += 1;
+  }
+
+  const salBucket = calculateStats(placedSalaries);
+
+  return {
+    normalizedRows,
+    rowCounts: {
+      admitted_final_year: admitted,
+      opt_out: optOutCount,
+      interested,
+      eligible: eligibleCount,
+      not_eligible: notEligible,
+    },
+    uniquePlaced: offerCountsPerStudent.size,
+    totalOffers,
+    dualOfferStudents,
+    companiesVisited: companyBases.size,
+    inProcessDrives: inProcessBases.size,
+    avgSalary: salBucket.avg,
+    maxSalary: salBucket.max,
+    issues,
+  };
+}
