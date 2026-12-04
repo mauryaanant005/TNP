@@ -27,8 +27,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
         className="fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
         style={{
           backgroundImage: `url(${CampusBg})`,
-          imageRendering: "crisp-edges",
-          filter: "brightness(1.03) contrast(1.06) saturate(1.12)",
+          imageRendering: "auto",
         }}
       />
 
@@ -37,8 +36,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
         className="fixed inset-0 z-0 pointer-events-none"
         style={{
           background: `
-            linear-gradient(90deg, rgba(8, 20, 42, 0.65) 0%, rgba(10, 25, 55, 0.40) 38%, rgba(10, 25, 55, 0.10) 65%, rgba(8, 20, 42, 0.35) 100%),
-            linear-gradient(180deg, rgba(10, 20, 40, 0.20) 0%, rgba(10, 20, 40, 0.0) 40%, rgba(8, 16, 32, 0.50) 100%)
+            linear-gradient(90deg, rgba(8, 20, 42, 0.52) 0%, rgba(10, 25, 55, 0.24) 34%, rgba(10, 25, 55, 0.02) 64%, rgba(8, 20, 42, 0.22) 100%),
+            linear-gradient(180deg, rgba(10, 20, 40, 0.12) 0%, rgba(10, 20, 40, 0.0) 45%, rgba(8, 16, 32, 0.36) 100%)
           `,
         }}
       />
