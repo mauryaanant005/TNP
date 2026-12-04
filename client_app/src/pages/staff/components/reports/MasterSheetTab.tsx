@@ -1,19 +1,14 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
-  CheckCircle2,
   Copy,
   Download,
+  MoreVertical,
   Plus,
   RotateCcw,
   Save,
   Search,
-  Sparkles,
-  Table2,
   Trash2,
-  Building2,
-  UserPlus,
-  Wrench,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { apiFetch } from "@/lib/api";
@@ -161,7 +156,6 @@ export const MasterSheetTab: React.FC<Props> = ({
   initialRows,
   initialCountMode,
   initialCohortCounts,
-  existsInDb,
   onDirtyChange,
   onSavedAndSynced,
 }) => {
@@ -178,8 +172,10 @@ export const MasterSheetTab: React.FC<Props> = ({
   const [pageSize, setPageSize] = useState<number>(50);
   const [page, setPage] = useState<number>(1);
   const [serverErrors, setServerErrors] = useState<string[]>([]);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const menuWrapRef = useRef<HTMLDivElement>(null);
 
-  // Reset local buffer whenever selected cohort reloads from server
   useEffect(() => {
     setRows(withClientIds(initialRows));
     setCountMode(initialCountMode);
@@ -190,6 +186,17 @@ export const MasterSheetTab: React.FC<Props> = ({
     setPage(1);
     setRowFilter("all");
   }, [initialRows, initialCountMode, initialCohortCounts, batch, program]);
+
+  useEffect(() => {
+    const closeMenus = (e: MouseEvent) => {
+      if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) {
+        setAddMenuOpen(false);
+        setMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", closeMenus);
+    return () => document.removeEventListener("mousedown", closeMenus);
+  }, []);
 
   const markDirty = () => {
     if (!isDirty) {
@@ -222,19 +229,8 @@ export const MasterSheetTab: React.FC<Props> = ({
     };
   }, [countMode, manualCounts, realtime.rowCounts]);
 
-  const livePlacementPct = useMemo(() => {
-    if (effectiveCounts.interested <= 0) return 0;
-    return Number(
-      ((realtime.uniquePlaced / effectiveCounts.interested) * 100).toFixed(2)
-    );
-  }, [realtime.uniquePlaced, effectiveCounts.interested]);
-
   const errorIssues = useMemo(
     () => realtime.issues.filter((i) => i.severity === "error"),
-    [realtime.issues]
-  );
-  const warningIssues = useMemo(
-    () => realtime.issues.filter((i) => i.severity === "warning"),
     [realtime.issues]
   );
 
@@ -276,7 +272,9 @@ export const MasterSheetTab: React.FC<Props> = ({
         }
         if (rowFilter === "selected") return row.placement_status === "Selected";
         if (rowFilter === "in_process") return row.placement_status === "In Process";
-        if (rowFilter === "unplaced") return row.placement_status === "Unplaced" || row.placement_status === "Not Selected";
+        if (rowFilter === "unplaced") {
+          return row.placement_status === "Unplaced" || row.placement_status === "Not Selected";
+        }
         if (rowFilter === "opt_out") return row.opt_out || row.higher_studies || !row.eligible;
         if (rowFilter === "issues") return issuesByRowIndex.has(idx);
         return true;
@@ -291,6 +289,27 @@ export const MasterSheetTab: React.FC<Props> = ({
     return filteredIndexedRows.slice(start, start + pageSize);
   }, [filteredIndexedRows, pageSize, safePage]);
 
+  const rowCountsBreakdown = useMemo(() => {
+    let selected = 0;
+    let inProcess = 0;
+    let unplaced = 0;
+    let optOut = 0;
+    for (const r of realtime.normalizedRows) {
+      if (r.placement_status === "Selected") selected++;
+      else if (r.placement_status === "In Process") inProcess++;
+      else if (r.opt_out || r.higher_studies || !r.eligible) optOut++;
+      else unplaced++;
+    }
+    return {
+      all: realtime.normalizedRows.length,
+      selected,
+      inProcess,
+      unplaced,
+      optOut,
+      issues: issuesByRowIndex.size,
+    };
+  }, [realtime.normalizedRows, issuesByRowIndex.size]);
+
   const updateRowCell = <K extends keyof MasterSheetRow>(
     rowIdx: number,
     field: K,
@@ -302,7 +321,6 @@ export const MasterSheetTab: React.FC<Props> = ({
         if (i !== rowIdx) return row;
         const next: MasterSheetRow = { ...row, [field]: value };
 
-        // Mistake-prevention smart derivations
         if (field === "consent") {
           const cLow = String(value || "").toLowerCase();
           const isHs = cLow.includes("higher");
@@ -432,11 +450,12 @@ export const MasterSheetTab: React.FC<Props> = ({
         return row;
       })
     );
-    toast.success("Auto-corrected field.");
+    toast.success("Fixed.");
   };
 
   const handleAddRow = (kind: "student" | "drive") => {
     markDirty();
+    setAddMenuOpen(false);
     setRowFilter("all");
     setSearchQuery("");
     const newRow = createBlankRow(kind, batch, program, rows.length + 1);
@@ -467,7 +486,7 @@ export const MasterSheetTab: React.FC<Props> = ({
       copy.splice(rowIdx + 1, 0, clone);
       return copy.map((r, i) => ({ ...r, sr_no: i + 1 }));
     });
-    toast("Cloned row right below — update Company & Package.");
+    toast("Row duplicated below.");
   };
 
   const handleDeleteRow = (rowIdx: number) => {
@@ -478,13 +497,14 @@ export const MasterSheetTab: React.FC<Props> = ({
   };
 
   const handleDiscard = () => {
+    setMoreMenuOpen(false);
     setRows(withClientIds(initialRows));
     setCountMode(initialCountMode);
     setManualCounts(initialCohortCounts);
     setIsDirty(false);
     onDirtyChange(false);
     setServerErrors([]);
-    toast("Reverted unsaved Digital Mastersheet changes.");
+    toast("Discarded unsaved changes.");
   };
 
   const handleSaveAll = async () => {
@@ -492,7 +512,7 @@ export const MasterSheetTab: React.FC<Props> = ({
       setRowFilter("issues");
       setPage(1);
       toast.error(
-        `Fix ${errorIssues.length} validation error(s) before saving so report calculations stay accurate.`
+        `Please fix ${errorIssues.length} highlighted error(s) before saving.`
       );
       return;
     }
@@ -522,7 +542,7 @@ export const MasterSheetTab: React.FC<Props> = ({
           setServerErrors(body.validation_errors);
           throw new Error(body.validation_errors[0] || "Validation failed.");
         }
-        throw new Error(body.detail || `Failed to save Digital Mastersheet (HTTP ${res.status})`);
+        throw new Error(body.detail || `Failed to save (HTTP ${res.status})`);
       }
 
       setRows(withClientIds(body.rows || []));
@@ -536,18 +556,16 @@ export const MasterSheetTab: React.FC<Props> = ({
         countMode: body.count_mode || countMode,
         cohortCounts: body.cohort_counts || effectiveCounts,
       });
-      toast.success(
-        body.detail ||
-          `Saved Digital Mastersheet & updated all 4 report sheets for ${program} (${batch}).`
-      );
+      toast.success(`Saved & updated all ${program} (${batch}) reports.`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save Digital Mastersheet.");
+      toast.error(err instanceof Error ? err.message : "Failed to save.");
     } finally {
       setSaving(false);
     }
   };
 
   const handleExportMasterXlsx = async () => {
+    setMoreMenuOpen(false);
     try {
       const url = `${SERVER_URL}/api/reports/master-sheet/export/?batch=${encodeURIComponent(
         batch
@@ -558,54 +576,30 @@ export const MasterSheetTab: React.FC<Props> = ({
       const objUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = objUrl;
-      a.download = `TCET_Digital_Mastersheet_${batch}_${program.replace(/[^\w.-]/g, "-")}.xlsx`;
+      a.download = `TCET_MasterSheet_${batch}_${program.replace(/[^\w.-]/g, "-")}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(objUrl);
-      toast.success("Downloaded Digital Mastersheet (.xlsx).");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Download failed.");
     }
   };
 
-  const showCol = {
-    student: colGroup === "all" || colGroup === "student",
-    placement: colGroup === "all" || colGroup === "placement",
-    company: colGroup === "all" || colGroup === "company",
-  };
-
-  const rowCountsBreakdown = useMemo(() => {
-    let selected = 0;
-    let inProcess = 0;
-    let unplaced = 0;
-    let optOut = 0;
-    for (const r of realtime.normalizedRows) {
-      if (r.placement_status === "Selected") selected++;
-      else if (r.placement_status === "In Process") inProcess++;
-      else if (r.opt_out || r.higher_studies || !r.eligible) optOut++;
-      else unplaced++;
-    }
-    return {
-      all: realtime.normalizedRows.length,
-      selected,
-      inProcess,
-      unplaced,
-      optOut,
-      issues: issuesByRowIndex.size,
-    };
-  }, [realtime.normalizedRows, issuesByRowIndex.size]);
+  const showStudentCols = colGroup === "all" || colGroup === "student";
+  const showPlacementCols = colGroup === "all" || colGroup === "placement";
+  const showCompanyCols = colGroup === "all" || colGroup === "company";
 
   if (loading) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
-        Loading Digital Mastersheet for {program} ({batch} Batch)...
+      <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+        Loading {program} ({batch}) sheet...
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3" ref={menuWrapRef}>
       <datalist id="ms-company-suggestions">
         {employerSuggestions.map((c) => (
           <option key={c} value={c} />
@@ -617,406 +611,11 @@ export const MasterSheetTab: React.FC<Props> = ({
         ))}
       </datalist>
 
-      {/* Main Action & Save Header */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className="rounded-lg bg-[#153f74] p-2 text-white">
-              <Table2 className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-bold text-slate-900">
-                  Digital Mastersheet — {program} ({batch} Batch)
-                </h2>
-                {isDirty ? (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-                    Unsaved Edits — Click Save to Update Reports
-                  </span>
-                ) : existsInDb ? (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                    <CheckCircle2 className="h-3 w-3" /> Synced with All Report Tabs
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#153f74]">
-                    New Cohort — Add Rows &amp; Save
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Single source of truth matching all Master DB upload fields. Updating and saving here recalculates{" "}
-                <strong>Report</strong>, <strong>Phase-wise Report</strong>, <strong>List of Company</strong>, and{" "}
-                <strong>Placement Register</strong> automatically.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => handleAddRow("student")}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <UserPlus className="h-3.5 w-3.5 text-[#0059b3]" />
-              + Add Student Row
-            </button>
-            <button
-              type="button"
-              onClick={() => handleAddRow("drive")}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <Building2 className="h-3.5 w-3.5 text-indigo-600" />
-              + Add Drive / Company Row
-            </button>
-            <button
-              type="button"
-              onClick={handleExportMasterXlsx}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              title="Download this Digital Mastersheet as a Master DB .xlsx workbook"
-            >
-              <Download className="h-3.5 w-3.5 text-emerald-700" />
-              Export Sheet .xlsx
-            </button>
-            {isDirty && (
-              <button
-                type="button"
-                onClick={handleDiscard}
-                disabled={saving}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Discard
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleSaveAll}
-              disabled={saving}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-bold text-white shadow-sm transition-colors disabled:opacity-50 ${
-                errorIssues.length > 0
-                  ? "bg-rose-600 hover:bg-rose-700"
-                  : isDirty
-                  ? "bg-emerald-600 hover:bg-emerald-700"
-                  : "bg-[#0059b3] hover:bg-[#153f74]"
-              }`}
-            >
-              <Save className="h-3.5 w-3.5" />
-              {saving ? "Saving & Syncing All Reports..." : "Save & Update All Reports"}
-            </button>
-          </div>
-        </div>
-
-        {/* Cohort Strength & Count Mode Bar */}
-        <div className="rounded-lg border border-slate-200 bg-slate-50/90 p-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-600">
-              Admission &amp; Eligibility Totals:
-            </span>
-            <div className="inline-flex rounded-md border border-slate-300 bg-white p-0.5 text-[11px] font-semibold">
-              <button
-                type="button"
-                onClick={() => {
-                  markDirty();
-                  setCountMode("auto");
-                }}
-                className={`rounded px-2.5 py-1 transition-colors ${
-                  countMode === "auto"
-                    ? "bg-[#153f74] text-white"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-                title="Compute Admitted, Opt Out, Interested, Eligible automatically from student rows below"
-              >
-                Auto from Student Rows
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  markDirty();
-                  setCountMode("manual");
-                }}
-                className={`rounded px-2.5 py-1 transition-colors ${
-                  countMode === "manual"
-                    ? "bg-[#153f74] text-white"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-                title="Use when sheet holds only offer/drive rows and full unplaced student roster is tracked as cohort totals"
-              >
-                Manual Cohort Totals
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <label className="flex items-center gap-1.5">
-              <span className="font-semibold text-slate-600">Admitted:</span>
-              {countMode === "manual" ? (
-                <input
-                  type="number"
-                  min={0}
-                  value={manualCounts.admitted_final_year}
-                  onChange={(e) => {
-                    markDirty();
-                    const v = Math.max(0, Number(e.target.value) || 0);
-                    setManualCounts((p) => ({ ...p, admitted_final_year: v }));
-                  }}
-                  className="w-16 rounded border border-slate-300 bg-white px-2 py-1 text-center font-bold text-slate-900 focus:border-[#0059b3] focus:outline-none"
-                />
-              ) : (
-                <span className="rounded bg-white border border-slate-200 px-2 py-0.5 font-bold text-[#153f74]">
-                  {effectiveCounts.admitted_final_year}
-                </span>
-              )}
-            </label>
-
-            <label className="flex items-center gap-1.5">
-              <span className="font-semibold text-slate-600">Opt Out:</span>
-              {countMode === "manual" ? (
-                <input
-                  type="number"
-                  min={0}
-                  max={effectiveCounts.admitted_final_year}
-                  value={manualCounts.opt_out}
-                  onChange={(e) => {
-                    markDirty();
-                    const v = Math.max(0, Number(e.target.value) || 0);
-                    setManualCounts((p) => ({ ...p, opt_out: v }));
-                  }}
-                  className="w-16 rounded border border-slate-300 bg-white px-2 py-1 text-center font-bold text-slate-900 focus:border-[#0059b3] focus:outline-none"
-                />
-              ) : (
-                <span className="rounded bg-white border border-slate-200 px-2 py-0.5 font-bold text-slate-700">
-                  {effectiveCounts.opt_out}
-                </span>
-              )}
-            </label>
-
-            <div className="flex items-center gap-1">
-              <span className="font-semibold text-slate-500">Interested:</span>
-              <span className="rounded bg-blue-50 border border-blue-200 px-2 py-0.5 font-bold text-[#153f74]">
-                {effectiveCounts.interested}
-              </span>
-            </div>
-
-            <label className="flex items-center gap-1.5">
-              <span className="font-semibold text-slate-600">Eligible:</span>
-              {countMode === "manual" ? (
-                <input
-                  type="number"
-                  min={0}
-                  max={effectiveCounts.interested}
-                  value={manualCounts.eligible}
-                  onChange={(e) => {
-                    markDirty();
-                    const v = Math.max(0, Number(e.target.value) || 0);
-                    setManualCounts((p) => ({ ...p, eligible: v }));
-                  }}
-                  className="w-16 rounded border border-slate-300 bg-white px-2 py-1 text-center font-bold text-slate-900 focus:border-[#0059b3] focus:outline-none"
-                />
-              ) : (
-                <span className="rounded bg-white border border-slate-200 px-2 py-0.5 font-bold text-emerald-700">
-                  {effectiveCounts.eligible}
-                </span>
-              )}
-            </label>
-
-            <div className="flex items-center gap-1">
-              <span className="font-semibold text-slate-500">Not Eligible:</span>
-              <span className="rounded bg-slate-100 border border-slate-200 px-2 py-0.5 font-bold text-slate-700">
-                {effectiveCounts.not_eligible}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Realtime KPI Strip */}
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-          <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-              Unique Placed (Live)
-            </div>
-            <div className="text-lg font-extrabold text-[#153f74]">
-              {realtime.uniquePlaced}{" "}
-              <span className="text-xs font-medium text-slate-500">
-                ({livePlacementPct}%)
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-              Total Offers / Dual
-            </div>
-            <div className="text-lg font-extrabold text-slate-900">
-              {realtime.totalOffers}{" "}
-              <span className="text-xs font-semibold text-indigo-600">
-                · {realtime.dualOfferStudents} Dual
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-              Companies Visited
-            </div>
-            <div className="text-lg font-extrabold text-slate-900">
-              {realtime.companiesVisited}{" "}
-              <span className="text-xs font-medium text-amber-700">
-                ({realtime.inProcessDrives} In Process)
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-              Avg / Max LPA
-            </div>
-            <div className="text-lg font-extrabold text-emerald-700">
-              {realtime.avgSalary != null ? `${realtime.avgSalary.toFixed(2)}` : "—"}{" "}
-              <span className="text-xs font-medium text-slate-500">
-                / {realtime.maxSalary != null ? `${realtime.maxSalary.toFixed(2)}` : "—"}
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-              Student Rows in Sheet
-            </div>
-            <div className="text-lg font-extrabold text-slate-900">
-              {realtime.rowCounts.admitted_final_year}{" "}
-              <span className="text-xs font-medium text-slate-500">
-                / {realtime.normalizedRows.length} total rows
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (realtime.issues.length > 0) {
-                setRowFilter("issues");
-                setPage(1);
-              }
-            }}
-            className={`rounded-lg border px-3 py-2 text-left transition-colors ${
-              errorIssues.length > 0
-                ? "border-rose-300 bg-rose-50 text-rose-900"
-                : warningIssues.length > 0
-                ? "border-amber-300 bg-amber-50 text-amber-900"
-                : "border-emerald-200 bg-emerald-50/70 text-emerald-900"
-            }`}
-          >
-            <div className="text-[10px] font-bold uppercase tracking-wide">
-              Mistake Guard
-            </div>
-            <div className="text-sm font-bold mt-0.5 flex items-center gap-1.5">
-              {errorIssues.length > 0 ? (
-                <>
-                  <AlertTriangle className="h-4 w-4 text-rose-600" />
-                  {errorIssues.length} Error(s)
-                </>
-              ) : warningIssues.length > 0 ? (
-                <>
-                  <Sparkles className="h-4 w-4 text-amber-600" />
-                  {warningIssues.length} Warning(s)
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                  All Rows Valid
-                </>
-              )}
-            </div>
-          </button>
-        </div>
-
-        {/* Server Validation Banner */}
-        {serverErrors.length > 0 && (
-          <div className="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 space-y-1">
-            <p className="font-bold flex items-center gap-1.5">
-              <AlertTriangle className="h-4 w-4 text-rose-600" />
-              Please resolve the following before saving:
-            </p>
-            <ul className="list-disc pl-5 space-y-0.5">
-              {serverErrors.map((msg, idx) => (
-                <li key={idx}>{msg}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {/* Validation Quick-Fix Bar when Warnings/Errors present */}
-        {realtime.issues.length > 0 && (
-          <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-3.5 py-2 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
-              <span className="font-semibold">
-                {realtime.issues[0].severity === "error" ? "Error" : "Check"} on Row #
-                {realtime.issues[0].srNo}: {realtime.issues[0].message}
-              </span>
-              {realtime.issues.length > 1 && (
-                <span className="text-amber-700">
-                  (+{realtime.issues.length - 1} more)
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              {realtime.issues[0].fixType && (
-                <button
-                  type="button"
-                  onClick={() => handleApplyIssueFix(realtime.issues[0])}
-                  className="inline-flex items-center gap-1 rounded bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
-                >
-                  <Wrench className="h-3 w-3" /> Auto-Fix First Issue
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setRowFilter(rowFilter === "issues" ? "all" : "issues");
-                  setPage(1);
-                }}
-                className="rounded border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
-              >
-                {rowFilter === "issues" ? "Show All Rows" : "Filter Flagged Rows"}
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Column Presets + Filter Toolbar */}
+      {/* Single Clean Spreadsheet Card */}
       <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-        <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          {/* Column Group Switcher */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500 mr-1">
-              Columns:
-            </span>
-            {(
-              [
-                ["all", "All Master DB Fields"],
-                ["student", "Student & Eligibility"],
-                ["placement", "Offers & Placement"],
-                ["company", "Company Metadata"],
-              ] as [ColumnGroupKey, string][]
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setColGroup(key)}
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                  colGroup === key
-                    ? "bg-[#153f74] text-white"
-                    : "border border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {/* Search & Page Size */}
+        {/* Compact Action & Cohort Bar */}
+        <div className="border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          {/* Search + Simple View Filters */}
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
@@ -1027,315 +626,461 @@ export const MasterSheetTab: React.FC<Props> = ({
                   setSearchQuery(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Search UID, student, company, branch..."
-                className="w-64 rounded-lg border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-800 focus:border-[#0059b3] focus:outline-none"
+                placeholder="Search student, UID, company..."
+                className="w-56 rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-2.5 text-xs text-slate-800 focus:border-[#0059b3] focus:outline-none"
               />
             </div>
 
             <select
-              value={pageSize}
+              aria-label="Filter rows by status"
+              value={rowFilter}
               onChange={(e) => {
-                setPageSize(Number(e.target.value));
+                setRowFilter(e.target.value as RowFilterKey);
                 setPage(1);
               }}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700"
+              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-[#0059b3] focus:outline-none"
             >
-              <option value={50}>50 / page</option>
-              <option value={100}>100 / page</option>
-              <option value={0}>Show All ({filteredIndexedRows.length})</option>
+              <option value="all">All Rows ({rowCountsBreakdown.all})</option>
+              <option value="selected">Selected ({rowCountsBreakdown.selected})</option>
+              <option value="in_process">In Process ({rowCountsBreakdown.inProcess})</option>
+              <option value="unplaced">Unplaced / Not Sel ({rowCountsBreakdown.unplaced})</option>
+              <option value="opt_out">Opt Out / Ineligible ({rowCountsBreakdown.optOut})</option>
+              {rowCountsBreakdown.issues > 0 && (
+                <option value="issues">Needs Attention ({rowCountsBreakdown.issues})</option>
+              )}
             </select>
+
+            <select
+              aria-label="Column view preset"
+              value={colGroup}
+              onChange={(e) => setColGroup(e.target.value as ColumnGroupKey)}
+              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-[#0059b3] focus:outline-none"
+            >
+              <option value="all">Columns: All Master Fields</option>
+              <option value="student">Columns: Student &amp; Eligibility</option>
+              <option value="placement">Columns: Placement &amp; Offers</option>
+              <option value="company">Columns: Company Details</option>
+            </select>
+          </div>
+
+          {/* Primary Actions: + Add Row, More menu, and ONE Save button */}
+          <div className="flex flex-wrap items-center gap-2">
+            {isDirty && (
+              <span className="text-xs font-medium text-amber-700 mr-1">
+                Unsaved changes
+              </span>
+            )}
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setAddMenuOpen((v) => !v);
+                  setMoreMenuOpen(false);
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Plus className="h-3.5 w-3.5 text-[#0059b3]" />
+                Add Row
+              </button>
+              {addMenuOpen && (
+                <div className="absolute right-0 mt-1 w-48 rounded-md border border-slate-200 bg-white py-1 shadow-lg z-40">
+                  <button
+                    type="button"
+                    onClick={() => handleAddRow("student")}
+                    className="block w-full px-3 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-50"
+                  >
+                    + Student / Offer Row
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleAddRow("drive")}
+                    className="block w-full px-3 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-50"
+                  >
+                    + Company Drive (In Process)
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="relative">
+              <button
+                type="button"
+                aria-label="More sheet options"
+                onClick={() => {
+                  setMoreMenuOpen((v) => !v);
+                  setAddMenuOpen(false);
+                }}
+                className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
+              >
+                <MoreVertical className="h-4 w-4" />
+              </button>
+              {moreMenuOpen && (
+                <div className="absolute right-0 mt-1 w-48 rounded-md border border-slate-200 bg-white py-1 shadow-lg z-40">
+                  <button
+                    type="button"
+                    onClick={handleExportMasterXlsx}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-50"
+                  >
+                    <Download className="h-3.5 w-3.5 text-emerald-700" />
+                    Download as .xlsx
+                  </button>
+                  {isDirty && (
+                    <button
+                      type="button"
+                      onClick={handleDiscard}
+                      className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-rose-700 hover:bg-rose-50"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Discard Unsaved Edits
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSaveAll}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#0059b3] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#153f74] disabled:opacity-50"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {saving ? "Saving..." : "Save & Update Reports"}
+            </button>
           </div>
         </div>
 
-        {/* Status Filter Strip */}
-        <div className="border-b border-slate-200 bg-white px-4 py-2 flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              ["all", `All (${rowCountsBreakdown.all})`],
-              ["selected", `Selected (${rowCountsBreakdown.selected})`],
-              ["in_process", `In Process (${rowCountsBreakdown.inProcess})`],
-              ["unplaced", `Unplaced / Not Sel (${rowCountsBreakdown.unplaced})`],
-              ["opt_out", `Opt Out / Ineligible (${rowCountsBreakdown.optOut})`],
-              ["issues", `Flagged (${rowCountsBreakdown.issues})`],
-            ] as [RowFilterKey, string][]
-          ).map(([k, lbl]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => {
-                setRowFilter(k);
-                setPage(1);
+        {/* Slim Cohort Totals & Live Summary Strip */}
+        <div className="border-b border-slate-200 bg-slate-50/70 px-4 py-2 flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs text-slate-700">
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex items-center gap-1.5">
+              <span className="text-slate-500">Admitted:</span>
+              {countMode === "manual" ? (
+                <input
+                  type="number"
+                  min={0}
+                  value={manualCounts.admitted_final_year}
+                  onChange={(e) => {
+                    markDirty();
+                    setManualCounts((p) => ({
+                      ...p,
+                      admitted_final_year: Math.max(0, Number(e.target.value) || 0),
+                    }));
+                  }}
+                  className="w-14 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-center font-semibold text-slate-900"
+                />
+              ) : (
+                <strong className="text-slate-900">{effectiveCounts.admitted_final_year}</strong>
+              )}
+            </label>
+
+            <label className="inline-flex items-center gap-1.5">
+              <span className="text-slate-500">Opt Out:</span>
+              {countMode === "manual" ? (
+                <input
+                  type="number"
+                  min={0}
+                  max={effectiveCounts.admitted_final_year}
+                  value={manualCounts.opt_out}
+                  onChange={(e) => {
+                    markDirty();
+                    setManualCounts((p) => ({
+                      ...p,
+                      opt_out: Math.max(0, Number(e.target.value) || 0),
+                    }));
+                  }}
+                  className="w-12 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-center font-semibold text-slate-900"
+                />
+              ) : (
+                <strong className="text-slate-900">{effectiveCounts.opt_out}</strong>
+              )}
+            </label>
+
+            <span>
+              <span className="text-slate-500">Interested:</span>{" "}
+              <strong className="text-[#153f74]">{effectiveCounts.interested}</strong>
+            </span>
+
+            <label className="inline-flex items-center gap-1.5">
+              <span className="text-slate-500">Eligible:</span>
+              {countMode === "manual" ? (
+                <input
+                  type="number"
+                  min={0}
+                  max={effectiveCounts.interested}
+                  value={manualCounts.eligible}
+                  onChange={(e) => {
+                    markDirty();
+                    setManualCounts((p) => ({
+                      ...p,
+                      eligible: Math.max(0, Number(e.target.value) || 0),
+                    }));
+                  }}
+                  className="w-14 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-center font-semibold text-slate-900"
+                />
+              ) : (
+                <strong className="text-slate-900">{effectiveCounts.eligible}</strong>
+              )}
+            </label>
+
+            <select
+              aria-label="Cohort count calculation mode"
+              value={countMode}
+              onChange={(e) => {
+                markDirty();
+                setCountMode(e.target.value as MasterCountMode);
               }}
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
-                rowFilter === k
-                  ? k === "issues"
-                    ? "bg-rose-600 text-white"
-                    : "bg-[#0059b3] text-white"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-              }`}
+              className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600 focus:border-[#0059b3] focus:outline-none"
+              title="Choose whether Admitted/Eligible totals come automatically from student rows or are entered as totals above"
             >
-              {lbl}
-            </button>
-          ))}
+              <option value="auto">Totals: Auto from rows</option>
+              <option value="manual">Totals: Manual entry</option>
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-slate-600">
+            <span>
+              Placed: <strong className="text-slate-900">{realtime.uniquePlaced}</strong>{" "}
+              ({realtime.totalOffers} offers)
+            </span>
+            <span>
+              Companies: <strong className="text-slate-900">{realtime.companiesVisited}</strong>
+            </span>
+            {realtime.avgSalary != null && (
+              <span>
+                Avg: <strong className="text-slate-900">{realtime.avgSalary.toFixed(2)} LPA</strong>
+              </span>
+            )}
+          </div>
         </div>
 
-        {/* Spreadsheet Grid */}
+        {/* Issue / Error Notice — Only rendered when an issue actually exists */}
+        {(serverErrors.length > 0 || realtime.issues.length > 0) && (
+          <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+              <span>
+                {serverErrors[0] ||
+                  `Row #${realtime.issues[0].srNo}: ${realtime.issues[0].message}`}
+                {realtime.issues.length > 1 && ` (+${realtime.issues.length - 1} more)`}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              {realtime.issues[0]?.fixType && (
+                <button
+                  type="button"
+                  onClick={() => handleApplyIssueFix(realtime.issues[0])}
+                  className="rounded bg-amber-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-amber-700"
+                >
+                  Auto-Fix
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setRowFilter(rowFilter === "issues" ? "all" : "issues");
+                  setPage(1);
+                }}
+                className="underline text-[11px] font-semibold text-amber-900"
+              >
+                {rowFilter === "issues" ? "Show All" : "Show Flagged"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Clean Spreadsheet Table (Core Columns First so Everything Fits Naturally) */}
         <div className="overflow-x-auto max-h-[68vh]">
           <table className="w-full border-collapse text-xs">
-            <thead className="sticky top-0 z-20 bg-[#f1f5f9] text-[11px] font-bold uppercase tracking-wide text-slate-700 border-b border-slate-300">
+            <thead className="sticky top-0 z-10 bg-slate-100 text-[11px] font-semibold text-slate-700 border-b border-slate-300">
               <tr>
-                <th className="sticky left-0 z-30 bg-[#f1f5f9] border-r border-slate-200 px-2.5 py-2 text-center w-12">
-                  Sr.
+                <th className="border-r border-slate-200 px-2 py-2 text-center w-11">#</th>
+                <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[125px]">
+                  T&amp;P UID
                 </th>
-                <th className="sticky left-12 z-30 bg-[#f1f5f9] border-r border-slate-200 px-2.5 py-2 text-left min-w-[130px]">
-                  T&amp;P (UID)
-                </th>
-                {showCol.student && (
-                  <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[85px]">
-                    Roll No.
-                  </th>
-                )}
-                <th className="sticky left-[178px] z-30 bg-[#f1f5f9] border-r border-slate-300 px-2.5 py-2 text-left min-w-[190px] shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]">
+                <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[185px]">
                   Student Name
                 </th>
-
-                {showCol.student && (
+                {showStudentCols && (
                   <>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[100px]">
+                    <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[92px]">
                       Branch
                     </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-center min-w-[58px]">
-                      Div
-                    </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-center min-w-[74px]">
-                      Batch
-                    </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[92px]">
-                      Acad. Yr
-                    </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[135px]">
+                    <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[130px]">
                       Consent
                     </th>
-                    <th className="border-r border-slate-200 px-2 py-2 text-center min-w-[66px]">
-                      Opt Out
-                    </th>
-                    <th className="border-r border-slate-200 px-2 py-2 text-center min-w-[68px]">
-                      H. Stud.
-                    </th>
-                    <th className="border-r border-slate-200 px-2 py-2 text-center min-w-[54px]">
-                      KT
-                    </th>
-                    <th className="border-r border-slate-200 px-2 py-2 text-center min-w-[64px]">
-                      Blk.
-                    </th>
-                    <th className="border-r border-slate-200 px-2 py-2 text-center min-w-[64px]">
+                    <th className="border-r border-slate-200 px-2 py-2 text-center min-w-[60px]">
                       Eligible
-                    </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-right min-w-[72px]">
-                      CGPA
                     </th>
                   </>
                 )}
-
-                {(showCol.placement || showCol.company) && (
-                  <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[200px]">
-                    Employer / Company Name
+                {(showPlacementCols || showCompanyCols) && (
+                  <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[195px]">
+                    Company / Employer
                   </th>
                 )}
-
-                {showCol.placement && (
+                {showPlacementCols && (
                   <>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[115px]">
+                    <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[110px]">
                       Status
                     </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[115px]">
-                      Placement Type
+                    <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[110px]">
+                      Type
                     </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-right min-w-[92px]">
+                    <th className="border-r border-slate-200 px-2 py-2 text-right min-w-[85px]">
                       Salary (LPA)
                     </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[85px]">
-                      Category
+                    <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[80px]">
+                      Cat.
                     </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[92px]">
-                      Stipend PM
-                    </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[140px]">
+                    <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[130px]">
                       Visit Date
                     </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[105px]">
-                      Notice Month
-                    </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-right min-w-[76px]">
+                    <th className="border-r border-slate-200 px-2 py-2 text-right min-w-[74px]">
                       Appeared
                     </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-right min-w-[68px]">
-                      Offers
+                    <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[88px]">
+                      Stipend
                     </th>
-                    <th className="border-r border-slate-200 px-2 py-2 text-center min-w-[64px]">
-                      Dual
+                    <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[98px]">
+                      Month
                     </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[74px]">
+                    <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[68px]">
                       Campus
                     </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[130px]">
+                    <th className="border-r border-slate-200 px-2 py-2 text-right min-w-[64px]">
+                      Offers
+                    </th>
+                    <th className="border-r border-slate-200 px-2 py-2 text-center min-w-[54px]">
+                      Dual
+                    </th>
+                    <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[125px]">
                       Date of Joining
                     </th>
                   </>
                 )}
-
-                {showCol.company && (
+                {showStudentCols && (
                   <>
-                    {!showCol.placement && (
+                    <th className="border-r border-slate-200 px-2 py-2 text-center min-w-[56px]">
+                      Div
+                    </th>
+                    <th className="border-r border-slate-200 px-2 py-2 text-center min-w-[70px]">
+                      Batch
+                    </th>
+                    <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[82px]">
+                      Roll No.
+                    </th>
+                    <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[88px]">
+                      Acad. Yr
+                    </th>
+                    <th className="border-r border-slate-200 px-2 py-2 text-center min-w-[62px]">
+                      Opt Out
+                    </th>
+                    <th className="border-r border-slate-200 px-2 py-2 text-center min-w-[64px]">
+                      H.Stud
+                    </th>
+                    <th className="border-r border-slate-200 px-2 py-2 text-center min-w-[50px]">
+                      KT
+                    </th>
+                    <th className="border-r border-slate-200 px-2 py-2 text-center min-w-[58px]">
+                      Blk
+                    </th>
+                    <th className="border-r border-slate-200 px-2 py-2 text-right min-w-[68px]">
+                      CGPA
+                    </th>
+                  </>
+                )}
+                {showCompanyCols && (
+                  <>
+                    {!showPlacementCols && (
                       <>
-                        <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[115px]">
+                        <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[110px]">
                           Status
                         </th>
-                        <th className="border-r border-slate-200 px-2.5 py-2 text-right min-w-[92px]">
+                        <th className="border-r border-slate-200 px-2 py-2 text-right min-w-[85px]">
                           Salary (LPA)
                         </th>
-                        <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[85px]">
-                          Category
-                        </th>
-                        <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[140px]">
+                        <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[130px]">
                           Visit Date
                         </th>
-                        <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[105px]">
-                          Notice Month
-                        </th>
-                        <th className="border-r border-slate-200 px-2.5 py-2 text-right min-w-[76px]">
+                        <th className="border-r border-slate-200 px-2 py-2 text-right min-w-[74px]">
                           Appeared
                         </th>
                       </>
                     )}
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-center min-w-[82px]">
-                      1st Visit Yr
+                    <th className="border-r border-slate-200 px-2 py-2 text-center min-w-[78px]">
+                      1st Visit
                     </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[125px]">
+                    <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[120px]">
                       MNC / Indian
                     </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[74px]">
+                    <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[72px]">
                       Criteria
                     </th>
-                    <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[78px]">
+                    <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[74px]">
                       Technical
                     </th>
                   </>
                 )}
-
-                <th className="border-r border-slate-200 px-2.5 py-2 text-left min-w-[155px]">
-                  Remark / Notes
+                <th className="border-r border-slate-200 px-2 py-2 text-left min-w-[140px]">
+                  Remark
                 </th>
-                <th className="sticky right-0 z-30 bg-[#f1f5f9] border-l border-slate-300 px-2.5 py-2 text-center min-w-[78px]">
-                  Actions
-                </th>
+                <th className="px-2 py-2 text-center min-w-[68px]">Actions</th>
               </tr>
             </thead>
 
             <tbody className="divide-y divide-slate-200 bg-white">
               {pagedRows.length === 0 ? (
                 <tr>
-                  <td
-                    colSpan={34}
-                    className="px-4 py-12 text-center text-xs text-slate-500"
-                  >
-                    {rows.length === 0 ? (
-                      <div className="space-y-2">
-                        <p className="font-semibold text-slate-700">
-                          No rows yet in {program} ({batch} Batch) Digital Mastersheet.
-                        </p>
-                        <p>
-                          Click <strong>+ Add Student Row</strong>,{" "}
-                          <strong>+ Add Drive / Company Row</strong>, or use{" "}
-                          <strong>Upload Master DB</strong> above.
-                        </p>
-                      </div>
-                    ) : (
-                      "No rows match the current search or filter."
-                    )}
+                  <td colSpan={34} className="px-4 py-10 text-center text-xs text-slate-500">
+                    {rows.length === 0
+                      ? `No rows yet for ${program} (${batch}). Click "Add Row" or "Upload Master DB".`
+                      : "No matching rows."}
                   </td>
                 </tr>
               ) : (
                 pagedRows.map(({ row, idx }) => {
                   const rowIssues = issuesByRowIndex.get(idx) || [];
                   const hasError = rowIssues.some((x) => x.severity === "error");
-                  const hasWarn = rowIssues.some((x) => x.severity === "warning");
                   const isDriveOnly = !row.uid.trim() && !row.student_name.trim();
-                  const rowBg = hasError
-                    ? "bg-rose-50/70"
-                    : hasWarn
-                    ? "bg-amber-50/60"
-                    : isDriveOnly
-                    ? "bg-slate-50/50"
-                    : "bg-white hover:bg-blue-50/30";
-
-                  const stickyBg = hasError
-                    ? "bg-rose-50"
-                    : hasWarn
-                    ? "bg-amber-50"
-                    : isDriveOnly
-                    ? "bg-slate-50"
-                    : "bg-white";
-
-                  const fieldIssue = (fld: string) =>
-                    rowIssues.find((x) => x.field === fld);
+                  const fieldIssue = (fld: string) => rowIssues.find((x) => x.field === fld);
 
                   return (
-                    <tr key={row._clientId || idx} className={rowBg}>
+                    <tr
+                      key={row._clientId || idx}
+                      className={
+                        hasError
+                          ? "bg-rose-50/70"
+                          : isDriveOnly
+                          ? "bg-slate-50/50 hover:bg-slate-100/60"
+                          : "hover:bg-blue-50/30"
+                      }
+                    >
                       <td
-                        className={`sticky left-0 z-10 ${stickyBg} border-r border-slate-200 px-2 py-1 text-center font-mono font-semibold text-slate-600`}
-                        title={
-                          rowIssues.length > 0
-                            ? rowIssues.map((x) => x.message).join(" | ")
-                            : undefined
-                        }
+                        className="border-r border-slate-200 px-2 py-1 text-center font-mono text-slate-500"
+                        title={rowIssues.map((x) => x.message).join(" | ") || undefined}
                       >
-                        <div className="flex items-center justify-center gap-1">
-                          <span>{row.sr_no}</span>
-                          {hasError && (
-                            <AlertTriangle className="h-3 w-3 text-rose-600 shrink-0" />
-                          )}
-                        </div>
+                        {row.sr_no}
                       </td>
 
-                      <td
-                        className={`sticky left-12 z-10 ${stickyBg} border-r border-slate-200 px-1.5 py-1`}
-                      >
+                      <td className="border-r border-slate-200 px-1.5 py-1">
                         <input
                           type="text"
                           value={row.uid}
-                          placeholder={isDriveOnly ? "Drive row" : "25-MCAA01-27"}
+                          placeholder={isDriveOnly ? "Drive" : "UID"}
                           onChange={(e) => updateRowCell(idx, "uid", e.target.value)}
-                          className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-xs font-mono text-slate-800 focus:border-[#0059b3] focus:outline-none"
+                          className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-xs font-mono focus:border-[#0059b3] focus:outline-none"
                         />
                       </td>
 
-                      {showCol.student && (
-                        <td className="border-r border-slate-200 px-1.5 py-1">
-                          <input
-                            type="text"
-                            value={row.roll_no}
-                            onChange={(e) =>
-                              updateRowCell(idx, "roll_no", e.target.value)
-                            }
-                            className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-xs text-slate-800 focus:border-[#0059b3] focus:outline-none"
-                          />
-                        </td>
-                      )}
-
-                      <td
-                        className={`sticky left-[178px] z-10 ${stickyBg} border-r border-slate-300 px-1.5 py-1 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]`}
-                      >
+                      <td className="border-r border-slate-200 px-1.5 py-1">
                         <input
                           type="text"
                           value={row.student_name}
-                          placeholder={
-                            isDriveOnly ? "(Company Drive / In-Process)" : "Full Name"
-                          }
-                          onChange={(e) =>
-                            updateRowCell(idx, "student_name", e.target.value)
-                          }
-                          className={`h-7 w-full rounded border px-1.5 text-xs text-slate-900 focus:border-[#0059b3] focus:outline-none ${
+                          placeholder={isDriveOnly ? "(Company Drive)" : "Student Name"}
+                          onChange={(e) => updateRowCell(idx, "student_name", e.target.value)}
+                          className={`h-7 w-full rounded border px-1.5 text-xs focus:border-[#0059b3] focus:outline-none ${
                             fieldIssue("student_name")
                               ? "border-rose-500 bg-rose-50"
                               : "border-slate-200 bg-white"
@@ -1343,17 +1088,14 @@ export const MasterSheetTab: React.FC<Props> = ({
                         />
                       </td>
 
-                      {showCol.student && (
+                      {showStudentCols && (
                         <>
                           <td className="border-r border-slate-200 px-1.5 py-1">
                             <input
                               type="text"
                               list="ms-branch-suggestions"
                               value={row.branch}
-                              onChange={(e) =>
-                                updateRowCell(idx, "branch", e.target.value)
-                              }
-                              title={fieldIssue("branch")?.message}
+                              onChange={(e) => updateRowCell(idx, "branch", e.target.value)}
                               className={`h-7 w-full rounded border px-1.5 text-xs focus:border-[#0059b3] focus:outline-none ${
                                 fieldIssue("branch")
                                   ? "border-amber-500 bg-amber-50"
@@ -1363,50 +1105,9 @@ export const MasterSheetTab: React.FC<Props> = ({
                           </td>
 
                           <td className="border-r border-slate-200 px-1.5 py-1">
-                            <input
-                              type="text"
-                              value={row.division}
-                              maxLength={4}
-                              onChange={(e) =>
-                                updateRowCell(
-                                  idx,
-                                  "division",
-                                  e.target.value.toUpperCase()
-                                )
-                              }
-                              className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-center text-xs focus:border-[#0059b3] focus:outline-none"
-                            />
-                          </td>
-
-                          <td className="border-r border-slate-200 px-1.5 py-1">
-                            <input
-                              type="text"
-                              value={row.batch}
-                              onChange={(e) =>
-                                updateRowCell(idx, "batch", e.target.value)
-                              }
-                              className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-center text-xs focus:border-[#0059b3] focus:outline-none"
-                            />
-                          </td>
-
-                          <td className="border-r border-slate-200 px-1.5 py-1">
-                            <input
-                              type="text"
-                              value={row.academic_year}
-                              placeholder="2026-27"
-                              onChange={(e) =>
-                                updateRowCell(idx, "academic_year", e.target.value)
-                              }
-                              className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-xs focus:border-[#0059b3] focus:outline-none"
-                            />
-                          </td>
-
-                          <td className="border-r border-slate-200 px-1.5 py-1">
                             <select
                               value={row.consent}
-                              onChange={(e) =>
-                                updateRowCell(idx, "consent", e.target.value)
-                              }
+                              onChange={(e) => updateRowCell(idx, "consent", e.target.value)}
                               className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs focus:border-[#0059b3] focus:outline-none"
                             >
                               {!CONSENT_OPTIONS.includes(row.consent) && row.consent && (
@@ -1423,109 +1124,23 @@ export const MasterSheetTab: React.FC<Props> = ({
                           <td className="border-r border-slate-200 px-1.5 py-1 text-center">
                             <input
                               type="checkbox"
-                              checked={row.opt_out}
-                              onChange={(e) =>
-                                updateRowCell(idx, "opt_out", e.target.checked)
-                              }
-                              className="h-4 w-4 accent-[#153f74] cursor-pointer"
-                            />
-                          </td>
-
-                          <td className="border-r border-slate-200 px-1.5 py-1 text-center">
-                            <input
-                              type="checkbox"
-                              checked={row.higher_studies}
-                              onChange={(e) =>
-                                updateRowCell(
-                                  idx,
-                                  "higher_studies",
-                                  e.target.checked
-                                )
-                              }
-                              className="h-4 w-4 accent-[#153f74] cursor-pointer"
-                            />
-                          </td>
-
-                          <td className="border-r border-slate-200 px-1.5 py-1 text-center">
-                            <input
-                              type="checkbox"
-                              checked={row.is_kt}
-                              onChange={(e) =>
-                                updateRowCell(idx, "is_kt", e.target.checked)
-                              }
-                              className="h-4 w-4 accent-rose-600 cursor-pointer"
-                            />
-                          </td>
-
-                          <td className="border-r border-slate-200 px-1.5 py-1 text-center">
-                            <input
-                              type="checkbox"
-                              checked={row.is_blacklisted}
-                              onChange={(e) =>
-                                updateRowCell(
-                                  idx,
-                                  "is_blacklisted",
-                                  e.target.checked
-                                )
-                              }
-                              className="h-4 w-4 accent-rose-600 cursor-pointer"
-                            />
-                          </td>
-
-                          <td className="border-r border-slate-200 px-1.5 py-1 text-center">
-                            <input
-                              type="checkbox"
                               checked={row.eligible}
                               disabled={row.opt_out || row.is_kt || row.is_blacklisted}
-                              title={
-                                row.opt_out || row.is_kt || row.is_blacklisted
-                                  ? "Auto-locked No because Opt Out / KT / Blacklisted is checked"
-                                  : "Eligible for placement"
-                              }
-                              onChange={(e) =>
-                                updateRowCell(idx, "eligible", e.target.checked)
-                              }
+                              onChange={(e) => updateRowCell(idx, "eligible", e.target.checked)}
                               className="h-4 w-4 accent-emerald-600 cursor-pointer disabled:opacity-50"
-                            />
-                          </td>
-
-                          <td className="border-r border-slate-200 px-1.5 py-1">
-                            <input
-                              type="number"
-                              step="0.01"
-                              min={0}
-                              max={10}
-                              value={row.cgpa ?? ""}
-                              onChange={(e) =>
-                                updateRowCell(
-                                  idx,
-                                  "cgpa",
-                                  e.target.value === ""
-                                    ? null
-                                    : Number(e.target.value)
-                                )
-                              }
-                              className={`h-7 w-full rounded border px-1.5 text-right text-xs focus:border-[#0059b3] focus:outline-none ${
-                                fieldIssue("cgpa")
-                                  ? "border-rose-500 bg-rose-50"
-                                  : "border-slate-200 bg-white"
-                              }`}
                             />
                           </td>
                         </>
                       )}
 
-                      {(showCol.placement || showCol.company) && (
+                      {(showPlacementCols || showCompanyCols) && (
                         <td className="border-r border-slate-200 px-1.5 py-1">
                           <input
                             type="text"
                             list="ms-company-suggestions"
                             value={row.employer_name}
-                            placeholder="Company / Employer"
-                            onChange={(e) =>
-                              updateRowCell(idx, "employer_name", e.target.value)
-                            }
-                            title={fieldIssue("employer_name")?.message}
+                            placeholder="Company"
+                            onChange={(e) => updateRowCell(idx, "employer_name", e.target.value)}
                             className={`h-7 w-full rounded border px-1.5 text-xs font-medium focus:border-[#0059b3] focus:outline-none ${
                               fieldIssue("employer_name")
                                 ? "border-rose-500 bg-rose-50"
@@ -1535,19 +1150,15 @@ export const MasterSheetTab: React.FC<Props> = ({
                         </td>
                       )}
 
-                      {showCol.placement && (
+                      {showPlacementCols && (
                         <>
                           <td className="border-r border-slate-200 px-1.5 py-1">
                             <select
                               value={row.placement_status}
                               onChange={(e) =>
-                                updateRowCell(
-                                  idx,
-                                  "placement_status",
-                                  e.target.value
-                                )
+                                updateRowCell(idx, "placement_status", e.target.value)
                               }
-                              className={`h-7 w-full rounded border px-1 text-xs font-semibold focus:border-[#0059b3] focus:outline-none ${
+                              className={`h-7 w-full rounded border px-1 text-xs font-medium focus:border-[#0059b3] focus:outline-none ${
                                 row.placement_status === "Selected"
                                   ? "border-emerald-300 bg-emerald-50 text-emerald-800"
                                   : row.placement_status === "In Process"
@@ -1573,11 +1184,7 @@ export const MasterSheetTab: React.FC<Props> = ({
                             <select
                               value={row.placement_type}
                               onChange={(e) =>
-                                updateRowCell(
-                                  idx,
-                                  "placement_type",
-                                  e.target.value
-                                )
+                                updateRowCell(idx, "placement_type", e.target.value)
                               }
                               className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs focus:border-[#0059b3] focus:outline-none"
                             >
@@ -1600,12 +1207,9 @@ export const MasterSheetTab: React.FC<Props> = ({
                                 updateRowCell(
                                   idx,
                                   "salary_lpa",
-                                  e.target.value === ""
-                                    ? null
-                                    : Number(e.target.value)
+                                  e.target.value === "" ? null : Number(e.target.value)
                                 )
                               }
-                              title={fieldIssue("salary_lpa")?.message}
                               className={`h-7 w-full rounded border px-1.5 text-right text-xs font-mono focus:border-[#0059b3] focus:outline-none ${
                                 fieldIssue("salary_lpa")
                                   ? "border-amber-500 bg-amber-50"
@@ -1618,13 +1222,9 @@ export const MasterSheetTab: React.FC<Props> = ({
                             <select
                               value={row.employer_category}
                               onChange={(e) =>
-                                updateRowCell(
-                                  idx,
-                                  "employer_category",
-                                  e.target.value
-                                )
+                                updateRowCell(idx, "employer_category", e.target.value)
                               }
-                              className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs font-semibold focus:border-[#0059b3] focus:outline-none"
+                              className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs focus:border-[#0059b3] focus:outline-none"
                             >
                               <option value="">—</option>
                               {CATEGORY_OPTIONS.map((c) => (
@@ -1638,55 +1238,11 @@ export const MasterSheetTab: React.FC<Props> = ({
                           <td className="border-r border-slate-200 px-1.5 py-1">
                             <input
                               type="text"
-                              value={row.stipend_offered}
-                              placeholder="10000"
-                              onChange={(e) =>
-                                updateRowCell(
-                                  idx,
-                                  "stipend_offered",
-                                  e.target.value
-                                )
-                              }
-                              className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-xs focus:border-[#0059b3] focus:outline-none"
-                            />
-                          </td>
-
-                          <td className="border-r border-slate-200 px-1.5 py-1">
-                            <input
-                              type="text"
                               value={row.visit_date}
                               placeholder="DD/MM/YYYY"
-                              onChange={(e) =>
-                                updateRowCell(idx, "visit_date", e.target.value)
-                              }
+                              onChange={(e) => updateRowCell(idx, "visit_date", e.target.value)}
                               className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-xs focus:border-[#0059b3] focus:outline-none"
                             />
-                          </td>
-
-                          <td className="border-r border-slate-200 px-1.5 py-1">
-                            <select
-                              value={row.notice_month}
-                              onChange={(e) =>
-                                updateRowCell(
-                                  idx,
-                                  "notice_month",
-                                  e.target.value
-                                )
-                              }
-                              className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs focus:border-[#0059b3] focus:outline-none"
-                            >
-                              {!NOTICE_MONTHS.includes(row.notice_month) &&
-                                row.notice_month && (
-                                  <option value={row.notice_month}>
-                                    {row.notice_month}
-                                  </option>
-                                )}
-                              {NOTICE_MONTHS.map((m) => (
-                                <option key={m} value={m}>
-                                  {m || "—"}
-                                </option>
-                              ))}
-                            </select>
                           </td>
 
                           <td className="border-r border-slate-200 px-1.5 py-1">
@@ -1709,6 +1265,45 @@ export const MasterSheetTab: React.FC<Props> = ({
 
                           <td className="border-r border-slate-200 px-1.5 py-1">
                             <input
+                              type="text"
+                              value={row.stipend_offered}
+                              onChange={(e) =>
+                                updateRowCell(idx, "stipend_offered", e.target.value)
+                              }
+                              className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-xs focus:border-[#0059b3] focus:outline-none"
+                            />
+                          </td>
+
+                          <td className="border-r border-slate-200 px-1.5 py-1">
+                            <select
+                              value={row.notice_month}
+                              onChange={(e) => updateRowCell(idx, "notice_month", e.target.value)}
+                              className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs focus:border-[#0059b3] focus:outline-none"
+                            >
+                              {!NOTICE_MONTHS.includes(row.notice_month) && row.notice_month && (
+                                <option value={row.notice_month}>{row.notice_month}</option>
+                              )}
+                              {NOTICE_MONTHS.map((m) => (
+                                <option key={m} value={m}>
+                                  {m || "—"}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+
+                          <td className="border-r border-slate-200 px-1.5 py-1">
+                            <select
+                              value={row.campus_on_off}
+                              onChange={(e) => updateRowCell(idx, "campus_on_off", e.target.value)}
+                              className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs focus:border-[#0059b3] focus:outline-none"
+                            >
+                              <option value="ON">ON</option>
+                              <option value="OFF">OFF</option>
+                            </select>
+                          </td>
+
+                          <td className="border-r border-slate-200 px-1.5 py-1">
+                            <input
                               type="number"
                               min={0}
                               value={row.num_offers ?? ""}
@@ -1727,7 +1322,7 @@ export const MasterSheetTab: React.FC<Props> = ({
 
                           <td className="border-r border-slate-200 px-1.5 py-1 text-center">
                             {row.dual_offer ? (
-                              <span className="inline-block rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800">
+                              <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-800">
                                 Dual
                               </span>
                             ) : (
@@ -1736,32 +1331,11 @@ export const MasterSheetTab: React.FC<Props> = ({
                           </td>
 
                           <td className="border-r border-slate-200 px-1.5 py-1">
-                            <select
-                              value={row.campus_on_off}
-                              onChange={(e) =>
-                                updateRowCell(
-                                  idx,
-                                  "campus_on_off",
-                                  e.target.value
-                                )
-                              }
-                              className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs focus:border-[#0059b3] focus:outline-none"
-                            >
-                              <option value="ON">ON</option>
-                              <option value="OFF">OFF</option>
-                            </select>
-                          </td>
-
-                          <td className="border-r border-slate-200 px-1.5 py-1">
                             <input
                               type="date"
                               value={row.date_of_joining || ""}
                               onChange={(e) =>
-                                updateRowCell(
-                                  idx,
-                                  "date_of_joining",
-                                  e.target.value || null
-                                )
+                                updateRowCell(idx, "date_of_joining", e.target.value || null)
                               }
                               className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-xs focus:border-[#0059b3] focus:outline-none"
                             />
@@ -1769,21 +1343,110 @@ export const MasterSheetTab: React.FC<Props> = ({
                         </>
                       )}
 
-                      {showCol.company && (
+                      {showStudentCols && (
                         <>
-                          {!showCol.placement && (
+                          <td className="border-r border-slate-200 px-1.5 py-1">
+                            <input
+                              type="text"
+                              value={row.division}
+                              maxLength={4}
+                              onChange={(e) =>
+                                updateRowCell(idx, "division", e.target.value.toUpperCase())
+                              }
+                              className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-center text-xs focus:border-[#0059b3] focus:outline-none"
+                            />
+                          </td>
+                          <td className="border-r border-slate-200 px-1.5 py-1">
+                            <input
+                              type="text"
+                              value={row.batch}
+                              onChange={(e) => updateRowCell(idx, "batch", e.target.value)}
+                              className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-center text-xs focus:border-[#0059b3] focus:outline-none"
+                            />
+                          </td>
+                          <td className="border-r border-slate-200 px-1.5 py-1">
+                            <input
+                              type="text"
+                              value={row.roll_no}
+                              onChange={(e) => updateRowCell(idx, "roll_no", e.target.value)}
+                              className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-xs focus:border-[#0059b3] focus:outline-none"
+                            />
+                          </td>
+                          <td className="border-r border-slate-200 px-1.5 py-1">
+                            <input
+                              type="text"
+                              value={row.academic_year}
+                              onChange={(e) => updateRowCell(idx, "academic_year", e.target.value)}
+                              className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-xs focus:border-[#0059b3] focus:outline-none"
+                            />
+                          </td>
+                          <td className="border-r border-slate-200 px-1.5 py-1 text-center">
+                            <input
+                              type="checkbox"
+                              checked={row.opt_out}
+                              onChange={(e) => updateRowCell(idx, "opt_out", e.target.checked)}
+                              className="h-4 w-4 accent-[#153f74] cursor-pointer"
+                            />
+                          </td>
+                          <td className="border-r border-slate-200 px-1.5 py-1 text-center">
+                            <input
+                              type="checkbox"
+                              checked={row.higher_studies}
+                              onChange={(e) =>
+                                updateRowCell(idx, "higher_studies", e.target.checked)
+                              }
+                              className="h-4 w-4 accent-[#153f74] cursor-pointer"
+                            />
+                          </td>
+                          <td className="border-r border-slate-200 px-1.5 py-1 text-center">
+                            <input
+                              type="checkbox"
+                              checked={row.is_kt}
+                              onChange={(e) => updateRowCell(idx, "is_kt", e.target.checked)}
+                              className="h-4 w-4 accent-rose-600 cursor-pointer"
+                            />
+                          </td>
+                          <td className="border-r border-slate-200 px-1.5 py-1 text-center">
+                            <input
+                              type="checkbox"
+                              checked={row.is_blacklisted}
+                              onChange={(e) =>
+                                updateRowCell(idx, "is_blacklisted", e.target.checked)
+                              }
+                              className="h-4 w-4 accent-rose-600 cursor-pointer"
+                            />
+                          </td>
+                          <td className="border-r border-slate-200 px-1.5 py-1">
+                            <input
+                              type="number"
+                              step="0.01"
+                              min={0}
+                              max={10}
+                              value={row.cgpa ?? ""}
+                              onChange={(e) =>
+                                updateRowCell(
+                                  idx,
+                                  "cgpa",
+                                  e.target.value === "" ? null : Number(e.target.value)
+                                )
+                              }
+                              className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-right text-xs focus:border-[#0059b3] focus:outline-none"
+                            />
+                          </td>
+                        </>
+                      )}
+
+                      {showCompanyCols && (
+                        <>
+                          {!showPlacementCols && (
                             <>
                               <td className="border-r border-slate-200 px-1.5 py-1">
                                 <select
                                   value={row.placement_status}
                                   onChange={(e) =>
-                                    updateRowCell(
-                                      idx,
-                                      "placement_status",
-                                      e.target.value
-                                    )
+                                    updateRowCell(idx, "placement_status", e.target.value)
                                   }
-                                  className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs font-semibold"
+                                  className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs"
                                 >
                                   {STATUS_OPTIONS.map((st) => (
                                     <option key={st} value={st}>
@@ -1801,62 +1464,19 @@ export const MasterSheetTab: React.FC<Props> = ({
                                     updateRowCell(
                                       idx,
                                       "salary_lpa",
-                                      e.target.value === ""
-                                        ? null
-                                        : Number(e.target.value)
+                                      e.target.value === "" ? null : Number(e.target.value)
                                     )
                                   }
                                   className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-right text-xs font-mono"
                                 />
                               </td>
                               <td className="border-r border-slate-200 px-1.5 py-1">
-                                <select
-                                  value={row.employer_category}
-                                  onChange={(e) =>
-                                    updateRowCell(
-                                      idx,
-                                      "employer_category",
-                                      e.target.value
-                                    )
-                                  }
-                                  className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs"
-                                >
-                                  <option value="">—</option>
-                                  {CATEGORY_OPTIONS.map((c) => (
-                                    <option key={c} value={c}>
-                                      {c}
-                                    </option>
-                                  ))}
-                                </select>
-                              </td>
-                              <td className="border-r border-slate-200 px-1.5 py-1">
                                 <input
                                   type="text"
                                   value={row.visit_date}
-                                  onChange={(e) =>
-                                    updateRowCell(idx, "visit_date", e.target.value)
-                                  }
+                                  onChange={(e) => updateRowCell(idx, "visit_date", e.target.value)}
                                   className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-xs"
                                 />
-                              </td>
-                              <td className="border-r border-slate-200 px-1.5 py-1">
-                                <select
-                                  value={row.notice_month}
-                                  onChange={(e) =>
-                                    updateRowCell(
-                                      idx,
-                                      "notice_month",
-                                      e.target.value
-                                    )
-                                  }
-                                  className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs"
-                                >
-                                  {NOTICE_MONTHS.map((m) => (
-                                    <option key={m} value={m}>
-                                      {m || "—"}
-                                    </option>
-                                  ))}
-                                </select>
                               </td>
                               <td className="border-r border-slate-200 px-1.5 py-1">
                                 <input
@@ -1877,30 +1497,21 @@ export const MasterSheetTab: React.FC<Props> = ({
                               </td>
                             </>
                           )}
-
                           <td className="border-r border-slate-200 px-1.5 py-1">
                             <input
                               type="text"
                               value={row.first_visit_year}
-                              placeholder="2027"
                               maxLength={10}
                               onChange={(e) =>
-                                updateRowCell(
-                                  idx,
-                                  "first_visit_year",
-                                  e.target.value
-                                )
+                                updateRowCell(idx, "first_visit_year", e.target.value)
                               }
                               className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-center text-xs focus:border-[#0059b3] focus:outline-none"
                             />
                           </td>
-
                           <td className="border-r border-slate-200 px-1.5 py-1">
                             <select
                               value={row.mnc_status}
-                              onChange={(e) =>
-                                updateRowCell(idx, "mnc_status", e.target.value)
-                              }
+                              onChange={(e) => updateRowCell(idx, "mnc_status", e.target.value)}
                               className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs focus:border-[#0059b3] focus:outline-none"
                             >
                               {MNC_OPTIONS.map((m) => (
@@ -1910,16 +1521,11 @@ export const MasterSheetTab: React.FC<Props> = ({
                               ))}
                             </select>
                           </td>
-
                           <td className="border-r border-slate-200 px-1.5 py-1">
                             <select
                               value={row.criteria_yes_no}
                               onChange={(e) =>
-                                updateRowCell(
-                                  idx,
-                                  "criteria_yes_no",
-                                  e.target.value
-                                )
+                                updateRowCell(idx, "criteria_yes_no", e.target.value)
                               }
                               className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs focus:border-[#0059b3] focus:outline-none"
                             >
@@ -1930,16 +1536,11 @@ export const MasterSheetTab: React.FC<Props> = ({
                               ))}
                             </select>
                           </td>
-
                           <td className="border-r border-slate-200 px-1.5 py-1">
                             <select
                               value={row.technical_yes_no}
                               onChange={(e) =>
-                                updateRowCell(
-                                  idx,
-                                  "technical_yes_no",
-                                  e.target.value
-                                )
+                                updateRowCell(idx, "technical_yes_no", e.target.value)
                               }
                               className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs focus:border-[#0059b3] focus:outline-none"
                             >
@@ -1957,22 +1558,18 @@ export const MasterSheetTab: React.FC<Props> = ({
                         <input
                           type="text"
                           value={row.remark}
-                          onChange={(e) =>
-                            updateRowCell(idx, "remark", e.target.value)
-                          }
+                          onChange={(e) => updateRowCell(idx, "remark", e.target.value)}
                           className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-xs focus:border-[#0059b3] focus:outline-none"
                         />
                       </td>
 
-                      <td
-                        className={`sticky right-0 z-10 ${stickyBg} border-l border-slate-300 px-1.5 py-1 text-center`}
-                      >
-                        <div className="inline-flex items-center gap-1">
+                      <td className="px-1.5 py-1 text-center">
+                        <div className="inline-flex items-center gap-0.5">
                           <button
                             type="button"
                             onClick={() => handleCloneRow(idx)}
-                            title="Clone student/drive row right below (e.g. for Dual Offer)"
-                            className="rounded p-1 text-slate-500 hover:bg-blue-50 hover:text-[#0059b3]"
+                            title="Duplicate row below"
+                            className="rounded p-1 text-slate-400 hover:bg-blue-50 hover:text-[#0059b3]"
                           >
                             <Copy className="h-3.5 w-3.5" />
                           </button>
@@ -1994,33 +1591,31 @@ export const MasterSheetTab: React.FC<Props> = ({
           </table>
         </div>
 
-        {/* Footer Pagination & Bottom Quick-Add */}
-        <div className="border-t border-slate-200 bg-slate-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-          <div className="flex items-center gap-2">
+        {/* Minimal Footer Pagination */}
+        <div className="border-t border-slate-200 bg-slate-50 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <div className="flex items-center gap-3">
             <span>
-              Showing{" "}
-              <strong>
-                {filteredIndexedRows.length === 0
-                  ? 0
-                  : pageSize <= 0
-                  ? 1
-                  : (safePage - 1) * pageSize + 1}
-              </strong>
-              –
-              <strong>
-                {pageSize <= 0
-                  ? filteredIndexedRows.length
-                  : Math.min(safePage * pageSize, filteredIndexedRows.length)}
-              </strong>{" "}
-              of <strong>{filteredIndexedRows.length}</strong> row(s)
+              {filteredIndexedRows.length === 0
+                ? "0 rows"
+                : `${pageSize <= 0 ? 1 : (safePage - 1) * pageSize + 1}–${
+                    pageSize <= 0
+                      ? filteredIndexedRows.length
+                      : Math.min(safePage * pageSize, filteredIndexedRows.length)
+                  } of ${filteredIndexedRows.length} rows`}
             </span>
-            <button
-              type="button"
-              onClick={() => handleAddRow("student")}
-              className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#153f74] hover:bg-blue-50"
+            <select
+              aria-label="Rows per page"
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setPage(1);
+              }}
+              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs text-slate-700"
             >
-              <Plus className="h-3 w-3" /> Quick Add Row
-            </button>
+              <option value={50}>50 / page</option>
+              <option value={100}>100 / page</option>
+              <option value={0}>Show All</option>
+            </select>
           </div>
 
           {totalPages > 1 && (
@@ -2029,18 +1624,18 @@ export const MasterSheetTab: React.FC<Props> = ({
                 type="button"
                 disabled={safePage <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold disabled:opacity-40"
+                className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium disabled:opacity-40"
               >
                 Prev
               </button>
-              <span className="px-2 font-medium">
-                Page {safePage} / {totalPages}
+              <span>
+                {safePage} / {totalPages}
               </span>
               <button
                 type="button"
                 disabled={safePage >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold disabled:opacity-40"
+                className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium disabled:opacity-40"
               >
                 Next
               </button>
