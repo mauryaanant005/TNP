@@ -8,8 +8,16 @@ const FacultyLayout = () => {
   useEffect(() => {
     if (!authUser || authUser.role !== "faculty") {
       navigate("/");
+      return;
     }
-  }, []);
+    if (authUser.department) {
+      navigate("/department_coordinator", { replace: true });
+    }
+  }, [authUser, navigate]);
+
+  if (authUser?.department) {
+    return null;
+  }
   return <Outlet />;
 };
 

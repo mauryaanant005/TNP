@@ -93,28 +93,30 @@ const ProgramCoordinatorLayout = () => {
                 zIndex: 2,
               }}
             >
-              <Button
-                variant="outlined"
-                size="small"
-                onClick={() => navigate("/faculty_coordinator")}
-                sx={{
-                  color: "#fff",
-                  borderColor: "rgba(255, 255, 255, 0.4)",
-                  backgroundColor: "rgba(255, 255, 255, 0.15)",
-                  backdropFilter: "blur(4px)",
-                  borderRadius: "8px",
-                  textTransform: "none",
-                  fontWeight: 600,
-                  fontSize: "0.85rem",
-                  "&:hover": {
-                    backgroundColor: "rgba(255, 255, 255, 0.25)",
-                    borderColor: "#fff",
-                  },
-                }}
-                startIcon={<ArrowLeft size={16} />}
-              >
-                Session Attendance
-              </Button>
+              {!authUser?.department && (
+                <Button
+                  variant="outlined"
+                  size="small"
+                  onClick={() => navigate("/faculty_coordinator")}
+                  sx={{
+                    color: "#fff",
+                    borderColor: "rgba(255, 255, 255, 0.4)",
+                    backgroundColor: "rgba(255, 255, 255, 0.15)",
+                    backdropFilter: "blur(4px)",
+                    borderRadius: "8px",
+                    textTransform: "none",
+                    fontWeight: 600,
+                    fontSize: "0.85rem",
+                    "&:hover": {
+                      backgroundColor: "rgba(255, 255, 255, 0.25)",
+                      borderColor: "#fff",
+                    },
+                  }}
+                  startIcon={<ArrowLeft size={16} />}
+                >
+                  Session Attendance
+                </Button>
+              )}
 
               {authUser?.department && (
                 <Button

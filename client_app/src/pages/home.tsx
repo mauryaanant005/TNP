@@ -2,7 +2,7 @@ import { authAtom, authStatusAtom } from "@/authAtom";
 import { useAtomValue } from "jotai";
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
-import { homePathForRole } from "@/lib/roles";
+import { homePathForUser } from "@/lib/roles";
 import { GlobalBootScreen } from "@/components/GlobalBootScreen";
 import { SERVER_URL } from "@/constant";
 import { Capitalize } from "@/utils";
@@ -20,7 +20,7 @@ const Home = () => {
       redirectedRef.current = true;
       window.location.replace(`${SERVER_URL}/auth/login/`);
     } else if (status === "authenticated" && authUser?.role) {
-      const target = homePathForRole(authUser.role);
+      const target = homePathForUser(authUser);
       redirectedRef.current = true;
       if (target.startsWith("/admin") || target.startsWith("http")) {
         window.location.replace(`${SERVER_URL}${target}`);

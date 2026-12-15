@@ -16,15 +16,14 @@ const Sidebar = () => {
         <h1 className="title">TCET - TNP</h1>
       </div>
       <ul className="menu">
-        <NavLink to="/faculty_coordinator" className="menu-item" style={{ color: "#0f766e" }}>
-          <p>← Session Attendance</p>
-        </NavLink>
         {auth?.program && (
-          <NavLink to="/program_coordinator" className="menu-item" style={{ color: "#4338ca" }}>
-            <p>Program Portal</p>
-          </NavLink>
+          <>
+            <NavLink to="/program_coordinator" className="menu-item" style={{ color: "#4338ca" }}>
+              <p>Program Portal</p>
+            </NavLink>
+            <hr style={{ margin: "8px 0", borderColor: "#e2e8f0" }} />
+          </>
         )}
-        <hr style={{ margin: "8px 0", borderColor: "#e2e8f0" }} />
         <NavLink to="/department_coordinator" end className="menu-item">
           <p>Students Data</p>
         </NavLink>

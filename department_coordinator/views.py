@@ -11,7 +11,7 @@ from student.models import (
     StudentOffer,
 )
 from program_coordinator_api.models import TrainingPerformanceCategory
-from .utils import validate_file, importExcelAndReturnJSON
+from .utils import validate_upload_file, importExcelAndReturnJSON
 from django.db import models,transaction
 from django.db.models import Avg, Count, Q, Max
 from .serializers import DepartmentStudentSerializer
@@ -42,6 +42,60 @@ def _extract_department_from_uid(uid):
     return "Unknown"
 
 
+_DEPT_ALIAS_GROUPS = [
+    {"COMP", "CMPN", "COMPUTER", "COMPUTER ENGINEERING"},
+    {"IT", "INFT", "INFORMATION TECHNOLOGY"},
+    {"AI&DS", "AIDS", "AI-DS"},
+    {"AI&ML", "AIML", "AI-ML"},
+    {"E&TC", "EXTC", "ELECTRONICS", "ELECTRONICS & TELECOMMUNICATION"},
+    {"MECH", "MECHANICAL"},
+    {"CS&E", "CSE"},
+    {"E&CS", "ECS"},
+]
+
+
+def _expand_dept_variants(department):
+    clean = str(department or "").strip().upper()
+    if not clean:
+        return set()
+    for group in _DEPT_ALIAS_GROUPS:
+        if clean in group:
+            return set(group)
+    return {clean}
+
+
+def _dept_matches(candidate_dept, coordinator_dept):
+    cand = str(candidate_dept or "").strip().upper()
+    if not cand:
+        return False
+    for variant in _expand_dept_variants(coordinator_dept):
+        if (
+            cand == variant
+            or cand.startswith(f"{variant}-")
+            or cand.startswith(f"{variant} ")
+        ):
+            return True
+    return False
+
+
+def _uid_matches_department(uid, coordinator_dept):
+    uid_dept = _extract_department_from_uid(uid)
+    if not uid_dept or uid_dept == "Unknown":
+        return True
+    uid_upper = uid_dept.strip().upper()
+    # Strip trailing division letters only when prefix length matches known variant + 1..2 alpha division chars
+    for variant in _expand_dept_variants(coordinator_dept):
+        if uid_upper == variant or uid_upper.startswith(f"{variant}-"):
+            return True
+        if (
+            uid_upper.startswith(variant)
+            and 0 < len(uid_upper) - len(variant) <= 2
+            and uid_upper[len(variant):].isalpha()
+        ):
+            return True
+    return False
+
+
 def _get_or_create_student(uid, department):
     """Get an existing student by UID or create a new User + Student record."""
     try:
@@ -59,12 +113,10 @@ def _get_or_create_student(uid, department):
                 "password": DEFAULT_STUDENT_PASSWORD_HASH,
             },
         )
-        # Determine department from UID or fall back to coordinator's department
-        dept = _extract_department_from_uid(uid) or department
         student = Student.objects.create(
             user=user,
             uid=uid,
-            department=dept,
+            department=department,
         )
         return student
 
@@ -113,221 +165,310 @@ class DepartmentStudentDataView(DepartmentScopedMixin, ListAPIView):
 class AttendanceViewSet(DepartmentScopedMixin, viewsets.ViewSet):
     permission_classes = [HasRole.of(*ROLES.DEPARTMENT)]
 
-    # FIXED (T-11): the previous `get_department_coordinator()` returned a
-    # responsibility only when `role == "faculty"`, while the permission class
-    # required `role == "department_coordinator"` - so the two conditions could
-    # never both hold and BOTH upload endpoints answered 403 unconditionally.
-    # Department scoping now comes from DepartmentScopedMixin, which keys off
-    # the FacultyResponsibility row rather than the role string.
+    @staticmethod
+    def _evaluate_academic_rows(records, department, value_field):
+        """Parse and validate all rows against department ownership and required fields."""
+        if not records:
+            return {
+                "columns": [],
+                "rows": [],
+                "valid_rows": [],
+                "valid_count": 0,
+                "mismatch_count": 0,
+                "invalid_count": 0,
+                "errors": ["Uploaded file contains no data rows."],
+                "mismatched_details": [],
+                "students_map": {},
+            }
+
+        columns = list(records[0].keys())
+        required_cols = {"uid", "semester", value_field}
+        missing_cols = sorted(col for col in required_cols if col not in columns)
+        if missing_cols:
+            return {
+                "columns": columns,
+                "rows": [],
+                "valid_rows": [],
+                "valid_count": 0,
+                "mismatch_count": 0,
+                "invalid_count": len(records),
+                "errors": [f"Missing required column(s): {', '.join(missing_cols)}"],
+                "mismatched_details": [],
+                "students_map": {},
+            }
+
+        uids = [str(r.get("uid")).strip() for r in records if r.get("uid") is not None and str(r.get("uid")).strip()]
+        students_map = {
+            student.uid: student
+            for student in Student.objects.filter(uid__in=uids)
+        }
+
+        evaluated_rows = []
+        valid_rows = []
+        mismatched_details = []
+        errors = []
+        valid_count = 0
+        mismatch_count = 0
+        invalid_count = 0
+
+        for idx, record in enumerate(records, start=2):
+            raw_uid = record.get("uid")
+            uid = str(raw_uid).strip() if raw_uid is not None else ""
+            semester = record.get("semester")
+            raw_val = record.get(value_field)
+            row_dept_raw = record.get("department") or record.get("branch")
+            row_dept = str(row_dept_raw).strip() if row_dept_raw is not None and str(row_dept_raw).strip() else None
+
+            row_status = "valid"
+            reason = ""
+
+            if not uid or semester is None or str(semester).strip() == "" or raw_val is None or str(raw_val).strip() == "":
+                row_status = "invalid"
+                reason = f"Missing required uid, semester, or {value_field}."
+                invalid_count += 1
+            else:
+                # Validate numeric value
+                try:
+                    numeric_val = float(raw_val)
+                except (TypeError, ValueError):
+                    numeric_val = None
+                    row_status = "invalid"
+                    reason = f"Invalid numeric value for {value_field}: '{raw_val}'."
+                    invalid_count += 1
+
+                if row_status == "valid":
+                    existing_student = students_map.get(uid)
+                    existing_dept = (
+                        (existing_student.department or "").strip()
+                        if existing_student
+                        else ""
+                    )
+                    if row_dept and not _dept_matches(row_dept, department):
+                        row_status = "department_mismatch"
+                        reason = f"Row department '{row_dept}' does not match your department '{department}'."
+                    elif (
+                        existing_student
+                        and existing_dept
+                        and existing_dept.upper() != "UNKNOWN"
+                        and not _dept_matches(existing_dept, department)
+                    ):
+                        row_status = "department_mismatch"
+                        reason = (
+                            f"Student '{uid}' belongs to '{existing_dept}', "
+                            f"not '{department}'."
+                        )
+                    elif (not existing_student or not existing_dept or existing_dept.upper() == "UNKNOWN") and not _uid_matches_department(uid, department):
+                        extracted = _extract_department_from_uid(uid)
+                        row_status = "department_mismatch"
+                        reason = (
+                            f"UID '{uid}' belongs to '{extracted}', "
+                            f"not '{department}'."
+                        )
+
+                    if row_status == "department_mismatch":
+                        mismatch_count += 1
+                        detail = f"Row {idx} ({uid}: {reason})"
+                        mismatched_details.append(detail)
+                    else:
+                        valid_count += 1
+                        valid_rows.append(
+                            {
+                                "uid": uid,
+                                "semester": str(semester).strip(),
+                                "value": numeric_val,
+                            }
+                        )
+
+            evaluated_rows.append(
+                {
+                    "row_number": idx,
+                    "uid": uid or "—",
+                    "semester": str(semester).strip() if semester is not None else "—",
+                    value_field: raw_val,
+                    "department": (
+                        row_dept
+                        or (students_map[uid].department if uid in students_map else _extract_department_from_uid(uid))
+                    ),
+                    "status": row_status,
+                    "reason": reason,
+                }
+            )
+
+        if mismatched_details:
+            preview_list = "; ".join(mismatched_details[:5])
+            extra = (
+                f" (+{len(mismatched_details) - 5} more)"
+                if len(mismatched_details) > 5
+                else ""
+            )
+            errors.append(
+                f"Department mismatch: You are only permitted to upload records for '{department}'. {preview_list}{extra}"
+            )
+
+        return {
+            "columns": columns,
+            "rows": evaluated_rows,
+            "valid_rows": valid_rows,
+            "valid_count": valid_count,
+            "mismatch_count": mismatch_count,
+            "invalid_count": invalid_count,
+            "errors": errors,
+            "mismatched_details": mismatched_details,
+            "students_map": students_map,
+        }
+
+    def _handle_academic_upload(
+        self,
+        request,
+        file_key,
+        value_field,
+        record_model,
+        avg_target_field,
+    ):
+        department = self.get_scoped_department()
+        if not department:
+            return Response(
+                {"error": "No department is assigned to your account."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        uploaded_file = request.FILES.get(file_key)
+        is_valid_file, file_error = validate_upload_file(uploaded_file)
+        if not is_valid_file:
+            return Response({"error": file_error}, status=status.HTTP_400_BAD_REQUEST)
+
+        is_preview = str(request.query_params.get("preview", "")).lower() == "true"
+
+        try:
+            records = importExcelAndReturnJSON(uploaded_file)
+            evaluation = self._evaluate_academic_rows(records, department, value_field)
+
+            if is_preview:
+                return Response(
+                    {
+                        "preview": True,
+                        "department": department,
+                        "file_name": getattr(uploaded_file, "name", ""),
+                        "file_size": getattr(uploaded_file, "size", 0),
+                        "columns": evaluation["columns"],
+                        "total_rows": len(records),
+                        "valid_count": evaluation["valid_count"],
+                        "mismatch_count": evaluation["mismatch_count"],
+                        "invalid_count": evaluation["invalid_count"],
+                        "can_import": (
+                            evaluation["mismatch_count"] == 0
+                            and evaluation["valid_count"] > 0
+                            and not evaluation["errors"]
+                        ),
+                        "errors": evaluation["errors"],
+                        "rows": evaluation["rows"][:200],
+                    },
+                    status=status.HTTP_200_OK,
+                )
+
+            if evaluation["errors"] or evaluation["mismatch_count"] > 0:
+                return Response(
+                    {
+                        "error": evaluation["errors"][0]
+                        if evaluation["errors"]
+                        else "Upload rejected due to invalid rows."
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if not evaluation["valid_rows"]:
+                return Response(
+                    {"error": "No valid records found to import."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            students_map = evaluation["students_map"]
+            valid_rows = evaluation["valid_rows"]
+
+            with transaction.atomic():
+                for row in valid_rows:
+                    uid = row["uid"]
+                    if uid not in students_map:
+                        students_map[uid] = _get_or_create_student(uid, department)
+
+                existing_records = record_model.objects.filter(
+                    student__in=students_map.values()
+                )
+                record_map = {(r.student_id, r.semester): r for r in existing_records}
+
+                to_create = []
+                to_update = []
+                updated_students = set()
+
+                for row in valid_rows:
+                    student = students_map[row["uid"]]
+                    semester = row["semester"]
+                    val = row["value"]
+
+                    key = (student.id, semester)
+                    if key in record_map:
+                        rec = record_map[key]
+                        if getattr(rec, value_field) != val:
+                            setattr(rec, value_field, val)
+                            to_update.append(rec)
+                    else:
+                        new_rec = record_model(
+                            student=student,
+                            semester=semester,
+                            **{value_field: val},
+                        )
+                        to_create.append(new_rec)
+                        record_map[key] = new_rec
+
+                    updated_students.add(student)
+
+                if to_create:
+                    record_model.objects.bulk_create(to_create)
+                if to_update:
+                    record_model.objects.bulk_update(to_update, [value_field])
+
+                if updated_students:
+                    student_ids = [s.id for s in updated_students]
+                    averages = (
+                        record_model.objects.filter(student_id__in=student_ids)
+                        .values("student_id")
+                        .annotate(avg=models.Avg(value_field))
+                    )
+                    avg_map = {item["student_id"]: item["avg"] for item in averages}
+                    students_to_update = []
+                    for student in updated_students:
+                        setattr(student, avg_target_field, avg_map.get(student.id, 0))
+                        students_to_update.append(student)
+                    Student.objects.bulk_update(students_to_update, [avg_target_field])
+
+            return Response(
+                {
+                    "message": f"Data imported successfully ({len(valid_rows)} records for {department}).",
+                    "imported_count": len(valid_rows),
+                },
+                status=status.HTTP_200_OK,
+            )
+        except Exception as e:
+            return Response(safe_error_payload(e), status=status.HTTP_400_BAD_REQUEST)
 
     @action(detail=False, methods=["post"])
     def upload_attendance(self, request):
-        department = self.get_scoped_department()
-        if department:
-            if not validate_file(request.FILES.get("file_attendance")):
-                return Response(
-                    {"error": "Invalid file type. Please upload a CSV file."}, status=status.HTTP_400_BAD_REQUEST
-                )
-
-            try:
-                df = importExcelAndReturnJSON(request.FILES.get("file_attendance"))
-                imported_count = 0
-                missing_uids = []
-
-                # Pre-fetch relevant students in one batch to avoid N+1 queries
-                uids = [str(record.get("uid")).strip() for record in df if record.get("uid")]
-                students_map = {student.uid: student for student in Student.objects.filter(uid__in=uids)}
-
-                with transaction.atomic():
-                    # 1. Ensure all students exist (create if missing)
-                    for record in df:
-                        uid = record.get("uid")
-                        if not uid: continue
-                        uid = str(uid).strip()
-                        if uid not in students_map:
-                            students_map[uid] = _get_or_create_student(uid, department)
-
-                    # 2. Pre-fetch existing attendance records to determine create vs update
-                    existing_records = AcademicAttendanceSemester.objects.filter(
-                        student__in=students_map.values()
-                    )
-                    record_map = { (r.student_id, r.semester): r for r in existing_records }
-
-                    to_create = []
-                    to_update = []
-                    updated_students = set()
-
-                    for record in df:
-                        uid = record.get("uid")
-                        semester = record.get("semester")
-                        attendance = record.get("attendance")
-                        
-                        if not uid or not semester or attendance is None:
-                            continue
-                            
-                        uid = str(uid).strip()
-                        student = students_map[uid]
-                        
-                        key = (student.id, semester)
-                        if key in record_map:
-                            rec = record_map[key]
-                            if rec.attendance != attendance:
-                                rec.attendance = attendance
-                                to_update.append(rec)
-                        else:
-                            new_rec = AcademicAttendanceSemester(
-                                student=student,
-                                semester=semester,
-                                attendance=attendance
-                            )
-                            to_create.append(new_rec)
-                            record_map[key] = new_rec
-                            
-                        updated_students.add(student)
-                        imported_count += 1
-                        
-                    # 3. Execute bulk DB operations
-                    if to_create:
-                        AcademicAttendanceSemester.objects.bulk_create(to_create)
-                    if to_update:
-                        AcademicAttendanceSemester.objects.bulk_update(to_update, ['attendance'])
-
-                    # 4. Calculate and save averages in a single fast query
-                    if updated_students:
-                        student_ids = [s.id for s in updated_students]
-                        averages = AcademicAttendanceSemester.objects.filter(
-                            student_id__in=student_ids
-                        ).values('student_id').annotate(avg=models.Avg("attendance"))
-                        
-                        avg_map = { item['student_id']: item['avg'] for item in averages }
-                        students_to_update = []
-                        
-                        for student in updated_students:
-                            student.attendance = avg_map.get(student.id, 0)
-                            students_to_update.append(student)
-                            
-                        Student.objects.bulk_update(students_to_update, ['attendance'])
-
-                if missing_uids:
-                    unique_missing = list(set(missing_uids))
-                    return Response(
-                        {
-                            "message": f"Successfully imported {imported_count} records. Skipped {len(unique_missing)} unrecognized student UIDs.",
-                            "skipped_uids": unique_missing,
-                        },
-                        status=status.HTTP_200_OK
-                    )
-                return Response({"message": "Data imported successfully"})
-            except Exception as e:
-                return Response(safe_error_payload(e), status=status.HTTP_400_BAD_REQUEST)
-        return Response(
-            {"error": "No department is assigned to your account."},
-            status=status.HTTP_400_BAD_REQUEST,
+        return self._handle_academic_upload(
+            request=request,
+            file_key="file_attendance",
+            value_field="attendance",
+            record_model=AcademicAttendanceSemester,
+            avg_target_field="attendance",
         )
 
     @action(detail=False, methods=["post"])
     def upload_performance(self, request):
-        department = self.get_scoped_department()
-        if department:
-            if not validate_file(request.FILES.get("file_performance")):
-                return Response(
-                    {"error": "Invalid file type. Please upload a CSV file."}, status=status.HTTP_400_BAD_REQUEST
-                )
-
-            try:
-                df = importExcelAndReturnJSON(request.FILES.get("file_performance"))
-                imported_count = 0
-                missing_uids = []
-
-                # Pre-fetch relevant students in one batch to avoid N+1 queries
-                uids = [str(record.get("uid")).strip() for record in df if record.get("uid")]
-                students_map = {student.uid: student for student in Student.objects.filter(uid__in=uids)}
-
-                with transaction.atomic():
-                    # 1. Ensure all students exist (create if missing)
-                    for record in df:
-                        uid = record.get("uid")
-                        if not uid: continue
-                        uid = str(uid).strip()
-                        if uid not in students_map:
-                            students_map[uid] = _get_or_create_student(uid, department)
-
-                    # 2. Pre-fetch existing performance records to determine create vs update
-                    existing_records = AcademicPerformanceSemester.objects.filter(
-                        student__in=students_map.values()
-                    )
-                    record_map = { (r.student_id, r.semester): r for r in existing_records }
-
-                    to_create = []
-                    to_update = []
-                    updated_students = set()
-
-                    for record in df:
-                        uid = record.get("uid")
-                        semester = record.get("semester")
-                        performance = record.get("performance")
-                        
-                        if not uid or not semester or performance is None:
-                            continue
-                            
-                        uid = str(uid).strip()
-                        student = students_map[uid]
-                        
-                        key = (student.id, semester)
-                        if key in record_map:
-                            rec = record_map[key]
-                            if rec.performance != performance:
-                                rec.performance = performance
-                                to_update.append(rec)
-                        else:
-                            new_rec = AcademicPerformanceSemester(
-                                student=student,
-                                semester=semester,
-                                performance=performance
-                            )
-                            to_create.append(new_rec)
-                            record_map[key] = new_rec
-                            
-                        updated_students.add(student)
-                        imported_count += 1
-                        
-                    # 3. Execute bulk DB operations
-                    if to_create:
-                        AcademicPerformanceSemester.objects.bulk_create(to_create)
-                    if to_update:
-                        AcademicPerformanceSemester.objects.bulk_update(to_update, ['performance'])
-
-                    # 4. Calculate and save CGPA averages in a single fast query
-                    if updated_students:
-                        student_ids = [s.id for s in updated_students]
-                        averages = AcademicPerformanceSemester.objects.filter(
-                            student_id__in=student_ids
-                        ).values('student_id').annotate(avg=models.Avg("performance"))
-                        
-                        avg_map = { item['student_id']: item['avg'] for item in averages }
-                        students_to_update = []
-                        
-                        for student in updated_students:
-                            student.cgpa = avg_map.get(student.id, 0)
-                            students_to_update.append(student)
-                            
-                        Student.objects.bulk_update(students_to_update, ['cgpa'])
-
-                if missing_uids:
-                    unique_missing = list(set(missing_uids))
-                    return Response(
-                        {
-                            "message": f"Successfully imported {imported_count} records. Skipped {len(unique_missing)} unrecognized student UIDs.",
-                            "skipped_uids": unique_missing,
-                        },
-                        status=status.HTTP_200_OK
-                    )
-                return Response({"message": "Data imported successfully"})
-            except Exception as e:
-                return Response(safe_error_payload(e), status=status.HTTP_400_BAD_REQUEST)
-        return Response(
-            {"error": "No department is assigned to your account."},
-            status=status.HTTP_400_BAD_REQUEST,
+        return self._handle_academic_upload(
+            request=request,
+            file_key="file_performance",
+            value_field="performance",
+            record_model=AcademicPerformanceSemester,
+            avg_target_field="cgpa",
         )
 
 @api_view(['POST'])

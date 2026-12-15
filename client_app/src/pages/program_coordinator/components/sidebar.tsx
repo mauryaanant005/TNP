@@ -85,14 +85,16 @@ const Sidebar = () => {
         <Divider sx={{ margin: "24px 0", opacity: 0.6 }} />
 
         <Box sx={{ mb: 1 }}>
-          <MenuItemLink to="/faculty_coordinator" sx={{ color: "#0f766e", "&:hover": { color: "#0d9488", backgroundColor: "#f0fdfa" } }}>
-            <Box sx={{ marginRight: "12px", display: "flex", alignItems: "center" }}>
-              <ArrowLeft size={18} />
-            </Box>
-            <Typography sx={{ fontSize: "0.85rem", fontWeight: 600 }}>
-              Session Attendance
-            </Typography>
-          </MenuItemLink>
+          {!auth?.department && (
+            <MenuItemLink to="/faculty_coordinator" sx={{ color: "#0f766e", "&:hover": { color: "#0d9488", backgroundColor: "#f0fdfa" } }}>
+              <Box sx={{ marginRight: "12px", display: "flex", alignItems: "center" }}>
+                <ArrowLeft size={18} />
+              </Box>
+              <Typography sx={{ fontSize: "0.85rem", fontWeight: 600 }}>
+                Session Attendance
+              </Typography>
+            </MenuItemLink>
+          )}
 
           {auth?.department && (
             <MenuItemLink to="/department_coordinator" sx={{ color: "#4338ca", "&:hover": { color: "#4f46e5", backgroundColor: "#eef2ff" } }}>

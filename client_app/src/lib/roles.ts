@@ -60,6 +60,22 @@ export function homePathForRole(role?: string | null): string {
   return ROLE_HOME[role as Role] ?? "/student";
 }
 
+export function homePathForUser(
+  authUser?: { role?: string | null; department?: string | null; program?: string | null } | null
+): string {
+  if (!authUser?.role) return "/";
+  if (
+    authUser.role === "department_coordinator" ||
+    (authUser.role === "faculty" && Boolean(authUser.department))
+  ) {
+    return "/department_coordinator";
+  }
+  if (authUser.role === "faculty" && Boolean(authUser.program)) {
+    return "/program_coordinator";
+  }
+  return homePathForRole(authUser.role);
+}
+
 export function roleIsAllowed(role: string | undefined | null, allowed: readonly string[]): boolean {
   if (!role) return false;
   return role === SUPERUSER_ROLE || allowed.includes(role);
