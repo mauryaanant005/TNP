@@ -70,7 +70,7 @@ const CreateNotification = () => {
 
   const role = authUser?.role;
   const canAuthor = canCreateNotification(role);
-  const audienceOptions = useMemo(
+  const baseAudienceOptions = useMemo(
     () => (role && ROLE_AUDIENCE_OPTIONS[role]) || [],
     [role]
   );
@@ -80,8 +80,24 @@ const CreateNotification = () => {
   const [message, setMessage] = useState("");
   const [category, setCategory] = useState<string>("general");
   const [targetAudience, setTargetAudience] = useState<string>(
-    audienceOptions[0]?.value || "all_students"
+    baseAudienceOptions[0]?.value || "all_students"
   );
+  const audienceOptions = useMemo<{ value: string; label: string }[]>(() => {
+    if (
+      isEditMode &&
+      targetAudience &&
+      !baseAudienceOptions.some((opt) => opt.value === targetAudience)
+    ) {
+      return [
+        ...baseAudienceOptions,
+        {
+          value: targetAudience,
+          label: targetAudience.replace(/_/g, " "),
+        },
+      ];
+    }
+    return baseAudienceOptions;
+  }, [baseAudienceOptions, isEditMode, targetAudience]);
   const [departments, setDepartments] = useState<string[]>(
     isDeptLocked && authUser?.department ? [authUser.department] : []
   );

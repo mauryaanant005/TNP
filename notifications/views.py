@@ -324,7 +324,10 @@ class NotificationListCreate(generics.ListCreateAPIView):
             )
 
         allowed_audiences = ROLE_AUDIENCE_PERMISSIONS.get(user.role, set())
-        if target_audience not in allowed_audiences:
+        unchanged_existing_audience = (
+            instance is not None and target_audience == instance.target_audience
+        )
+        if target_audience not in allowed_audiences and not unchanged_existing_audience:
             return None, Response(
                 {
                     "error": (
@@ -345,9 +348,14 @@ class NotificationListCreate(generics.ListCreateAPIView):
             academic_years = list(instance.target_academic_years or [])
 
         dept_scoped_roles = {"faculty", "department_coordinator"}
-        if user.role in dept_scoped_roles:
-            resp = FacultyResponsibility.objects.filter(user=user).first()
-            if not resp or not resp.department:
+        if user.role in dept_scoped_roles and not unchanged_existing_audience:
+            resp = (
+                FacultyResponsibility.objects.filter(user=user)
+                .exclude(department__isnull=True)
+                .exclude(department="")
+                .first()
+            )
+            if not resp:
                 return None, Response(
                     {"error": "You do not have an assigned department to create notifications for."},
                     status=status.HTTP_403_FORBIDDEN,

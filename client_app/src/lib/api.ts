@@ -8,13 +8,57 @@ import { SERVER_URL } from "@/constant";
 // cross-origin. SERVER_URL is "" in local dev (Vite's dev-server proxy
 // handles same-origin relative requests instead).
 
+const SAFE_HTTP_METHODS = new Set(["GET", "HEAD", "OPTIONS", "TRACE"]);
+
+export function getCookie(name: string): string | null {
+  if (typeof document === "undefined" || !document.cookie) {
+    return null;
+  }
+  const cookies = document.cookie.split(";");
+  for (let i = 0; i < cookies.length; i++) {
+    const cookie = cookies[i].trim();
+    if (cookie.substring(0, name.length + 1) === `${name}=`) {
+      return decodeURIComponent(cookie.substring(name.length + 1));
+    }
+  }
+  return null;
+}
+
 export const api = axios.create({
   baseURL: SERVER_URL,
   withCredentials: true,
 });
 
+// Axios skips built-in XSRF headers on cross-origin requests (e.g. apex domain
+// calling api.<domain>), so attach X-CSRFToken explicitly on unsafe methods.
+api.interceptors.request.use((config) => {
+  const method = (config.method || "GET").toUpperCase();
+  if (!SAFE_HTTP_METHODS.has(method)) {
+    const csrfToken = getCookie("csrftoken");
+    if (csrfToken) {
+      config.headers = config.headers ?? {};
+      if (!config.headers["X-CSRFToken"] && !config.headers["x-csrftoken"]) {
+        config.headers["X-CSRFToken"] = csrfToken;
+      }
+    }
+  }
+  return config;
+});
+
 export function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  return fetch(`${SERVER_URL}${path}`, { ...init, credentials: "include" });
+  const method = (init.method || "GET").toUpperCase();
+  const headers = new Headers(init.headers);
+  if (!SAFE_HTTP_METHODS.has(method) && !headers.has("X-CSRFToken")) {
+    const csrfToken = getCookie("csrftoken");
+    if (csrfToken) {
+      headers.set("X-CSRFToken", csrfToken);
+    }
+  }
+  return fetch(`${SERVER_URL}${path}`, {
+    ...init,
+    headers,
+    credentials: "include",
+  });
 }
 
 // DRF now paginates every list endpoint by default (T-15), so a list response

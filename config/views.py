@@ -14,6 +14,7 @@ from django.shortcuts import render, redirect
 from django.conf import settings
 from django.db import connections
 from django.http import JsonResponse
+from django.views.decorators.csrf import ensure_csrf_cookie
 
 def root_redirect(request):
     """
@@ -80,6 +81,7 @@ def health(request):
         return JsonResponse({"status": "error"}, status=503)
 
 
+@ensure_csrf_cookie
 @api_view(["GET"])
 def my_protected_view(request): 
     if not request.user or not request.user.is_authenticated:
