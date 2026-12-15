@@ -140,6 +140,12 @@ export const formatBytes = (bytes: number): string => {
 };
 
 export const formatAudienceSummary = (item: NotificationItem): string => {
+  if (
+    item.target_departments &&
+    item.target_departments.includes("__eligible__")
+  ) {
+    return "Eligible Students";
+  }
   const base = AUDIENCE_LABEL_MAP[item.target_audience] || item.target_audience;
   const parts: string[] = [base];
   if (item.target_departments && item.target_departments.length > 0) {

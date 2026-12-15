@@ -1,8 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import { api, getMediaUrl } from "@/lib/api";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import toast from "react-hot-toast";
 
 export default function StudentDashboard() {
   interface Student {
@@ -22,6 +24,7 @@ export default function StudentDashboard() {
     is_dse_student: boolean;
     is_kt: boolean;
     is_blacklisted: boolean;
+    resume_file?: string | null;
     academic_performance: { semester: string; performance: string | number }[];
     academic_attendance: { semester: string; attendance: number }[];
   }
@@ -29,6 +32,12 @@ export default function StudentDashboard() {
   const [student, setStudent] = useState<Student | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isDummy, setIsDummy] = useState<boolean>(false);
+  const [uploadingResume, setUploadingResume] = useState<boolean>(false);
+  const [removingResume, setRemovingResume] = useState<boolean>(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const MAX_RESUME_BYTES = 10 * 1024 * 1024;
+  const ALLOWED_EXTENSIONS = [".pdf", ".doc", ".docx"];
 
   useEffect(() => {
     api
@@ -77,6 +86,60 @@ export default function StudentDashboard() {
         console.error(err);
       });
   }, []);
+
+  const handleResumeFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const lower = file.name.toLowerCase();
+    if (!ALLOWED_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
+      toast.error("Only PDF, DOC, or DOCX resume files are allowed.");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_RESUME_BYTES) {
+      toast.error("Resume file must be 10 MB or smaller.");
+      e.target.value = "";
+      return;
+    }
+
+    const body = new FormData();
+    body.append("resume", file);
+
+    setUploadingResume(true);
+    try {
+      const res = await api.post("/api/student/personal-resume/", body);
+      setStudent((prev) =>
+        prev ? { ...prev, resume_file: res.data?.resume_file || null } : prev
+      );
+      toast.success("Resume uploaded to Personal Info.");
+    } catch (err: any) {
+      toast.error(
+        err?.response?.data?.error ||
+          err?.response?.data?.detail ||
+          "Failed to upload resume."
+      );
+    } finally {
+      setUploadingResume(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleRemoveResume = async () => {
+    setRemovingResume(true);
+    try {
+      await api.delete("/api/student/personal-resume/");
+      setStudent((prev) => (prev ? { ...prev, resume_file: null } : prev));
+      toast.success("Resume removed.");
+    } catch (err: any) {
+      toast.error(
+        err?.response?.data?.error || "Failed to remove resume."
+      );
+    } finally {
+      setRemovingResume(false);
+    }
+  };
 
   if (error) return <p className="p-6 text-red-500">{error}</p>;
   if (!student) return <p className="p-6">Loading your dashboard...</p>;
@@ -149,6 +212,89 @@ export default function StudentDashboard() {
       </Card>
 
       <Separator className="my-4" />
+
+      {/* Resume Upload */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Resume</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {isDummy ? (
+            <p className="text-sm text-muted-foreground">
+              Resume upload will be available once your student profile is activated.
+            </p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-md border border-zinc-200 bg-zinc-50/50">
+                <div className="text-sm">
+                  {student.resume_file ? (
+                    <span>
+                      Saved Resume:{" "}
+                      <strong>
+                        {decodeURIComponent(
+                          student.resume_file.split("?")[0].split("/").pop() || "Resume"
+                        )}
+                      </strong>
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">
+                      No resume uploaded yet. Upload once to auto-attach across internship drives.
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {student.resume_file && (
+                    <>
+                      <a
+                        href={getMediaUrl(student.resume_file)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <Button type="button" variant="outline" size="sm">
+                          View Resume
+                        </Button>
+                      </a>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={removingResume}
+                        onClick={handleRemoveResume}
+                      >
+                        {removingResume ? "Removing..." : "Remove"}
+                      </Button>
+                    </>
+                  )}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.doc,.docx"
+                    onChange={handleResumeFileSelect}
+                    className="hidden"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={uploadingResume}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    {uploadingResume
+                      ? "Uploading..."
+                      : student.resume_file
+                      ? "Replace Resume"
+                      : "Upload Resume"}
+                  </Button>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Accepted formats: PDF, DOC, DOCX. Maximum file size: 10 MB.
+              </p>
+            </>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Academic Performance */}
       <Card>

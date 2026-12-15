@@ -252,6 +252,22 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/internship/company/{id}/notify/:
+    post:
+      operationId: internship_company_notify_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - internship
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
   /api/internship/company/register/:
     post:
       operationId: internship_company_register_create
@@ -2642,7 +2658,6 @@ paths:
       - staff
       security:
       - cookieAuth: []
-      - {}
       responses:
         '200':
           description: No response body
@@ -2653,7 +2668,6 @@ paths:
       - staff
       security:
       - cookieAuth: []
-      - {}
       responses:
         '200':
           description: No response body
@@ -2671,7 +2685,6 @@ paths:
       - staff
       security:
       - cookieAuth: []
-      - {}
       responses:
         '200':
           description: No response body
@@ -2688,7 +2701,6 @@ paths:
       - staff
       security:
       - cookieAuth: []
-      - {}
       responses:
         '204':
           description: No response body
@@ -2704,7 +2716,6 @@ paths:
       - staff
       security:
       - cookieAuth: []
-      - {}
       responses:
         '200':
           description: No response body
@@ -3470,6 +3481,29 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedInternshipAcceptanceList'
           description: ''
+  /api/student/personal-resume/:
+    post:
+      operationId: student_personal_resume_create
+      description: Upload or remove a student's saved Personal Info resume (PDF/DOC/DOCX
+        <= 10 MB).
+      tags:
+      - student
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    delete:
+      operationId: student_personal_resume_destroy
+      description: Upload or remove a student's saved Personal Info resume (PDF/DOC/DOCX
+        <= 10 MB).
+      tags:
+      - student
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/student/placement-card/:
     get:
       operationId: student_placement_card_retrieve
@@ -5405,6 +5439,11 @@ components:
           type: boolean
         joined_company:
           type: boolean
+        resume_file:
+          type: string
+          format: binary
+          nullable: true
+          pattern: (?:pdf|doc|docx)$
     PhaseEnum:
       enum:
       - I
@@ -6062,6 +6101,11 @@ components:
           type: boolean
         joined_company:
           type: boolean
+        resume_file:
+          type: string
+          format: uri
+          nullable: true
+          pattern: (?:pdf|doc|docx)$
       required:
       - academic_attendance
       - academic_performance
@@ -6236,6 +6280,11 @@ components:
           type: boolean
         joined_company:
           type: boolean
+        resume_file:
+          type: string
+          format: binary
+          nullable: true
+          pattern: (?:pdf|doc|docx)$
       required:
       - academic_year
       - department

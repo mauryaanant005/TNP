@@ -3,10 +3,17 @@ import logging
 from django.core.cache import cache
 from base.error_utils import safe_error_payload
 from rest_framework.views import APIView
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
+from django.core.exceptions import ValidationError as DjangoValidationError
 from base.permissions import ROLES, HasRole
+from base.upload_validators import (
+    MB,
+    sanitize_upload_filename,
+    validate_file_magic,
+)
 from django.http import Http404
 from rest_framework.generics import RetrieveAPIView
 from rest_framework.generics import ListAPIView
@@ -165,6 +172,72 @@ class StudentProfileView(RetrieveAPIView):
 
         except Student.DoesNotExist:
             raise Http404("No Student profile found for this user.")
+
+
+class StudentResumeUploadView(APIView):
+    """Upload or remove a student's saved Personal Info resume (PDF/DOC/DOCX <= 10 MB)."""
+
+    permission_classes = [HasRole.of(*ROLES.STUDENT)]
+    parser_classes = [MultiPartParser, FormParser]
+    ALLOWED_EXTENSIONS = {"pdf", "doc", "docx"}
+    MAX_SIZE_BYTES = 10 * MB
+
+    def post(self, request):
+        student = Student.objects.filter(user=request.user).first()
+        if not student:
+            return Response(
+                {"error": "Student profile not found for current user."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        uploaded = request.FILES.get("resume") or request.FILES.get("file")
+        if not uploaded:
+            return Response(
+                {"error": "Please select a resume file to upload."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if uploaded.size > self.MAX_SIZE_BYTES:
+            return Response(
+                {"error": "Resume file must be 10 MB or smaller."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            validate_file_magic(uploaded, allowed_extensions=self.ALLOWED_EXTENSIONS)
+        except DjangoValidationError as exc:
+            return Response(
+                {"error": exc.messages[0] if getattr(exc, "messages", None) else str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        uploaded.name = sanitize_upload_filename(uploaded.name)
+        if student.resume_file:
+            student.resume_file.delete(save=False)
+        student.resume_file = uploaded
+        student.save(update_fields=["resume_file"])
+        cache.delete(f"student_profile_{request.user.id}")
+
+        return Response(
+            {
+                "message": "Resume uploaded successfully.",
+                "resume_file": student.resume_file.url if student.resume_file else "",
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def delete(self, request):
+        student = Student.objects.filter(user=request.user).first()
+        if not student:
+            return Response(
+                {"error": "Student profile not found for current user."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        if student.resume_file:
+            student.resume_file.delete(save=True)
+        cache.delete(f"student_profile_{request.user.id}")
+        return Response({"message": "Resume removed successfully."}, status=status.HTTP_200_OK)
+
 
 class ResumeView(APIView):
     permission_classes = [HasRole.of(*ROLES.STUDENT)]

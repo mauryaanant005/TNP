@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import toast from "react-hot-toast";
 import {
   Alert,
@@ -99,6 +99,57 @@ const NotificationDetail = () => {
       ? notification.files
       : `${SERVER_URL}${notification.files.startsWith("/") ? "" : "/"}${notification.files}`
     : null;
+
+  const extractPortalActionPath = (msg?: string): string | null => {
+    if (!msg) return null;
+    const match = msg.match(
+      /(\/student\/(?:internship|placement)\/registration\/[A-Za-z0-9\-]+)/
+    );
+    return match ? match[1] : null;
+  };
+
+  const renderMessageWithLinks = (msg: string) => {
+    const parts = msg.split(
+      /(https?:\/\/[^\s]+|\/student\/(?:internship|placement)\/registration\/[A-Za-z0-9\-]+)/g
+    );
+    return parts.map((part, idx) => {
+      if (part.startsWith("/student/")) {
+        return (
+          <Link
+            key={idx}
+            to={part}
+            style={{
+              color: "#153f74",
+              fontWeight: 600,
+              textDecoration: "underline",
+            }}
+          >
+            {part}
+          </Link>
+        );
+      }
+      if (/^https?:\/\//.test(part)) {
+        return (
+          <a
+            key={idx}
+            href={part}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              color: "#153f74",
+              fontWeight: 600,
+              textDecoration: "underline",
+            }}
+          >
+            {part}
+          </a>
+        );
+      }
+      return <span key={idx}>{part}</span>;
+    });
+  };
+
+  const portalActionPath = extractPortalActionPath(notification?.message);
 
   return (
     <Box
@@ -278,8 +329,29 @@ const NotificationDetail = () => {
                 lineHeight: 1.75,
               }}
             >
-              {notification.message}
+              {renderMessageWithLinks(notification.message)}
             </Typography>
+
+            {portalActionPath && !canModify && (
+              <Box sx={{ mt: 2.5 }}>
+                <Button
+                  component={Link}
+                  to={portalActionPath}
+                  variant="outlined"
+                  sx={{
+                    borderColor: "#cbd5e1",
+                    color: "#0f172a",
+                    bgcolor: "#ffffff",
+                    "&:hover": { bgcolor: "#f8fafc", borderColor: "#94a3b8" },
+                    textTransform: "none",
+                    fontWeight: 600,
+                    borderRadius: 1.5,
+                  }}
+                >
+                  Open Registration Form
+                </Button>
+              </Box>
+            )}
 
             {fileUrl && (
               <Box

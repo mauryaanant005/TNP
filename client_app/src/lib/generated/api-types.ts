@@ -302,6 +302,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/internship/company/{id}/notify/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["internship_company_notify_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/internship/company/register/": {
         parameters: {
             query?: never;
@@ -2447,6 +2463,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/student/personal-resume/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Upload or remove a student's saved Personal Info resume (PDF/DOC/DOCX <= 10 MB). */
+        post: operations["student_personal_resume_create"];
+        /** @description Upload or remove a student's saved Personal Info resume (PDF/DOC/DOCX <= 10 MB). */
+        delete: operations["student_personal_resume_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/student/placement-card/": {
         parameters: {
             query?: never;
@@ -3521,6 +3555,8 @@ export interface components {
             is_kt?: boolean;
             is_blacklisted?: boolean;
             joined_company?: boolean;
+            /** Format: binary */
+            resume_file?: string | null;
         };
         /**
          * @description * `I` - Phase I (A)
@@ -3805,6 +3841,8 @@ export interface components {
             is_kt?: boolean;
             is_blacklisted?: boolean;
             joined_company?: boolean;
+            /** Format: uri */
+            resume_file?: string | null;
         };
         StudentAnalytics: {
             uid: string;
@@ -3869,6 +3907,8 @@ export interface components {
             is_kt?: boolean;
             is_blacklisted?: boolean;
             joined_company?: boolean;
+            /** Format: binary */
+            resume_file?: string | null;
         };
         /**
          * @description * `all_students` - All Students
@@ -4163,6 +4203,26 @@ export interface operations {
         };
     };
     internship_company_retrieve_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    internship_company_notify_create: {
         parameters: {
             query?: never;
             header?: never;
@@ -7506,6 +7566,42 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PaginatedInternshipAcceptanceList"];
                 };
+            };
+        };
+    };
+    student_personal_resume_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    student_personal_resume_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

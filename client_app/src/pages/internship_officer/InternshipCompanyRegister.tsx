@@ -102,8 +102,8 @@ const outlineNeutralButtonSx = {
 
 const createInitialForm = () => ({
   name: "",
-  min_tenth_marks: "60",
-  min_higher_secondary_marks: "60",
+  min_tenth_marks: "0",
+  min_higher_secondary_marks: "0",
   min_cgpa: "6.5",
   min_attendance: "75",
   batch: "2027",
@@ -265,8 +265,15 @@ const InternshipCompanyRegister: React.FC = () => {
 
     setSubmitting(true);
     try {
-      await api.post("/api/internship/company/register/?min_batch=2027", payload);
-      toast.success(`Internship drive for ${payload.company.name} registered!`);
+      const res = await api.post("/api/internship/company/register/?min_batch=2027", payload);
+      const notifiedCount = Number(res.data?.notified_count || 0);
+      toast.success(
+        notifiedCount > 0
+          ? `Registered ${payload.company.name} and notified ${notifiedCount} eligible student${
+              notifiedCount === 1 ? "" : "s"
+            }!`
+          : `Registered ${payload.company.name}! (0 eligible students matched current criteria.)`
+      );
       setFormData(createInitialForm());
       await fetchRegisteredDrives();
     } catch (err: any) {
@@ -275,6 +282,20 @@ const InternshipCompanyRegister: React.FC = () => {
       toast.error(msg);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleNotifyEligible = async (companyId: string) => {
+    try {
+      const res = await api.post(`/api/internship/company/${companyId}/notify/`);
+      const count = Number(res.data?.notified_count || 0);
+      if (count > 0) {
+        toast.success(res.data?.message || `Notified ${count} eligible students!`);
+      } else {
+        toast(res.data?.message || "No matching eligible students found.");
+      }
+    } catch (err: any) {
+      toast.error(extractError(err, "Failed to notify eligible students."));
     }
   };
 
@@ -888,6 +909,14 @@ const InternshipCompanyRegister: React.FC = () => {
                       </TableCell>
                       <TableCell align="right">
                         <Box sx={{ display: "inline-flex", gap: 0.5 }}>
+                          <Tooltip title="Notify Eligible Students">
+                            <IconButton
+                              size="small"
+                              onClick={() => handleNotifyEligible(comp.id)}
+                            >
+                              <Send size={15} />
+                            </IconButton>
+                          </Tooltip>
                           <Tooltip title="Copy Student Application URL">
                             <IconButton
                               size="small"

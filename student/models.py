@@ -2,7 +2,7 @@ from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.utils import timezone
 from base.models import User
-from base.upload_validators import validate_image_size
+from base.upload_validators import validate_document_size, validate_image_size
 from uuid import uuid4
 from placements.models import CompanyRegistration, JobOffer
 # Create your models here.
@@ -52,6 +52,15 @@ class Student(models.Model):
     is_kt = models.BooleanField(default=False)
     is_blacklisted = models.BooleanField(default=False)
     joined_company = models.BooleanField(default=False)
+    resume_file = models.FileField(
+        upload_to="student_resumes/",
+        null=True,
+        blank=True,
+        validators=[
+            FileExtensionValidator(allowed_extensions=["pdf", "doc", "docx"]),
+            validate_document_size,
+        ],
+    )
 
     def save(self, *args, **kwargs):
         if self.uid and "-" in str(self.uid):

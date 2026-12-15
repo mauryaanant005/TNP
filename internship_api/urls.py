@@ -3,6 +3,7 @@ from .views import (
     create_company_with_offers,
     create_or_update_internship_notice,
     delete_registered_company,
+    notify_eligible_internship_students,
     get_all_companies,
     get_company_with_offers,
     get_internship_notice,
@@ -18,6 +19,7 @@ from .views import (
 urlpatterns = [
     path("company/register/", create_company_with_offers),
     path("company/register/<str:pk>/", delete_registered_company),
+    path("company/<str:pk>/notify/", notify_eligible_internship_students),
     path("company/", get_all_companies),
     path("company/<str:pk>", get_company_with_offers),
     path("job_application/create/<str:pk>", job_application),

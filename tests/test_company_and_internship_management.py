@@ -1,8 +1,10 @@
 """Regression tests for Placement Company Management and Internship Drive Registration (Batch 2027+)."""
 
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 
 from internship_api.models import InternshipRegistration, Offers
+from notifications.targeting import visible_to
 from placements.models import CompanyRegistration
 from tests import factories
 
@@ -167,3 +169,115 @@ def test_internship_drive_filters_2027_onwards_and_deletes(api_client, make_user
     del_resp = api_client.delete(f"/api/internship/company/register/{created_id}/")
     assert del_resp.status_code == 200
     assert not InternshipRegistration.objects.filter(id=created_id).exists()
+
+
+def test_internship_drive_notifies_only_eligible_students(api_client, make_user):
+    # Eligible 2027 CMPN (alias for COMP) student
+    elig_user = make_user("student")
+    factories.StudentFactory(
+        user=elig_user,
+        uid="0001-CMPN001-27",
+        department="CMPN",
+        cgpa=8.2,
+        attendance=85.0,
+        tenth_grade=80.0,
+        higher_secondary_grade=80.0,
+        is_kt=False,
+    )
+
+    # Ineligible 2027 IT student with low CGPA
+    low_cgpa_user = make_user("student")
+    factories.StudentFactory(
+        user=low_cgpa_user,
+        uid="0002-INFT002-27",
+        department="INFT",
+        cgpa=5.5,
+        attendance=85.0,
+        tenth_grade=80.0,
+        higher_secondary_grade=80.0,
+        is_kt=False,
+    )
+
+    # Ineligible 2025 student
+    old_user = make_user("student")
+    factories.StudentFactory(
+        user=old_user,
+        uid="0003-CMPN003-25",
+        department="CMPN",
+        cgpa=9.0,
+        attendance=90.0,
+        tenth_grade=90.0,
+        higher_secondary_grade=90.0,
+        is_kt=False,
+    )
+
+    api_client.force_login(make_user("internship_officer"))
+    resp = api_client.post(
+        "/api/internship/company/register/?min_batch=2027",
+        {
+            "min_batch": 2027,
+            "company": {
+                "name": "TargetMatch 2027",
+                "min_tenth_marks": 60,
+                "min_higher_secondary_marks": 60,
+                "min_cgpa": 7.0,
+                "min_attendance": 75,
+                "is_kt": False,
+                "is_backlog": False,
+                "domain": "it",
+                "departments": "COMP, IT",
+                "batch": "2027",
+            },
+            "offers": [
+                {"type": "Internship", "stipend": 25000, "position": "Backend Intern"}
+            ],
+        },
+        format="json",
+    )
+    assert resp.status_code == 201, resp.content[:300]
+    body = resp.json()
+    assert body["notified_count"] == 1
+    drive_id = body["company"]["id"]
+
+    assert visible_to(elig_user).filter(title__icontains="TargetMatch 2027").exists()
+    assert not visible_to(low_cgpa_user).filter(title__icontains="TargetMatch 2027").exists()
+    assert not visible_to(old_user).filter(title__icontains="TargetMatch 2027").exists()
+
+    msg = visible_to(elig_user).get(title__icontains="TargetMatch 2027").message
+    assert f"/student/internship/registration/{drive_id}" in msg
+
+
+def test_student_personal_resume_upload_and_size_limit(api_client, make_user):
+    student_user = make_user("student")
+    factories.StudentFactory(user=student_user, uid="0010-INFT010-27", department="INFT")
+    api_client.force_login(student_user)
+
+    # Reject oversized resume (> 10 MB)
+    huge_pdf = SimpleUploadedFile(
+        "huge_resume.pdf",
+        b"%PDF-1.4\n" + (b"0" * (10 * 1024 * 1024 + 100)),
+        content_type="application/pdf",
+    )
+    bad_resp = api_client.post(
+        "/api/student/personal-resume/", {"resume": huge_pdf}, format="multipart"
+    )
+    assert bad_resp.status_code == 400
+
+    # Accept valid PDF <= 10 MB and surface in /api/student/info/
+    valid_pdf = SimpleUploadedFile(
+        "my_resume.pdf",
+        b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n",
+        content_type="application/pdf",
+    )
+    ok_resp = api_client.post(
+        "/api/student/personal-resume/", {"resume": valid_pdf}, format="multipart"
+    )
+    assert ok_resp.status_code == 200, ok_resp.content[:300]
+    assert "resume_file" in ok_resp.data
+
+    info_resp = api_client.get("/api/student/info/")
+    assert info_resp.status_code == 200
+    assert info_resp.data["resume_file"]
+
+    del_resp = api_client.delete("/api/student/personal-resume/")
+    assert del_resp.status_code == 200

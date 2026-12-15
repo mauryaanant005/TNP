@@ -28,6 +28,7 @@ from .serializers import (
 from rest_framework.permissions import IsAuthenticated
 from base.permissions import ROLES, HasRole
 from .models import InternshipApplication
+from notifications.models import Notification
 from uuid import uuid4
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
 from student.models import Student
@@ -44,6 +45,114 @@ def _parse_batch_year(raw_batch):
     import re
     m = re.search(r"\b(20\d{2})\b", str(raw_batch))
     return int(m.group(1)) if m else None
+
+
+_DEPT_ALIASES = {
+    "COMP": {"COMP", "CMPN", "COMPUTER", "COMPUTER ENGINEERING"},
+    "CMPN": {"COMP", "CMPN", "COMPUTER", "COMPUTER ENGINEERING"},
+    "IT": {"IT", "INFT", "INFORMATION TECHNOLOGY"},
+    "INFT": {"IT", "INFT", "INFORMATION TECHNOLOGY"},
+    "AI&DS": {"AI&DS", "AIDS", "AI & DS"},
+    "AI&ML": {"AI&ML", "AIML", "AI & ML", "AL & ML"},
+    "CS&E": {"CS&E", "CSE", "CS & E"},
+    "E&TC": {"E&TC", "EXTC", "ENTC", "ELECTRONICS & TELECOMMUNICATION"},
+    "E&CS": {"E&CS", "ECS", "ELEX", "ELECTRONICS"},
+    "MECH": {"MECH", "MECHANICAL", "MECHANICAL ENGINEERING"},
+    "CIVIL": {"CIVIL", "CIVIL ENGINEERING"},
+    "MCA": {"MCA"},
+    "IOT": {"IOT"},
+    "MME": {"MME"},
+    "BBA": {"BBA"},
+    "MBA": {"MBA"},
+    "BCA": {"BCA"},
+    "BVOC": {"BVOC", "B.VOC"},
+}
+
+
+def _eligible_internship_students(company_reg):
+    """Return Student instances (with active user accounts) eligible for an InternshipRegistration."""
+    qs = Student.objects.filter(
+        is_blacklisted=False,
+        user__isnull=False,
+    ).select_related("user")
+
+    if company_reg.batch:
+        qs = qs.filter(batch=str(company_reg.batch).strip())
+    if not company_reg.is_kt:
+        qs = qs.filter(is_kt=False)
+
+    depts_raw = (company_reg.departments or "").strip()
+    allowed_dept_tokens = None
+    if depts_raw and depts_raw.lower() != "all":
+        allowed_dept_tokens = set()
+        for raw_part in depts_raw.split(","):
+            token = raw_part.strip().upper()
+            if not token:
+                continue
+            allowed_dept_tokens.update(_DEPT_ALIASES.get(token, {token}))
+
+    min_10 = float(company_reg.min_tenth_marks or 0)
+    min_12 = float(company_reg.min_higher_secondary_marks or 0)
+    min_cgpa = float(company_reg.min_cgpa or 0)
+    min_att = float(company_reg.min_attendance or 0)
+
+    eligible = []
+    for s in qs:
+        if allowed_dept_tokens is not None:
+            s_dept = (s.department or "").strip().upper()
+            base_dept = s_dept.split("-")[0].strip()
+            if s_dept not in allowed_dept_tokens and base_dept not in allowed_dept_tokens:
+                continue
+        if (s.tenth_grade or 0) < min_10:
+            continue
+        if (s.higher_secondary_grade or 0) < min_12:
+            continue
+        if (s.cgpa or 0) < min_cgpa:
+            continue
+        if (s.attendance or 0) < min_att:
+            continue
+        eligible.append(s)
+    return eligible
+
+
+def _notify_eligible_internship_students(company_reg, offers, creator):
+    """Send a targeted internship notification directly to eligible students."""
+    if not creator or not getattr(creator, "is_authenticated", False):
+        return 0
+
+    eligible_students = _eligible_internship_students(company_reg)
+    eligible_users = [s.user for s in eligible_students if s.user]
+    if not eligible_users:
+        return 0
+
+    offer_lines = []
+    for off in offers or []:
+        pos = getattr(off, "position", None) or (off.get("position") if isinstance(off, dict) else "Intern")
+        stipend = getattr(off, "stipend", None) if not isinstance(off, dict) else off.get("stipend")
+        stipend_text = f"₹{int(stipend):,}/month" if stipend else "As per norms"
+        offer_lines.append(f"- {pos} ({stipend_text})")
+
+    roles_summary = "\n".join(offer_lines) if offer_lines else "- Internship Role"
+    message = (
+        f"Dear Student,\n\n"
+        f"You are eligible for the corporate internship drive by {company_reg.name} (Batch {company_reg.batch}).\n\n"
+        f"Positions & Stipend:\n{roles_summary}\n\n"
+        f"Minimum Criteria: {company_reg.min_cgpa} CGPA | {company_reg.min_attendance}% Attendance\n\n"
+        f"Apply directly here: /student/internship/registration/{company_reg.id}\n\n"
+        f"Your profile details and saved resume from Personal Info will be auto-filled on the form."
+    )
+
+    notification = Notification.objects.create(
+        title=f"Internship Drive: {company_reg.name} (Batch {company_reg.batch})",
+        message=message,
+        creator=creator,
+        category="internship",
+        target_audience="department_students",
+        target_departments=["__eligible__"],
+        target_academic_years=[],
+    )
+    notification.recipients.set(eligible_users)
+    return len(eligible_users)
 
 
 @api_view(["POST"])
@@ -75,20 +184,66 @@ def create_company_with_offers(request):
             )
         # Create Offers
         created_offers = []
+        created_offer_objs = []
         offers_data = data.get("offers", [])
         for offer_data in offers_data:
             offer_payload = dict(offer_data)
             offer_payload["company"] = company
             try:
                 offer_obj = Offers.objects.create(**offer_payload)
+                created_offer_objs.append(offer_obj)
                 created_offers.append(OffersSerializer(offer_obj).data)
             except Exception:
                 logger.exception("Failed to create offer for company")
+
+        notified_count = 0
+        try:
+            notified_count = _notify_eligible_internship_students(
+                company, created_offer_objs, request.user
+            )
+        except Exception:
+            logger.exception("Failed to send automatic eligible internship notification")
+
         return JsonResponse(
             {
                 "message": "Company and related offers created successfully!",
                 "company": InternshipRegistrationSerializer(company).data,
                 "offers": created_offers,
+                "notified_count": notified_count,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+    except Exception as e:
+        return JsonResponse(
+            safe_error_payload(e), status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+
+@api_view(["POST"])
+@authentication_classes([SessionAuthentication])
+@permission_classes([HasRole.of(*ROLES.INTERNSHIP)])
+def notify_eligible_internship_students(request, pk):
+    try:
+        company_reg = InternshipRegistration.objects.filter(id=pk).first()
+        if not company_reg:
+            return JsonResponse(
+                {"error": "Internship drive not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        offers = list(Offers.objects.filter(company=company_reg))
+        count = _notify_eligible_internship_students(company_reg, offers, request.user)
+        if count == 0:
+            return JsonResponse(
+                {
+                    "message": "No eligible students matched this drive's batch, marks, CGPA, or department criteria.",
+                    "notified_count": 0,
+                },
+                status=status.HTTP_200_OK,
+            )
+        return JsonResponse(
+            {
+                "message": f"Notification sent to {count} eligible student{'s' if count != 1 else ''}.",
+                "notified_count": count,
             },
             status=status.HTTP_201_CREATED,
         )
@@ -290,6 +445,13 @@ def job_application(request, pk):
         user = User.objects.get(email=request.user.email)
         student = Student.objects.get(user=user)
         company = InternshipRegistration.objects.get(pk=pk)
+        if InternshipApplication.objects.filter(
+            company=company, student=str(student)
+        ).exists():
+            return JsonResponse(
+                {"error": "You have already applied for this internship drive."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         InternshipApplication.objects.create(
             company=company, id=uuid4(), student=student
         )
