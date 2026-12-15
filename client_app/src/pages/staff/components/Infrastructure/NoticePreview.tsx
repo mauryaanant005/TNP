@@ -1,6 +1,7 @@
 // NoticePreview.tsx — Infrastructure Notice (Official TCET Format)
 import React from "react";
 import "../../../placement_officer/components/notice.css";
+import { useA4PreviewZoom } from "../../../placement_officer/components/printConfig";
 import noticeHeader from "@/assets/tcet header.png";
 import noticeFooter from "@/assets/tcet footer.png";
 import logoWatermark from "@/assets/img/logo.png";
@@ -33,11 +34,13 @@ const NoticePreview = React.forwardRef<
 >(({ formData }, ref) => {
   const formattedDate = formatDate(formData.date);
   const currentYear = new Date().getFullYear();
+  const { containerRef, previewZoom } = useA4PreviewZoom();
 
   return (
-    <div className="notice-document-wrapper">
-      <div
-        className="main-notice"
+    <div className="notice-document-wrapper" ref={containerRef}>
+      <div className="notice-zoom-stage" style={{ zoom: previewZoom }}>
+        <div
+          className="main-notice"
         ref={ref}
         style={{
           position: "relative",
@@ -422,6 +425,7 @@ const NoticePreview = React.forwardRef<
             </tr>
           </tfoot>
         </table>
+        </div>
       </div>
     </div>
   );

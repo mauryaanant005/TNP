@@ -1,5 +1,6 @@
 import { forwardRef, useMemo } from "react";
 import "./notice.css";
+import { useA4PreviewZoom } from "./printConfig";
 import noticeHeader from "@/assets/tcet header.png";
 import noticeFooter from "@/assets/tcet footer.png";
 
@@ -176,10 +177,12 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(
       `TCET/T&P/${isPlacement ? "OFF" : "INT"}/${new Date().getFullYear()}/${isPlacement ? "PL" : "INT"}-001`;
 
     const formattedDate = formatNoticeDate(formData.date);
+    const { containerRef, previewZoom } = useA4PreviewZoom();
 
     return (
-      <div className="notice-document-wrapper">
-        <div className="main-notice" ref={ref}>
+      <div className="notice-document-wrapper" ref={containerRef}>
+        <div className="notice-zoom-stage" style={{ zoom: previewZoom }}>
+          <div className="main-notice" ref={ref}>
           {/* Multi-page table layout for printing with repeating header & page safety reservation */}
           <table className="notice-page-table">
             <thead className="notice-page-thead">
@@ -420,6 +423,7 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(
               </tr>
             </tfoot>
           </table>
+          </div>
         </div>
       </div>
     );

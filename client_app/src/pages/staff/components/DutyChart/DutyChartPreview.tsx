@@ -1,5 +1,6 @@
 import React from "react";
 import headerImage from "@/assets/tcet header.png";
+import { useA4PreviewZoom } from "../../../placement_officer/components/printConfig";
 import footerImage from "@/assets/tcet footer.png";
 import logoWatermark from "@/assets/img/logo.png";
 
@@ -112,9 +113,12 @@ export const DutyChartPreview = React.forwardRef<HTMLDivElement, DutyChartPrevie
       );
     };
 
+    const { containerRef, previewZoom } = useA4PreviewZoom();
+
     return (
-      <div className="dc-preview-wrapper">
-        <div ref={ref} className="dc-document-container">
+      <div className="dc-preview-wrapper" ref={containerRef}>
+        <div className="notice-zoom-stage" style={{ zoom: previewZoom }}>
+          <div ref={ref} className="dc-document-container">
           {/* Subtle Institutional Watermark */}
           <div className="dc-watermark-overlay" aria-hidden="true">
             <img src={logoWatermark} alt="" className="dc-watermark-img" />
@@ -296,6 +300,7 @@ export const DutyChartPreview = React.forwardRef<HTMLDivElement, DutyChartPrevie
               </tr>
             </tfoot>
           </table>
+          </div>
         </div>
       </div>
     );

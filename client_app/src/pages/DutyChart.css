@@ -317,28 +317,25 @@
    INSTITUTIONAL DOCUMENT PREVIEW (Matches Printed A4 Exactly)
    ========================================================================== */
 
-/* Outer preview viewport: centers the A4 document nicely on screen */
+/* Outer preview viewport: scales true A4 sheet cleanly inside any container */
 .dc-preview-wrapper {
   display: flex;
   justify-content: center;
   align-items: flex-start;
   background-color: #f1f5f9;
-  padding: 30px 20px;
+  padding: 24px 12px;
   border-radius: 8px;
-  overflow-x: auto;
-  min-height: 850px;
+  overflow: hidden;
+  min-height: 500px;
+  page: tcet-notice;
 }
 
-/*
-  A4 document sheet.
-  Screen dimensions approximate A4 at 96dpi.
-  We use mm-based padding so that screen preview and print use the same
-  structural proportions.  Print @page then sets the physical page margin.
-*/
 .dc-document-container {
   position: relative;
   width: 210mm;           /* true A4 width */
+  min-width: 210mm;
   min-height: 297mm;      /* true A4 height */
+  page: tcet-notice;
   background-color: #ffffff;
   /* No top padding so header bleeds to the top edge like Placement notice */
   padding: 0 0 10mm 0;
@@ -796,11 +793,14 @@
     margin: 0 auto !important;
     padding: 0 !important;
     width: 100% !important;
+    min-width: 0 !important;
     max-width: 210mm !important;
     min-height: unset !important;
     position: relative !important;
     display: block !important;
     overflow: visible !important;
+    zoom: 1 !important;
+    page: tcet-notice;
   }
 
   /* Header inside thead repeats cleanly on top of EVERY page */

@@ -1,4 +1,4 @@
-@page {
+@page tcet-report {
   size: A4 landscape;
   margin: 10mm 10mm 10mm 10mm;
 }
@@ -8,52 +8,47 @@
     display: none !important;
   }
 
-  body,
-  html {
-    background: #ffffff !important;
-    color: #0f172a !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-
   .print-only-container {
+    page: tcet-report;
     width: 100% !important;
     max-width: none !important;
     margin: 0 !important;
     padding: 0 !important;
     box-shadow: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
-  .official-doc-card {
+  .print-only-container .official-doc-card {
     box-shadow: none !important;
     border-color: #94a3b8 !important;
     break-inside: auto;
   }
 
-  .print-avoid-break {
+  .print-only-container .print-avoid-break {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }
 
-  .print-page-break {
+  .print-only-container .print-page-break {
     break-before: page !important;
     page-break-before: always !important;
   }
 
-  table {
+  .print-only-container table {
     width: 100% !important;
     border-collapse: collapse !important;
   }
 
-  .overflow-x-auto {
+  .print-only-container .overflow-x-auto {
     overflow: visible !important;
     overflow-x: visible !important;
   }
 
-  th,
-  td {
+  .print-only-container th,
+  .print-only-container td {
     border-color: #64748b !important;
   }
 

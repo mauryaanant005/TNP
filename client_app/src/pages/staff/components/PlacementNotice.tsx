@@ -572,7 +572,7 @@ const PlacementNotice: React.FC = () => {
       {/* Step 2: Split-screen Form + Preview */}
       <Grid container spacing={3}>
         {/* Left Column: Form Editor */}
-        <Grid item xs={12} md={7}>
+        <Grid item xs={12} lg={6}>
           <Paper elevation={0} sx={{ p: { xs: 2, sm: 3, md: 3.5 }, mb: 4, borderRadius: 3, border: "1px solid #e2e8f0", bgcolor: "#fafbfc", width: "100%", boxSizing: "border-box" }}>
             {/* Form Section A: Communication Meta */}
             <Typography variant="subtitle2" sx={{ fontWeight: 700, color: "#1e293b", mb: 2, display: "flex", alignItems: "center", gap: 1 }}>
@@ -1011,7 +1011,7 @@ const PlacementNotice: React.FC = () => {
         </Grid>
 
         {/* Right Column: Live Preview (sticky) */}
-        <Grid item xs={12} md={5}>
+        <Grid item xs={12} lg={6}>
           <Box
             sx={{
               position: "sticky",

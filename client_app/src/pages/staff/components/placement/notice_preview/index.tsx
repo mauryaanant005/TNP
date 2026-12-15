@@ -1,5 +1,6 @@
 import { forwardRef } from "react";
 import "./notice.css";
+import { useA4PreviewZoom } from "@/pages/placement_officer/components/printConfig";
 import noticeHeader from "@/assets/tcet header.png";
 import noticeFooter from "@/assets/tcet footer.png";
 import { FormDataType } from "@/pages/staff/placement_company";
@@ -39,10 +40,12 @@ const notice = forwardRef<
 >(({ formData, isPlacement: _isPlacement = true }, ref) => {
   const hasMultipleJobs = formData.job_offers.length > 1;
   const singleJob = !hasMultipleJobs ? formData.job_offers[0] : null;
+  const { containerRef, previewZoom } = useA4PreviewZoom();
 
   return (
-    <div className="notice-body">
-      <div className="notice-container" ref={ref}>
+    <div className="notice-body" ref={containerRef}>
+      <div className="notice-zoom-stage" style={{ zoom: previewZoom }}>
+        <div className="notice-container" ref={ref}>
         {/* Header */}
         <img src={noticeHeader} alt="Header" className="header-image" />
 
@@ -212,6 +215,7 @@ const notice = forwardRef<
 
         {/* TCET Footer */}
         <img src={noticeFooter} alt="Footer" className="footer-image" />
+        </div>
       </div>
     </div>
   );

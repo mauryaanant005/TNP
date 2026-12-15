@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import "@/pages/DutyChart.css";
 import NoticePreview from "./NoticePreview";
 import { api } from "@/lib/api";
+import { NOTICE_PRINT_PAGE_STYLE } from "../../../placement_officer/components/printConfig";
 
 export interface InfraTableRow {
   particulars: string;
@@ -93,20 +94,7 @@ const InfrastructureBooking = () => {
   const contentRef = useRef<HTMLDivElement>(null);
   const reactPrintFn = useReactToPrint({
     contentRef,
-    pageStyle: `
-      @page {
-        size: A4 portrait;
-        margin: 0 !important;
-      }
-      @media print {
-        body {
-          margin: 0 !important;
-          padding: 0 !important;
-          -webkit-print-color-adjust: exact !important;
-          print-color-adjust: exact !important;
-        }
-      }
-    `,
+    pageStyle: NOTICE_PRINT_PAGE_STYLE,
   });
 
   // User-input fields are blank by default; official institutional content is automatically populated
@@ -515,22 +503,22 @@ const InfrastructureBooking = () => {
                 <table className="dc-editor-table" style={{ width: "100%", tableLayout: "fixed" }}>
                   <colgroup>
                     <col style={{ width: "22%" }} />
-                    <col style={{ width: "46%" }} />
-                    <col style={{ width: "26%" }} />
-                    <col style={{ width: "6%" }} />
+                    <col style={{ width: "43%" }} />
+                    <col style={{ width: "25%" }} />
+                    <col style={{ width: "10%" }} />
                   </colgroup>
                   <thead>
                     <tr>
                       <th style={{ width: "22%", textAlign: "center", color: "#000000" }}>
                         Particulars
                       </th>
-                      <th style={{ width: "46%", textAlign: "center", color: "#000000" }}>
+                      <th style={{ width: "43%", textAlign: "center", color: "#000000" }}>
                         Requirements
                       </th>
-                      <th style={{ width: "26%", textAlign: "center", color: "#000000" }}>
+                      <th style={{ width: "25%", textAlign: "center", color: "#000000" }}>
                         Remark
                       </th>
-                      <th style={{ width: "6%", textAlign: "center", color: "#000000" }}>
+                      <th style={{ width: "10%", textAlign: "center", color: "#000000", whiteSpace: "nowrap" }}>
                         Actions
                       </th>
                     </tr>

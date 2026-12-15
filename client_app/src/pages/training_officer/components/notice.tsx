@@ -1,5 +1,6 @@
 import { forwardRef, useMemo } from "react";
 import "./notice.css";
+import { useA4PreviewZoom } from "../../placement_officer/components/printConfig";
 import noticeHeader from "@/assets/tcet header.png";
 import noticeFooter from "@/assets/tcet footer.png";
 
@@ -78,10 +79,12 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(({ formData }, ref) => {
     formData.tableData &&
     formData.tableData.length > 0 &&
     Boolean(formData.tableData[0]?.BatchNo || formData.tableData[0]?.Program);
+  const { containerRef, previewZoom } = useA4PreviewZoom();
 
   return (
-    <div className="notice-document-wrapper">
-      <div className="main-notice" ref={ref}>
+    <div className="notice-document-wrapper" ref={containerRef}>
+      <div className="notice-zoom-stage" style={{ zoom: previewZoom }}>
+        <div className="main-notice" ref={ref}>
         {/* Multi-page table layout for printing with repeating header */}
         <table className="notice-page-table">
           <thead className="notice-page-thead">
@@ -337,6 +340,7 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(({ formData }, ref) => {
             </tr>
           </tfoot>
         </table>
+        </div>
       </div>
     </div>
   );

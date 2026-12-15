@@ -45,6 +45,21 @@ export const PrintReportModal: React.FC<Props> = ({
   const handlePrint = useReactToPrint({
     contentRef: printAreaRef,
     documentTitle: `TCET_Placement_Report_${report.program}_${report.batch}_${viewMode}`,
+    pageStyle: `
+      @page {
+        size: A4 landscape;
+        margin: 10mm !important;
+      }
+      @media print {
+        html, body {
+          margin: 0 !important;
+          padding: 0 !important;
+          background: #ffffff !important;
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
+      }
+    `,
   });
 
   if (!isOpen) return null;

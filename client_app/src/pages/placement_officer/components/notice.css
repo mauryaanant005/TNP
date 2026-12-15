@@ -8,9 +8,16 @@
   display: flex;
   justify-content: center;
   width: 100%;
+  overflow: hidden;
   padding: 10px 0;
   background-color: transparent;
   font-family: Arial, Helvetica, sans-serif !important;
+  page: tcet-notice;
+}
+
+.notice-zoom-stage {
+  display: block;
+  width: 210mm;
 }
 
 /* ── The A4 notice page ─────────────────────────────────────────────────── */
@@ -26,10 +33,12 @@
 .main-notice {
   font-family: Arial, Helvetica, sans-serif !important;
 
-  /* A4 portrait dimensions — matches the @page size in print */
+  /* A4 portrait dimensions — scaled via .notice-zoom-stage on screen so line wrapping matches 1:1 */
   width: 210mm;
+  min-width: 210mm;
   min-height: 297mm;
   box-sizing: border-box;
+  page: tcet-notice;
 
   /* Internal spacing: 0 at top for header bleed, body and footer padded internally */
   padding: 0;
@@ -553,6 +562,11 @@
    Safety reservation via table-footer-group prevents any content collision.
    ========================================================================== */
 
+@page tcet-notice {
+  size: A4 portrait;
+  margin: 0;
+}
+
 @media print {
   /*
    * @page — zero browser margins.
@@ -560,7 +574,7 @@
    */
   @page {
     size: A4 portrait;
-    margin: 0;
+    margin: 0 !important;
   }
 
   /* Reset browser body margins */
@@ -576,17 +590,21 @@
   /* Viewer wrapper — invisible in print, no extra space */
   .notice-document-wrapper {
     display: block !important;
+    overflow: visible !important;
     padding: 0 !important;
     margin: 0 !important;
     background: transparent !important;
+    page: tcet-notice;
   }
 
-  /*
-   * The notice container in print.
-   * Fills A4 sheet exactly with zero shadow or border radius.
-   */
+  .notice-zoom-stage {
+    zoom: 1 !important;
+    width: 100% !important;
+  }
+
   .main-notice {
     width: 100% !important;
+    min-width: 0 !important;
     max-width: 210mm !important;
     min-height: auto !important;
     box-shadow: none !important;
@@ -595,6 +613,8 @@
     padding: 0 !important;
     display: block !important;
     overflow: visible !important;
+    zoom: 1 !important;
+    page: tcet-notice;
   }
 
   /* Multi-page table repeat structure */

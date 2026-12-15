@@ -21,6 +21,7 @@ import {
   PERMANENT_COPY_TO,
 } from "./DutyChartPreview";
 import "@/pages/DutyChart.css";
+import { NOTICE_PRINT_PAGE_STYLE } from "../../../placement_officer/components/printConfig";
 
 interface SavedDraftItem {
   id: number;
@@ -71,20 +72,7 @@ export const DutyChart: React.FC = () => {
   const contentRef = useRef<HTMLDivElement>(null);
   const reactPrintFn = useReactToPrint({
     contentRef,
-    pageStyle: `
-      @page {
-        size: A4 portrait;
-        margin: 0 !important;
-      }
-      @media print {
-        body {
-          margin: 0 !important;
-          padding: 0 !important;
-          -webkit-print-color-adjust: exact !important;
-          print-color-adjust: exact !important;
-        }
-      }
-    `,
+    pageStyle: NOTICE_PRINT_PAGE_STYLE,
   });
 
   const [loading, setLoading] = useState<boolean>(true);

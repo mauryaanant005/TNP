@@ -446,7 +446,7 @@ const InternshipNotice: React.FC = () => {
       {/* Step 2: Split-screen Form + Preview */}
       <Grid container spacing={3}>
         {/* Left Column: Form Editor */}
-        <Grid item xs={12} md={7}>
+        <Grid item xs={12} lg={6}>
           <Paper
             elevation={0}
             sx={{
@@ -918,7 +918,7 @@ const InternshipNotice: React.FC = () => {
     </Grid>
 
     {/* Right Column: Live Institutional Preview */}
-    <Grid item xs={12} md={5}>
+    <Grid item xs={12} lg={6}>
       <Box
         sx={{
           position: "sticky",
