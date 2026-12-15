@@ -23,7 +23,34 @@ from placements import notice_service
 logger = logging.getLogger(__name__)
 
 DRIVE_PERMS = [IsAuthenticated, HasRole.of(*ROLES.PLACEMENT_DRIVE)]
+NOTICE_ADMIN_ROLES = ("staff", "placement_officer", "training_officer", "internship_officer")
+NOTICE_PERMS = [IsAuthenticated, HasRole.of(*NOTICE_ADMIN_ROLES)]
 DRIVE_OR_READ_PERMS = [IsAuthenticated, HasRole.of(*ROLES.PLACEMENT_DRIVE, read_any=True)]
+
+ROLE_SCOPED_NOTICE_TYPE = {
+    "training_officer": "Training",
+    "internship_officer": "Internship",
+}
+
+
+def _normalize_notice_type(raw_type: str | None) -> str:
+    clean = (raw_type or "").strip().lower()
+    if clean in ("internship", "int"):
+        return "Internship"
+    if clean in ("training", "trg"):
+        return "Training"
+    if clean in ("infrastructure", "infra"):
+        return "Infrastructure"
+    return "Placement"
+
+
+def _allowed_notice_types_for_user(user) -> set[str]:
+    if getattr(user, "is_superuser", False):
+        return {"Placement", "Internship", "Training", "Infrastructure"}
+    scoped = ROLE_SCOPED_NOTICE_TYPE.get(getattr(user, "role", ""))
+    if scoped:
+        return {scoped}
+    return {"Placement", "Internship", "Training", "Infrastructure"}
 
 
 def get_client_ip(request):
@@ -35,7 +62,7 @@ def get_client_ip(request):
 
 class PlacementOpportunitySearchAPIView(APIView):
     """Search opportunities for autofilling Placement Notices."""
-    permission_classes = DRIVE_PERMS
+    permission_classes = NOTICE_PERMS
 
     def get(self, request, *args, **kwargs):
         q = request.query_params.get("q", "")
@@ -60,7 +87,7 @@ class PlacementOpportunityAutofillAPIView(APIView):
     Edit Isolation Guarantee: These autofill values populate the notice form
     without mutating the master Company or Opportunity records.
     """
-    permission_classes = DRIVE_PERMS
+    permission_classes = NOTICE_PERMS
 
     def get(self, request, pk, *args, **kwargs):
         try:
@@ -76,7 +103,7 @@ class PlacementOpportunityAutofillAPIView(APIView):
 
 class PlacementNoticeNextSerialAPIView(APIView):
     """Fetch the next institutional Placement/Internship Notice serial number."""
-    permission_classes = DRIVE_PERMS
+    permission_classes = NOTICE_PERMS
 
     def get(self, request, *args, **kwargs):
         notice_type = request.query_params.get("type", "Placement")
@@ -86,12 +113,21 @@ class PlacementNoticeNextSerialAPIView(APIView):
 
 class PlacementNoticeDraftListCreateAPIView(APIView):
     """List private drafts or create/update a Notice draft."""
-    permission_classes = DRIVE_PERMS
+    permission_classes = NOTICE_PERMS
 
     def get(self, request, *args, **kwargs):
-        requested_type = (request.query_params.get("type") or "Placement").strip()
-        allowed_types = {"Placement", "Internship", "Training", "Infrastructure"}
-        notice_type = requested_type if requested_type in allowed_types else "Placement"
+        allowed_types = _allowed_notice_types_for_user(request.user)
+        requested_type = (request.query_params.get("type") or "").strip()
+        if requested_type:
+            normalized_req = _normalize_notice_type(requested_type)
+            if normalized_req not in allowed_types:
+                return Response(
+                    {"error": "Access denied for this notice type."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            notice_type = normalized_req
+        else:
+            notice_type = next(iter(allowed_types)) if len(allowed_types) == 1 else "Placement"
 
         if request.user.is_superuser:
             drafts = Notice.objects.filter(status="DRAFT", notice_type=notice_type).order_by("-updated_at")
@@ -106,7 +142,21 @@ class PlacementNoticeDraftListCreateAPIView(APIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     def post(self, request, *args, **kwargs):
-        serializer = NoticeDraftSaveSerializer(data=request.data)
+        allowed_types = _allowed_notice_types_for_user(request.user)
+        raw_req_type = request.data.get("notice_type")
+        if raw_req_type:
+            normalized_req = _normalize_notice_type(str(raw_req_type))
+            if normalized_req not in allowed_types:
+                return Response(
+                    {"error": "You do not have permission to save drafts for this notice type."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        data_in = dict(request.data)
+        if len(allowed_types) == 1 and not data_in.get("notice_type"):
+            data_in["notice_type"] = next(iter(allowed_types))
+
+        serializer = NoticeDraftSaveSerializer(data=data_in)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -136,12 +186,21 @@ class PlacementNoticeDraftListCreateAPIView(APIView):
 
 class PlacementNoticeDraftDetailAPIView(APIView):
     """Retrieve, update, or delete a specific Notice draft."""
-    permission_classes = DRIVE_PERMS
+    permission_classes = NOTICE_PERMS
 
     def get(self, request, pk, *args, **kwargs):
-        allowed_types = {"Placement", "Internship", "Training", "Infrastructure"}
+        allowed_types = _allowed_notice_types_for_user(request.user)
         requested_type = (request.query_params.get("type") or "").strip()
-        type_filter = [requested_type] if requested_type in allowed_types else list(allowed_types)
+        if requested_type:
+            normalized_req = _normalize_notice_type(requested_type)
+            if normalized_req not in allowed_types:
+                return Response(
+                    {"error": "Access denied for this notice type."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            type_filter = [normalized_req]
+        else:
+            type_filter = list(allowed_types)
 
         notice = get_object_or_404(Notice, pk=pk, status="DRAFT", notice_type__in=type_filter)
         if notice.created_by and notice.created_by != request.user and not request.user.is_superuser:
@@ -152,7 +211,24 @@ class PlacementNoticeDraftDetailAPIView(APIView):
         return Response(NoticeDetailSerializer(notice).data)
 
     def patch(self, request, pk, *args, **kwargs):
-        serializer = NoticeDraftSaveSerializer(data=request.data, partial=True)
+        allowed_types = _allowed_notice_types_for_user(request.user)
+        notice_obj = get_object_or_404(Notice, pk=pk, status="DRAFT")
+        if notice_obj.notice_type not in allowed_types:
+            return Response(
+                {"error": "You do not have permission to modify this notice type."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if notice_obj.created_by and notice_obj.created_by != request.user and not request.user.is_superuser:
+            return Response(
+                {"error": "Access denied. You cannot modify another user's private draft."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        data_in = dict(request.data)
+        if not data_in.get("notice_type"):
+            data_in["notice_type"] = notice_obj.notice_type
+
+        serializer = NoticeDraftSaveSerializer(data=data_in, partial=True)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -172,9 +248,18 @@ class PlacementNoticeDraftDetailAPIView(APIView):
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
     def delete(self, request, pk, *args, **kwargs):
-        allowed_types = {"Placement", "Internship", "Training", "Infrastructure"}
+        allowed_types = _allowed_notice_types_for_user(request.user)
         requested_type = (request.query_params.get("type") or "").strip()
-        type_filter = [requested_type] if requested_type in allowed_types else list(allowed_types)
+        if requested_type:
+            normalized_req = _normalize_notice_type(requested_type)
+            if normalized_req not in allowed_types:
+                return Response(
+                    {"error": "Access denied for this notice type."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            type_filter = [normalized_req]
+        else:
+            type_filter = list(allowed_types)
 
         notice = get_object_or_404(Notice, pk=pk, status="DRAFT", notice_type__in=type_filter)
         if notice.created_by and notice.created_by != request.user and not request.user.is_superuser:

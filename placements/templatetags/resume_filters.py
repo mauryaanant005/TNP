@@ -6,8 +6,8 @@ register = template.Library()
 
 @register.filter(name='format_contact_url')
 def format_contact_url(contact_obj):
+    url = getattr(contact_obj, 'url', '')
     try:
-        url = contact_obj.url
         parsed = urlparse(url)
         hostname = parsed.hostname or parsed.netloc
         pathname = parsed.path.rstrip('/')

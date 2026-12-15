@@ -210,7 +210,7 @@ export function ConsolidationReportPage() {
   };
 
   return (
-    <Card className="m-4">
+    <Card className="my-2">
       <CardHeader>
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
@@ -231,7 +231,7 @@ export function ConsolidationReportPage() {
               )}
             </CardDescription>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Select value={selectedBatch} onValueChange={setSelectedBatch}>
               <SelectTrigger className="w-40 text-black bg-gray-100">
                 <SelectValue placeholder="Select Batch" />

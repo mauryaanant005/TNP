@@ -437,9 +437,9 @@ export default function UploadHistoricalData() {
   }
 
   return (
-    <div className="space-y-6 p-4 md:p-8">
-      <div>
-        <h2 className="text-2xl font-semibold tracking-tight">Import Historical Batch Data</h2>
+    <div className="space-y-6 py-2 text-slate-900">
+      <div className="rounded-xl border bg-white p-6 shadow-sm">
+        <h2 className="text-2xl font-semibold tracking-tight text-slate-900">Import Historical Batch Data</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Upload a student roster or a "Students Placement Register" workbook for a past batch.
           Every import is previewed before anything is saved.

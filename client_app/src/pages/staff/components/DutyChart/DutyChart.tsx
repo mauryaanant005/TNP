@@ -7,8 +7,11 @@ import {
   Save,
   RotateCcw,
   FolderOpen,
+  FileText,
+  RefreshCw,
+  ArrowRight,
 } from "lucide-react";
-import { Button, Grid, TextField } from "@mui/material";
+import { Box, Button, Chip, CircularProgress, Grid, IconButton, Paper, TextField, Typography } from "@mui/material";
 import toast from "react-hot-toast";
 import { apiFetch } from "@/lib/api";
 import { getCookie } from "@/utils";
@@ -25,6 +28,7 @@ import {
   PRINCIPAL_NAME,
   PRINCIPAL_DESIGNATION,
   PERMANENT_COPY_TO,
+  formatInstitutionalDate,
 } from "./DutyChartPreview";
 import "@/pages/DutyChart.css";
 
@@ -34,10 +38,25 @@ interface SavedDraftItem {
   subject: string;
   date: string;
   status: string;
+  updated_at?: string;
   formData: DutyChartFormData;
   tableData: DutyChartTableRow[];
   eventDates: string[];
 }
+
+const isValidIsoDateStr = (val?: string): boolean => {
+  if (!val || !val.trim()) return false;
+  const trimmed = val.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return false;
+  const [y, m, d] = trimmed.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+};
+
+const isValidTime24Str = (val?: string): boolean => {
+  if (!val || !val.trim()) return true;
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(val.trim());
+};
 
 export interface FacultyUserItem {
   id: string;
@@ -108,10 +127,37 @@ export const DutyChart: React.FC = () => {
 
   // Backend metadata for draft management & live faculty list
   const [savedDrafts, setSavedDrafts] = useState<SavedDraftItem[]>([]);
+  const [draftsLoading, setDraftsLoading] = useState<boolean>(false);
   const [showDraftsModal, setShowDraftsModal] = useState<boolean>(false);
   const [newDateInput, setNewDateInput] = useState<string>("");
+  const [dateError, setDateError] = useState<string>("");
   const [facultyList, setFacultyList] = useState<FacultyUserItem[]>([]);
   const [manualNameRows, setManualNameRows] = useState<Record<number, boolean>>({});
+
+  // Fetch saved drafts from backend
+  const fetchDrafts = (openModal: boolean = false) => {
+    setDraftsLoading(true);
+    apiFetch("/api/staff/duty-chart/drafts/")
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setSavedDrafts(data);
+          if (openModal) setShowDraftsModal(true);
+        } else if (openModal) {
+          toast.error("Unexpected response while loading drafts.");
+        }
+      })
+      .catch((err) => {
+        console.error("Error loading drafts:", err);
+        if (openModal) toast.error("Could not fetch saved drafts");
+      })
+      .finally(() => {
+        setDraftsLoading(false);
+      });
+  };
 
   // Load genuine serial & metadata
   const loadInitialData = () => {
@@ -140,6 +186,7 @@ export const DutyChart: React.FC = () => {
 
   useEffect(() => {
     loadInitialData();
+    fetchDrafts(false);
   }, []);
 
   // Sync notesRaw → formData.notes only when losing focus, not on every keystroke,
@@ -152,27 +199,6 @@ export const DutyChart: React.FC = () => {
   // When a draft is loaded, restore notesRaw from the loaded notes array
   const syncNotesFromFormData = (notes: string[]) => {
     setNotesRaw(notes.join("\n"));
-  };
-
-  // Fetch saved drafts
-  const fetchDrafts = () => {
-    apiFetch("/api/staff/duty-chart/drafts/")
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then((data) => {
-        if (Array.isArray(data)) {
-          setSavedDrafts(data);
-          setShowDraftsModal(true);
-        } else {
-          toast.error("Unexpected response while loading drafts.");
-        }
-      })
-      .catch((err) => {
-        console.error("Error loading drafts:", err);
-        toast.error("Could not fetch saved drafts");
-      });
   };
 
   // Delete a Duty Chart draft
@@ -257,13 +283,27 @@ export const DutyChart: React.FC = () => {
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
   ) => {
     const { name, value } = e.target;
+    if (name === "date") {
+      setDateError(
+        !value.trim() || isValidIsoDateStr(value)
+          ? ""
+          : "Notice Date must be a valid date (YYYY-MM-DD)."
+      );
+    }
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
   // Event Date column management
   const addEventDate = () => {
     const trimmed = newDateInput.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      toast.error("Please select a valid event date.");
+      return;
+    }
+    if (!isValidIsoDateStr(trimmed)) {
+      toast.error("Event Date must be a valid date (YYYY-MM-DD, no alphabetic characters).");
+      return;
+    }
     if (formData.eventDates.includes(trimmed)) {
       toast.error("Date column already exists");
       return;
@@ -273,7 +313,7 @@ export const DutyChart: React.FC = () => {
       eventDates: [...prev.eventDates, trimmed],
     }));
     setNewDateInput("");
-    toast.success(`Added date column "${trimmed}"`);
+    toast.success(`Added date column "${formatInstitutionalDate(trimmed)}"`);
   };
 
   const removeEventDate = (dateToRemove: string) => {
@@ -360,8 +400,28 @@ export const DutyChart: React.FC = () => {
 
 
 
-  // Save draft to backend — flush notesRaw first
+  // Save draft to backend — flush notesRaw and validate Date/Time inputs first
   const handleSaveDraft = async () => {
+    if (formData.date && !isValidIsoDateStr(formData.date)) {
+      const msg = "Notice Date must be a valid date (YYYY-MM-DD, no alphabetic characters).";
+      setDateError(msg);
+      toast.error(msg);
+      return;
+    }
+    for (const d of formData.eventDates) {
+      if (!isValidIsoDateStr(d)) {
+        toast.error(`Event Date "${d}" is invalid. Only valid YYYY-MM-DD dates are allowed.`);
+        return;
+      }
+    }
+    for (let i = 0; i < tableData.length; i++) {
+      const t = tableData[i]?.reportingTime?.trim();
+      if (t && !isValidTime24Str(t)) {
+        toast.error(`Row ${i + 1}: Reporting Time "${t}" must be a valid time (HH:MM, no alphabetic characters).`);
+        return;
+      }
+    }
+
     setSaving(true);
     // Flush notes before saving
     const flushedNotes = notesRaw.split("\n").filter((l) => l.trim().length > 0);
@@ -375,6 +435,7 @@ export const DutyChart: React.FC = () => {
     setFormData(latestFormData);
     try {
       const payload = {
+        ...(savedNoticeId ? { id: savedNoticeId } : {}),
         status: "DRAFT",
         formData: latestFormData,
         tableData,
@@ -389,12 +450,13 @@ export const DutyChart: React.FC = () => {
         },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
-      if (data.success) {
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
         setSavedNoticeId(data.id);
         toast.success(data.message || "Duty Chart saved successfully!");
+        fetchDrafts(false);
       } else {
-        toast.error("Failed saving Duty Chart");
+        toast.error(data?.error || data?.detail || "Failed saving Duty Chart");
       }
     } catch (err) {
       console.error(err);
@@ -461,7 +523,7 @@ export const DutyChart: React.FC = () => {
           size="small"
           variant="outlined"
           startIcon={<FolderOpen size={18} strokeWidth={2} />}
-          onClick={fetchDrafts}
+          onClick={() => fetchDrafts(true)}
           title="Open Saved Draft"
           sx={{
             textTransform: "none",
@@ -480,6 +542,111 @@ export const DutyChart: React.FC = () => {
           Saved Draft
         </Button>
       </div>
+
+      {/* ── Dedicated Saved Drafts Section ── */}
+      <Paper
+        elevation={0}
+        sx={{
+          p: 2,
+          mb: 2,
+          borderRadius: 3,
+          border: "1px solid #e2e8f0",
+          bgcolor: "#ffffff",
+          boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
+        }}
+      >
+        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1.5, flexWrap: "wrap", gap: 1 }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <FileText size={18} color="#2563eb" />
+            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#0f172a" }}>
+              Saved Duty Chart Drafts ({savedDrafts.length})
+            </Typography>
+          </Box>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<RefreshCw size={14} />}
+            onClick={() => fetchDrafts(false)}
+            disabled={draftsLoading}
+            sx={{ textTransform: "none", borderRadius: 2 }}
+          >
+            Refresh Drafts
+          </Button>
+        </Box>
+
+        {draftsLoading ? (
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1.5 }}>
+            <CircularProgress size={18} />
+            <Typography variant="body2" sx={{ color: "#64748b" }}>
+              Loading saved duty chart drafts...
+            </Typography>
+          </Box>
+        ) : savedDrafts.length === 0 ? (
+          <Typography variant="body2" sx={{ color: "#64748b", py: 0.5 }}>
+            No saved duty chart drafts yet. Click Save Draft to persist your draft in the database.
+          </Typography>
+        ) : (
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(auto-fill, minmax(290px, 1fr))" }, gap: 1.5 }}>
+            {savedDrafts.map((d) => {
+              const isActive = savedNoticeId === Number(d.id);
+              return (
+                <Paper
+                  key={d.id}
+                  elevation={0}
+                  onClick={() => loadSavedDraft(d)}
+                  sx={{
+                    p: 1.5,
+                    borderRadius: 2,
+                    border: isActive ? "1.5px solid #2563eb" : "1px solid #e2e8f0",
+                    bgcolor: isActive ? "#eff6ff" : "#f8fafc",
+                    cursor: "pointer",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 1,
+                    "&:hover": { borderColor: "#3b82f6", bgcolor: "#f1f5f9" },
+                  }}
+                >
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 0.5, flexWrap: "wrap" }}>
+                      <Chip
+                        label={d.srNo || `Draft #${d.id}`}
+                        size="small"
+                        sx={{ height: 20, fontSize: "11px", fontWeight: 600, bgcolor: "#dbeafe", color: "#1d4ed8" }}
+                      />
+                      {isActive && (
+                        <Chip
+                          label="Editing"
+                          size="small"
+                          color="primary"
+                          sx={{ height: 20, fontSize: "11px", fontWeight: 600 }}
+                        />
+                      )}
+                    </Box>
+                    <Typography variant="body2" noWrap sx={{ fontWeight: 700, color: "#0f172a" }}>
+                      {d.subject || "Untitled Duty Chart"}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: "#64748b" }}>
+                      Date: {d.date || "N/A"}
+                    </Typography>
+                  </Box>
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                    <IconButton
+                      size="small"
+                      color="error"
+                      onClick={(e) => handleDeleteDraft(e, d.id)}
+                      title="Delete draft"
+                    >
+                      <Trash2 size={15} />
+                    </IconButton>
+                    <ArrowRight size={16} color="#2563eb" />
+                  </Box>
+                </Paper>
+              );
+            })}
+          </Box>
+        )}
+      </Paper>
 
       {/* ── Split Screen: Form Editor (45%) & Live Preview (55%) ───── */}
       <Grid container spacing={2}>
@@ -514,6 +681,8 @@ export const DutyChart: React.FC = () => {
                     onChange={handleInputChange}
                     fullWidth
                     size="small"
+                    error={Boolean(dateError)}
+                    helperText={dateError || ""}
                     InputLabelProps={{ shrink: true }}
                   />
                 </div>
@@ -572,7 +741,7 @@ export const DutyChart: React.FC = () => {
                 <div className="dc-dates-editor">
                   {formData.eventDates.map((d) => (
                     <span key={d} className="dc-date-tag">
-                      {d}
+                      {formatInstitutionalDate(d)}
                       <span
                         onClick={() => removeEventDate(d)}
                         className="dc-tag-close"
@@ -584,8 +753,7 @@ export const DutyChart: React.FC = () => {
                   ))}
                   <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
                     <input
-                      type="text"
-                      placeholder="Add date (e.g. 10th Sep)"
+                      type="date"
                       value={newDateInput}
                       onChange={(e) => setNewDateInput(e.target.value)}
                       onKeyDown={(e) => {
@@ -594,6 +762,7 @@ export const DutyChart: React.FC = () => {
                           addEventDate();
                         }
                       }}
+                      aria-label="Event Date"
                       className="dc-input"
                       style={{ padding: "4px 8px", width: "160px", fontSize: "12px" }}
                     />
@@ -656,7 +825,7 @@ export const DutyChart: React.FC = () => {
                       <th style={{ width: "100px", textAlign: "center" }}>Reporting Time</th>
                       {formData.eventDates.map((d) => (
                         <th key={d} style={{ width: "70px", textAlign: "center" }}>
-                          {d} (Duty)
+                          {formatInstitutionalDate(d)} (Duty)
                         </th>
                       ))}
                       <th style={{ width: "70px", textAlign: "center" }}>Sign</th>
@@ -744,14 +913,14 @@ export const DutyChart: React.FC = () => {
                         </td>
                         <td style={{ textAlign: "center", verticalAlign: "middle" }}>
                           <input
-                            type="text"
+                            type="time"
                             value={row.reportingTime}
                             onChange={(e) =>
                               handleTableCellChange(index, "reportingTime", e.target.value)
                             }
+                            aria-label={`Reporting Time Row ${index + 1}`}
                             className="dc-editor-input"
                             style={{ textAlign: "center" }}
-                            placeholder="09.30"
                           />
                         </td>
 
@@ -952,8 +1121,9 @@ export const DutyChart: React.FC = () => {
           sr_no: d.srNo || `Draft #${d.id}`,
           subject: d.subject || "Untitled Duty Chart",
           date: d.date,
-          updated_at: d.date,
+          updated_at: d.updated_at || d.date,
         }))}
+        externalLoading={draftsLoading}
         onSelectDraft={(draftId) => {
           const found = savedDrafts.find((d) => d.id === Number(draftId));
           if (found) loadSavedDraft(found);

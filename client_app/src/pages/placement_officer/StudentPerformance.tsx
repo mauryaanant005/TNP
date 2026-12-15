@@ -269,7 +269,7 @@ export function StudentStatusReport() {
     link.click();
   };
   return (
-    <Card className="m-4">
+    <Card className="my-2">
       <CardHeader>
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>

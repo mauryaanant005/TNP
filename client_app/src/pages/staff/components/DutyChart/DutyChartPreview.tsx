@@ -207,7 +207,7 @@ export const DutyChartPreview = React.forwardRef<HTMLDivElement, DutyChartPrevie
                               key={`date-th-${d}`}
                               style={{ width: "6%", textAlign: "center", fontSize: "10px", wordBreak: "break-word" }}
                             >
-                              {d}
+                              {formatInstitutionalDate(d)}
                             </th>
                           ))}
                           {STATIC_RIGHT_COLUMNS.map((col) => (

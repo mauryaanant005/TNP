@@ -279,7 +279,7 @@ const PlacementNotice: React.FC = () => {
 
       setIsDirty(false);
       toast.success(`Loaded notice #${n.id} (${n.status})`);
-    } catch (err) {
+    } catch {
       toast.error("Failed to load notice details.");
     } finally {
       setLoading(false);
@@ -433,7 +433,7 @@ const PlacementNotice: React.FC = () => {
         );
         currentId = draftRes.data.notice.id;
         setNoticeId(currentId);
-      } catch (err: any) {
+      } catch {
         toast.error("Failed to initialize draft before publish.");
         return;
       }
@@ -508,7 +508,7 @@ const PlacementNotice: React.FC = () => {
       }));
       setIsDirty(false);
       toast.success(`Cloned as new independent draft Notice #${cloned.id}!`);
-    } catch (err: any) {
+    } catch {
       toast.error("Failed to clone notice.");
     } finally {
       setLoading(false);

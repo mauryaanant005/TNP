@@ -8,6 +8,7 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
 django.setup()
 
 from base.models import User
+from django.contrib.auth.hashers import make_password
 from student.models import Student, StudentOffer
 from placements.models import CompanyRegistration, Notice
 from django.db import transaction

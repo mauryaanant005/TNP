@@ -726,3 +726,31 @@ def password_update(request):
                 log_security_event("PASSWORD_CHANGE", request=request, user=user)
                 messages.success(request, "Password updated successfully.")
     return render(request, "base/password_update.html")
+
+
+def csrf_failure(request, reason=""):
+    """
+    On login CSRF mismatches (e.g. a stale or multi-tab login form after cookie
+    rotation), re-render the login page with a fresh CSRF token and 403 status
+    instead of exposing Django's raw debug CSRF error screen.
+    """
+    from django.middleware.csrf import get_token
+    from django.urls import reverse
+    from django.views.csrf import csrf_failure as default_csrf_failure
+
+    if request.path == reverse("login"):
+        get_token(request)
+        response = render(
+            request,
+            "base/login.html",
+            {
+                "csrf_error": "Your login session refreshed. Please enter your credentials and sign in again.",
+            },
+            status=403,
+        )
+        response["Cache-Control"] = "no-store, no-cache, private, must-revalidate"
+        response["Pragma"] = "no-cache"
+        response["Expires"] = "0"
+        return response
+
+    return default_csrf_failure(request, reason=reason)

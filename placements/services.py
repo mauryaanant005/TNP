@@ -275,7 +275,7 @@ def placement_dashboard(batch):
 
     dept_perf = [
         {
-            "department": row["department"] or "Unknown",
+            "department": (row["department"] or "").strip() or "Unknown",
             "total": row["total"],
             "placed": row["placed"],
             # round(), not f"{:.2f}" - the latter makes this a *string* in the

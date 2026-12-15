@@ -2,11 +2,11 @@
 
 import logging
 import re
-from datetime import date
+from datetime import date, datetime
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -49,7 +49,7 @@ class DutyChartInitialDataAPIView(APIView):
     All variable content fields are blank by default.
     Only genuine institutional sequence and current date are provided.
     """
-    permission_classes = [AllowAny]
+    permission_classes = DRIVE_PERMS
 
     def get(self, request, *args, **kwargs):
         # Active placement opportunities for optional autofill
@@ -128,72 +128,149 @@ class DutyChartInitialDataAPIView(APIView):
 
 class DutyChartDraftListCreateAPIView(APIView):
     """Save or list Duty Chart drafts."""
-    permission_classes = [AllowAny]
+    permission_classes = DRIVE_PERMS
 
     def get(self, request, *args, **kwargs):
         qs = Notice.objects.filter(notice_type="Duty Chart")
-        if request.user and request.user.is_authenticated and not request.user.is_superuser:
+        if not request.user.is_superuser:
             qs = qs.filter(created_by=request.user)
         drafts = qs.order_by("-updated_at")
         results = []
         for d in drafts:
+            custom = d.custom_data if isinstance(d.custom_data, dict) else {}
             results.append({
                 "id": d.id,
                 "srNo": d.sr_no,
                 "subject": d.subject,
                 "date": str(d.date),
                 "status": d.status,
-                "updated_at": d.updated_at.isoformat() if d.updated_at else None,
-                "formData": d.custom_data.get("formData", {}),
-                "tableData": d.custom_data.get("tableData", []),
-                "eventDates": d.custom_data.get("eventDates", []),
+                "updated_at": d.updated_at.isoformat() if d.updated_at else str(d.date),
+                "formData": custom.get("formData", {}),
+                "tableData": custom.get("tableData", []),
+                "eventDates": custom.get("eventDates", []),
             })
         return Response(results, status=status.HTTP_200_OK)
 
     def post(self, request, *args, **kwargs):
-        payload = request.data
-        form_data = payload.get("formData", {})
-        table_data = payload.get("tableData", [])
-        event_dates = payload.get("eventDates", [])
-        notice_id = payload.get("id")
+        payload = request.data or {}
+        form_data = payload.get("formData") or {}
+        table_data = payload.get("tableData") or []
+        event_dates = payload.get("eventDates") or []
+        notice_id = payload.get("id") or payload.get("draft_id")
 
-        sr_no = form_data.get("srNo", "").strip() or generate_next_dc_serial()
-        subject = form_data.get("subject", "").strip() or "Duty Chart"
-        notice_date_str = form_data.get("date", str(date.today()))
-        try:
-            parsed_date = date.fromisoformat(notice_date_str)
-        except Exception:
+        if not isinstance(form_data, dict):
+            return Response({"error": "Invalid formData payload."}, status=status.HTTP_400_BAD_REQUEST)
+        if not isinstance(table_data, list):
+            return Response({"error": "Invalid tableData payload."}, status=status.HTTP_400_BAD_REQUEST)
+        if not isinstance(event_dates, list):
+            return Response({"error": "Invalid eventDates payload."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Validate Notice Date (YYYY-MM-DD, no alphabetic characters)
+        notice_date_str = str(form_data.get("date") or "").strip()
+        if not notice_date_str:
             parsed_date = date.today()
+            notice_date_str = parsed_date.isoformat()
+        else:
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", notice_date_str):
+                return Response(
+                    {"error": "Notice Date must be a valid date in YYYY-MM-DD format (no alphabetic characters)."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            try:
+                parsed_date = datetime.strptime(notice_date_str, "%Y-%m-%d").date()
+            except ValueError:
+                return Response(
+                    {"error": "Notice Date is not a valid calendar date."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        # Validate Event Date Columns (each entry must be valid YYYY-MM-DD)
+        normalized_event_dates = []
+        for d_val in event_dates:
+            d_str = str(d_val or "").strip()
+            if not d_str:
+                continue
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d_str):
+                return Response(
+                    {"error": f"Event Date '{d_str}' must be a valid date in YYYY-MM-DD format (no alphabetic characters)."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            try:
+                datetime.strptime(d_str, "%Y-%m-%d")
+            except ValueError:
+                return Response(
+                    {"error": f"Event Date '{d_str}' is not a valid calendar date."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            normalized_event_dates.append(d_str)
+
+        # Validate Reporting Time in each Duty Roster row (HH:MM 24-hour format)
+        for idx, row in enumerate(table_data):
+            if not isinstance(row, dict):
+                continue
+            raw_time = row.get("reportingTime")
+            if raw_time is None:
+                continue
+            time_str = str(raw_time).strip()
+            if not time_str:
+                continue
+            m_time = re.fullmatch(r"([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?", time_str)
+            if not m_time:
+                return Response(
+                    {
+                        "error": (
+                            f"Row {idx + 1}: Reporting Time '{time_str}' must be a valid 24-hour time "
+                            "in HH:MM format (no alphabetic characters)."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            row["reportingTime"] = f"{m_time.group(1)}:{m_time.group(2)}"
+
+        sr_no = str(form_data.get("srNo") or "").strip()[:100] or generate_next_dc_serial()
+        subject = str(form_data.get("subject") or "").strip()[:255] or "Duty Chart"
+        raw_notes = form_data.get("notes")
+        if isinstance(raw_notes, list):
+            note_text = "\n".join(str(n) for n in raw_notes if n is not None)
+        elif raw_notes is None:
+            note_text = ""
+        else:
+            note_text = str(raw_notes)
+
+        form_data_clean = dict(form_data)
+        form_data_clean["date"] = notice_date_str
+        form_data_clean["eventDates"] = normalized_event_dates
 
         with transaction.atomic():
             if notice_id:
-                try:
-                    notice = Notice.objects.get(id=notice_id, notice_type="Duty Chart")
-                except Notice.DoesNotExist:
-                    notice = Notice(notice_type="Duty Chart")
+                notice = get_object_or_404(Notice, id=notice_id, notice_type="Duty Chart")
+                if notice.created_by and notice.created_by != request.user and not request.user.is_superuser:
+                    return Response(
+                        {"error": "Access denied. You cannot modify another user's Duty Chart draft."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
             else:
-                notice = Notice(notice_type="Duty Chart")
+                notice = Notice(notice_type="Duty Chart", created_by=request.user)
 
             notice.sr_no = sr_no
             notice.subject = subject
             notice.date = parsed_date
-            notice.intro = form_data.get("intro", "")
-            notice.to = form_data.get("to", "")
-            notice.note = "\n".join(form_data.get("notes", [])) if isinstance(form_data.get("notes"), list) else str(form_data.get("notes", ""))
-            notice.from_field = form_data.get("signatoryName", "")
-            notice.from_designation = form_data.get("signatoryDesignation", "")
+            notice.intro = str(form_data.get("intro") or "")
+            notice.to = str(form_data.get("to") or "")[:255]
+            notice.note = note_text
+            notice.from_field = str(form_data.get("signatoryName") or "")[:255]
+            notice.from_designation = str(form_data.get("signatoryDesignation") or "")[:255]
             notice.status = payload.get("status", "DRAFT")
-            notice.location = form_data.get("location", "T&P Cell")
+            notice.location = str(form_data.get("location") or "T&P Cell")[:255]
 
-            if request.user and request.user.is_authenticated:
-                if not notice.created_by:
-                    notice.created_by = request.user
-                notice.updated_by = request.user
+            if not notice.created_by:
+                notice.created_by = request.user
+            notice.updated_by = request.user
 
             notice.custom_data = {
-                "formData": form_data,
+                "formData": form_data_clean,
                 "tableData": table_data,
-                "eventDates": event_dates,
+                "eventDates": normalized_event_dates,
             }
             notice.save()
 
@@ -202,33 +279,39 @@ class DutyChartDraftListCreateAPIView(APIView):
             "id": notice.id,
             "srNo": notice.sr_no,
             "status": notice.status,
+            "updated_at": notice.updated_at.isoformat() if notice.updated_at else str(notice.date),
             "message": "Duty Chart saved successfully.",
-        }, status=status.HTTP_200_OK)
+        }, status=status.HTTP_201_CREATED if not notice_id else status.HTTP_200_OK)
 
 
 class DutyChartDetailAPIView(APIView):
     """Retrieve or delete a specific Duty Chart record."""
-    permission_classes = [AllowAny]
+    permission_classes = DRIVE_PERMS
 
     def get(self, request, pk, *args, **kwargs):
         notice = get_object_or_404(Notice, pk=pk, notice_type="Duty Chart")
+        if notice.created_by and notice.created_by != request.user and not request.user.is_superuser:
+            return Response(
+                {"error": "Access denied. You cannot view another user's Duty Chart."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        custom = notice.custom_data if isinstance(notice.custom_data, dict) else {}
         return Response({
             "id": notice.id,
             "srNo": notice.sr_no,
             "subject": notice.subject,
             "date": str(notice.date),
             "status": notice.status,
-            "formData": notice.custom_data.get("formData", {}),
-            "tableData": notice.custom_data.get("tableData", []),
-            "eventDates": notice.custom_data.get("eventDates", []),
+            "updated_at": notice.updated_at.isoformat() if notice.updated_at else str(notice.date),
+            "formData": custom.get("formData", {}),
+            "tableData": custom.get("tableData", []),
+            "eventDates": custom.get("eventDates", []),
         }, status=status.HTTP_200_OK)
 
     def delete(self, request, pk, *args, **kwargs):
         notice = get_object_or_404(Notice, pk=pk, notice_type="Duty Chart")
         if (
-            request.user
-            and request.user.is_authenticated
-            and notice.created_by
+            notice.created_by
             and notice.created_by != request.user
             and not request.user.is_superuser
         ):

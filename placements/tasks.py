@@ -98,6 +98,8 @@ def generate_resume_zip_task(company_id):
                 'achievements': resume.activities_and_achievements.all(),
             }
             html_string = render_to_string('resume_template.html', context)
+            from weasyprint import HTML
+
             pdf_file = HTML(string=html_string).write_pdf()
             filename = f"{student.uid}_{student.user.full_name}.pdf"
             # zf.writestr(filename, pdf_file)

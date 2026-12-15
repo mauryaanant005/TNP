@@ -680,6 +680,7 @@ CSRF_COOKIE_SAMESITE = "Lax" if IS_DEV else "None"
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 SESSION_COOKIE_AGE = int(os.getenv("SESSION_COOKIE_AGE", "7200"))
 SESSION_SAVE_EVERY_REQUEST = True
+CSRF_FAILURE_VIEW = "base.views.csrf_failure"
 
 
 # ---------------------------------

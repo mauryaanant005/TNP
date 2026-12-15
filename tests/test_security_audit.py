@@ -85,6 +85,35 @@ def test_login_enforces_csrf():
     assert response.status_code == 403
 
 
+@pytest.mark.django_db
+def test_login_csrf_failure_renders_recoverable_login_form():
+    """Verify stale-token login POST returns 403 with a fresh CSRF cookie and login form."""
+    import re
+
+    csrf_client = Client(enforce_csrf_checks=True)
+    get_resp = csrf_client.get(reverse("login"))
+    assert get_resp.status_code == 200
+
+    # Simulate stale hidden token vs rotated cookie
+    stale_resp = csrf_client.post(
+        reverse("login"),
+        {"csrfmiddlewaretoken": "stale_token_value", "email": "any@example.com", "password": "password"},
+    )
+    assert stale_resp.status_code == 403
+    body = stale_resp.content.decode("utf-8")
+    assert "Your login session refreshed." in body
+    match = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', body)
+    assert match is not None
+
+    # Submitting with the refreshed token now passes CSRF validation
+    retry_resp = csrf_client.post(
+        reverse("login"),
+        {"csrfmiddlewaretoken": match.group(1), "email": "any@example.com", "password": "password"},
+    )
+    assert retry_resp.status_code == 200
+    assert "Invalid email or password." in retry_resp.content.decode("utf-8")
+
+
 def test_password_update_rotates_session_auth_hash(client):
     """Verify updating password updates session auth hash and keeps session valid."""
     user = factories.UserFactory(password="InitialPassword#123")

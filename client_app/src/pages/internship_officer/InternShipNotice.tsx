@@ -25,15 +25,34 @@ import {
   Trash2,
   AlertTriangle,
   RotateCcw,
+  FileText,
+  RefreshCw,
+  ArrowRight,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import Notice, { NoticeData, NoticeTableRow } from "../placement_officer/components/notice";
 import LiveInstitutionalPreview, { A4_PRINT_PAGE_STYLE } from "@/pages/staff/components/LiveInstitutionalPreview";
 import OpportunitySearchCard, { OpportunityItem } from "@/pages/staff/components/placement/OpportunitySearchCard";
-import SavedDraftsModal from "@/pages/staff/components/placement/SavedDraftsModal";
+import SavedDraftsModal, { DraftItem } from "@/pages/staff/components/placement/SavedDraftsModal";
 import { getCookie } from "../../utils";
 import toast from "react-hot-toast";
 import { useReactToPrint } from "react-to-print";
+
+const isValidNumericStipend = (val?: string): boolean => {
+  if (!val || !val.trim()) return true;
+  return /^\d+(?:\.\d{1,2})?$/.test(val.trim());
+};
+
+const extractNumericStipend = (val?: string): string => {
+  if (!val) return "";
+  const trimmed = val.trim();
+  if (/^\d+(?:\.\d{1,2})?$/.test(trimmed)) return trimmed;
+  if (trimmed.toUpperCase().includes("LPA") || trimmed.toUpperCase().includes("NOT SPECIFIED")) {
+    return "";
+  }
+  const match = trimmed.replace(/,/g, "").match(/\d+(?:\.\d{1,2})?/);
+  return match ? match[0] : "";
+};
 
 interface Company {
   id: string | number;
@@ -80,8 +99,13 @@ const InternshipNotice: React.FC = () => {
   const [skillTags, setSkillTags] = useState<string[]>([]);
   const [selectedOpportunity, setSelectedOpportunity] = useState<OpportunityItem | null>(null);
   const [companies, setCompanies] = useState<Company[]>([]);
+  const [draftId, setDraftId] = useState<number | null>(null);
+  const [savedDrafts, setSavedDrafts] = useState<DraftItem[]>([]);
+  const [draftsLoading, setDraftsLoading] = useState<boolean>(false);
+  const [stipendErrors, setStipendErrors] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState<boolean>(false);
   const [isSaved, setIsSaved] = useState<boolean>(false);
+  const [isDirty, setIsDirty] = useState<boolean>(false);
   const [draftsOpen, setDraftsOpen] = useState<boolean>(false);
 
   // Printing & Live Preview Ref
@@ -92,7 +116,22 @@ const InternshipNotice: React.FC = () => {
   });
   const csrfToken = getCookie("csrftoken");
 
-  // Fetch initial next institutional serial number & company list on mount
+  const fetchInternshipDrafts = async () => {
+    setDraftsLoading(true);
+    try {
+      const res = await api.get("/api/staff/placement-notices/drafts/", {
+        params: { type: "Internship" },
+      });
+      setSavedDrafts(Array.isArray(res.data) ? res.data : []);
+    } catch (err) {
+      console.error("Error fetching internship drafts:", err);
+      setSavedDrafts([]);
+    } finally {
+      setDraftsLoading(false);
+    }
+  };
+
+  // Fetch initial next institutional serial number, saved drafts, & company list on mount
   useEffect(() => {
     // 1. Fetch next serial number
     api
@@ -120,7 +159,10 @@ const InternshipNotice: React.FC = () => {
           .catch(() => { });
       });
 
-    // 2. Fetch companies
+    // 2. Fetch saved internship drafts
+    fetchInternshipDrafts();
+
+    // 3. Fetch companies
     api
       .get("/api/internship/company/", {
         headers: { "X-CSRFToken": csrfToken || "" },
@@ -143,6 +185,8 @@ const InternshipNotice: React.FC = () => {
   }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    setIsDirty(true);
+    setIsSaved(false);
     setFormData({
       ...formData,
       [e.target.name]: e.target.value,
@@ -150,6 +194,8 @@ const InternshipNotice: React.FC = () => {
   };
 
   const handleCompanyNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setIsDirty(true);
+    setIsSaved(false);
     const val = e.target.value;
     const batchPart = formData.batch ? ` for ${formData.batch} Batch` : "";
     const matched = companies.find((c) => c.name.trim().toLowerCase() === val.trim().toLowerCase());
@@ -169,16 +215,34 @@ const InternshipNotice: React.FC = () => {
 
   // --- Table Row Handlers ---
   const handleRowChange = (index: number, field: keyof NoticeTableRow, value: string) => {
+    setIsDirty(true);
+    setIsSaved(false);
+    if (field === "salary") {
+      setStipendErrors((prev) => {
+        const next = { ...prev };
+        if (value.trim() && !isValidNumericStipend(value)) {
+          next[index] = "Enter a valid non-negative numeric stipend (e.g. 20000).";
+        } else {
+          delete next[index];
+        }
+        return next;
+      });
+    }
     const updated = tableRows.map((row, i) => (i === index ? { ...row, [field]: value } : row));
     setTableRows(updated);
   };
 
   const addRow = () => {
+    setIsDirty(true);
+    setIsSaved(false);
     setTableRows([...tableRows, emptyInternshipRow()]);
   };
 
   const removeRow = (index: number) => {
     if (tableRows.length === 1) return;
+    setIsDirty(true);
+    setIsSaved(false);
+    setStipendErrors({});
     setTableRows(tableRows.filter((_, i) => i !== index));
   };
 
@@ -227,25 +291,20 @@ const InternshipNotice: React.FC = () => {
         roles_responsibilities: auto.roles_responsibilities || "",
       }));
 
-      // Cleanly format salary for internship notice (prevent LPA / annual CTC from placement)
-      const cleanInternshipSalary = (val?: string) => {
-        if (!val || val.trim().toUpperCase() === "NOT SPECIFIED") return "As per company norms";
-        if (val.toUpperCase().includes("LPA")) return "As per company norms";
-        return val;
-      };
-
       const validRows: NoticeTableRow[] = auto.table_data && auto.table_data.length > 0
         ? auto.table_data.map((r: any) => ({
           type: "Internship",
-          salary: cleanInternshipSalary(r.salary),
+          salary: extractNumericStipend(r.salary),
           position: r.position?.includes("Intern") ? r.position : `${r.position || opp.designation || "Intern"} (Intern)`,
         }))
         : [{
           type: "Internship",
-          salary: "As per company norms",
+          salary: "",
           position: `${opp.designation || "Intern"} (Intern)`,
         }];
       setTableRows(validRows);
+      setStipendErrors({});
+      setIsDirty(true);
 
       const skills = opp.skills && opp.skills.length > 0
         ? opp.skills
@@ -288,23 +347,30 @@ const InternshipNotice: React.FC = () => {
     setFormData(defaultInitialForm());
     setTableRows([emptyInternshipRow()]);
     setSkillTags([]);
+    setDraftId(null);
+    setStipendErrors({});
     setIsSaved(false);
+    setIsDirty(false);
     toast.success("Form reset to defaults.");
   };
 
   // --- Form Submit Handler ---
   // --- Load Saved Draft ---
-  const handleLoadDraft = async (draftId: number) => {
+  const handleLoadDraft = async (selectedId: number) => {
     setLoading(true);
     try {
-      const res = await api.get(`/api/staff/placement-notices/drafts/${draftId}/`, {
+      const res = await api.get(`/api/staff/placement-notices/drafts/${selectedId}/`, {
         params: { type: "Internship" },
       });
       const d = res.data;
+      const custom = d.custom_data || {};
+      setDraftId(d.id || selectedId);
+      setStipendErrors({});
       setIsSaved(true);
+      setIsDirty(false);
       setFormData((prev) => ({
         ...prev,
-        company_name: d.company_name || "",
+        company_name: d.company_name || custom.company_name || "",
         srNo: d.sr_no || prev.srNo,
         to: d.to || "",
         subject: d.subject || "",
@@ -337,7 +403,7 @@ const InternshipNotice: React.FC = () => {
       } else {
         setTableRows([emptyInternshipRow()]);
       }
-      toast.success("Loaded saved internship draft.");
+      toast.success(`Loaded saved internship draft #${d.id || selectedId}.`);
     } catch (err) {
       console.error("Error loading internship draft:", err);
       toast.error("Failed to load saved draft.");
@@ -346,8 +412,43 @@ const InternshipNotice: React.FC = () => {
     }
   };
 
+  const handleDeleteDraftItem = async (e: React.MouseEvent, id: number | string) => {
+    e.stopPropagation();
+    if (!window.confirm("Are you sure you want to delete this internship notice draft?")) return;
+    try {
+      const token = getCookie("csrftoken");
+      await api.delete(`/api/staff/placement-notices/drafts/${id}/?type=Internship`, {
+        headers: { "X-CSRFToken": token || "" },
+      });
+      setSavedDrafts((prev) => prev.filter((item) => item.id !== Number(id)));
+      if (draftId === Number(id)) {
+        setDraftId(null);
+        setIsSaved(false);
+      }
+      toast.success("Internship draft deleted successfully.");
+    } catch (err: any) {
+      toast.error(
+        err?.response?.data?.error ||
+          err?.response?.data?.detail ||
+          "Failed to delete draft."
+      );
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const rowErrs: Record<number, string> = {};
+    tableRows.forEach((r, idx) => {
+      if (r.salary && r.salary.trim() && !isValidNumericStipend(r.salary)) {
+        rowErrs[idx] = "Enter a valid non-negative numeric stipend (e.g. 20000).";
+      }
+    });
+    setStipendErrors(rowErrs);
+    if (Object.keys(rowErrs).length > 0) {
+      toast.error("Stipend must be a valid non-negative numeric amount (no alphabetic or invalid characters).");
+      return;
+    }
+
     let targetCompanyId = formData.company;
     if (!targetCompanyId && formData.company_name.trim()) {
       const found = companies.find(
@@ -358,11 +459,6 @@ const InternshipNotice: React.FC = () => {
       } else {
         targetCompanyId = formData.company_name.trim();
       }
-    }
-
-    if (!targetCompanyId && !formData.company_name.trim()) {
-      toast.error("Please select or enter an internship company first.");
-      return;
     }
 
     setLoading(true);
@@ -379,11 +475,13 @@ const InternshipNotice: React.FC = () => {
 
     try {
       // 1. Primary persistence: Save to official Placement/Internship Notices store
-      await api.post(
+      const res = await api.post(
         "/api/staff/placement-notices/drafts/",
         {
+          ...(draftId ? { id: draftId } : {}),
           opportunity_id: selectedOpportunity?.id,
           company_id: selectedOpportunity?.company_id,
+          company_name: formData.company_name.trim(),
           batch: formData.batch || selectedOpportunity?.batch || "",
           subject: formData.subject,
           date: formData.date,
@@ -406,6 +504,9 @@ const InternshipNotice: React.FC = () => {
         },
         { headers: { "X-CSRFToken": csrfToken || "" } }
       );
+      if (res.data?.notice?.id) {
+        setDraftId(res.data.notice.id);
+      }
 
       // 2. Also save to legacy internship notice endpoint if targetCompanyId exists
       if (targetCompanyId) {
@@ -424,10 +525,18 @@ const InternshipNotice: React.FC = () => {
       }
 
       setIsSaved(true);
-      toast.success("Internship Notice saved successfully!");
-    } catch (error) {
+      setIsDirty(false);
+      toast.success(
+        draftId
+          ? "Internship Notice draft updated successfully!"
+          : "Internship Notice saved successfully!"
+      );
+      await fetchInternshipDrafts();
+    } catch (error: any) {
       console.error("Error creating internship notice:", error);
-      toast.error("Failed to save notice. Please check all fields.");
+      const errData = error?.response?.data;
+      const tableErr = Array.isArray(errData?.table_data) ? errData.table_data[0] : errData?.table_data;
+      toast.error(tableErr || errData?.error || errData?.detail || "Failed to save notice. Please check all fields.");
     } finally {
       setLoading(false);
     }
@@ -490,9 +599,114 @@ const InternshipNotice: React.FC = () => {
         selectedOppId={selectedOpportunity?.id}
         onClearSelection={handleClearOpportunity}
         noticeStatus={isSaved ? "DRAFT" : "NEW"}
-        isDirty={false}
+        isDirty={isDirty}
         onOpenDrafts={() => setDraftsOpen(true)}
       />
+
+      {/* ── Dedicated Saved Drafts Section ── */}
+      <Paper
+        elevation={0}
+        sx={{
+          p: 2.5,
+          mb: 3,
+          borderRadius: 3,
+          border: "1px solid #e2e8f0",
+          bgcolor: "#ffffff",
+          boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
+        }}
+      >
+        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1.5, flexWrap: "wrap", gap: 1 }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <FileText size={18} color="#2563eb" />
+            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#0f172a" }}>
+              Saved Internship Drafts ({savedDrafts.length})
+            </Typography>
+          </Box>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<RefreshCw size={14} />}
+            onClick={fetchInternshipDrafts}
+            disabled={draftsLoading}
+            sx={{ textTransform: "none", borderRadius: 2 }}
+          >
+            Refresh Drafts
+          </Button>
+        </Box>
+
+        {draftsLoading ? (
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 2 }}>
+            <CircularProgress size={18} />
+            <Typography variant="body2" sx={{ color: "#64748b" }}>
+              Loading saved internship drafts...
+            </Typography>
+          </Box>
+        ) : savedDrafts.length === 0 ? (
+          <Typography variant="body2" sx={{ color: "#64748b", py: 1 }}>
+            No saved internship notice drafts yet. Save a draft to see it listed here.
+          </Typography>
+        ) : (
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(auto-fill, minmax(300px, 1fr))" }, gap: 1.5 }}>
+            {savedDrafts.map((d) => {
+              const isActive = draftId === Number(d.id);
+              return (
+                <Paper
+                  key={d.id}
+                  elevation={0}
+                  onClick={() => handleLoadDraft(Number(d.id))}
+                  sx={{
+                    p: 1.75,
+                    borderRadius: 2,
+                    border: isActive ? "1.5px solid #2563eb" : "1px solid #e2e8f0",
+                    bgcolor: isActive ? "#eff6ff" : "#f8fafc",
+                    cursor: "pointer",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 1,
+                    "&:hover": { borderColor: "#3b82f6", bgcolor: "#f1f5f9" },
+                  }}
+                >
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 0.5, flexWrap: "wrap" }}>
+                      <Chip
+                        label={d.sr_no || `Draft #${d.id}`}
+                        size="small"
+                        sx={{ height: 20, fontSize: "11px", fontWeight: 600, bgcolor: "#dbeafe", color: "#1d4ed8" }}
+                      />
+                      {isActive && (
+                        <Chip
+                          label="Editing"
+                          size="small"
+                          color="primary"
+                          sx={{ height: 20, fontSize: "11px", fontWeight: 600 }}
+                        />
+                      )}
+                    </Box>
+                    <Typography variant="body2" noWrap sx={{ fontWeight: 700, color: "#0f172a" }}>
+                      {d.subject || d.company_name || "Untitled Internship Notice"}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: "#64748b" }}>
+                      Date: {d.date || "N/A"}
+                    </Typography>
+                  </Box>
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                    <IconButton
+                      size="small"
+                      color="error"
+                      onClick={(e) => handleDeleteDraftItem(e, d.id)}
+                      title="Delete draft"
+                    >
+                      <Trash2 size={15} />
+                    </IconButton>
+                    <ArrowRight size={16} color="#2563eb" />
+                  </Box>
+                </Paper>
+              );
+            })}
+          </Box>
+        )}
+      </Paper>
 
       {/* Step 2: Split-screen Form (45%) + Preview (55%) */}
       <Grid container spacing={2}>
@@ -735,9 +949,18 @@ const InternshipNotice: React.FC = () => {
                           <TextField
                             size="small"
                             fullWidth
+                            type="number"
                             value={row.salary}
                             onChange={(e) => handleRowChange(index, "salary", e.target.value)}
-                            placeholder="e.g. ₹20,000 / month"
+                            onKeyDown={(e) => {
+                              if (["e", "E", "+", "-"].includes(e.key)) {
+                                e.preventDefault();
+                              }
+                            }}
+                            inputProps={{ min: 0, step: "any" }}
+                            error={Boolean(stipendErrors[index])}
+                            helperText={stipendErrors[index] || ""}
+                            placeholder="e.g. 20000"
                           />
                         </TableCell>
                         <TableCell>
@@ -974,8 +1197,14 @@ const InternshipNotice: React.FC = () => {
     open={draftsOpen}
     onClose={() => setDraftsOpen(false)}
     onSelectDraft={handleLoadDraft}
+    externalDrafts={savedDrafts}
+    externalLoading={draftsLoading}
+    onDeleteExternalDraft={handleDeleteDraftItem}
     onNewNotice={() => {
       setIsSaved(false);
+      setIsDirty(false);
+      setDraftId(null);
+      setStipendErrors({});
       setFormData(defaultInitialForm());
       setTableRows([emptyInternshipRow()]);
       setSkillTags([]);

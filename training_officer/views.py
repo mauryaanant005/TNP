@@ -138,8 +138,8 @@ def get_sample_tcs_jobinar_notice(request):
         "details_heading": "The details of the Jobinar are as follows:",
         "organiser": "TCS iON",
         "topic": "Can AI Agents Be Created Without Coding?",
-        "session_date": "22nd October 2026 (Thursday)",
-        "session_time": "5:00 PM to 6:00 PM IST",
+        "session_date": "2026-10-22",
+        "session_time": "17:00",
         "mode": "Online",
         "reasons_to_attend": [
             "Discover: Understand how apps, automation, and AI agents bring ideas to life.",

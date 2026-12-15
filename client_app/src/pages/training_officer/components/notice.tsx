@@ -49,6 +49,10 @@ const formatNoticeDate = (dateStr?: string): string => {
   }
   const clean = dateStr.trim();
   if (clean.includes("/") || clean.includes(".")) return clean;
+  const isoMatch = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
   const parsed = new Date(clean);
   if (isNaN(parsed.getTime())) return clean;
   return `${parsed.getDate().toString().padStart(2, "0")}/${(parsed.getMonth() + 1)
@@ -56,12 +60,37 @@ const formatNoticeDate = (dateStr?: string): string => {
     .padStart(2, "0")}/${parsed.getFullYear()}`;
 };
 
+const formatSessionDate = (dateStr?: string): string => {
+  if (!dateStr) return "";
+  const clean = dateStr.trim();
+  const isoMatch = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!isoMatch) return clean;
+  const parsed = new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
+  if (isNaN(parsed.getTime())) return clean;
+  const day = parsed.getDate();
+  const month = parsed.toLocaleDateString("en-GB", { month: "long" });
+  const weekday = parsed.toLocaleDateString("en-GB", { weekday: "long" });
+  return `${day} ${month} ${parsed.getFullYear()} (${weekday})`;
+};
+
+const formatSessionTime = (timeStr?: string): string => {
+  if (!timeStr) return "";
+  const clean = timeStr.trim();
+  const m = clean.match(/^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/);
+  if (!m) return clean;
+  const h24 = Number(m[1]);
+  const mins = m[2];
+  const ampm = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${mins} ${ampm} IST`;
+};
+
 const parseReasonsList = (data?: string[] | string): string[] => {
   if (!data) return [];
   if (Array.isArray(data)) return data.filter((d) => Boolean(d && d.trim()));
   return data
     .split(/\r?\n/)
-    .map((l) => l.trim().replace(/^[•\-\*\s]+/, ""))
+    .map((l) => l.trim().replace(/^[•\-*\s]+/, ""))
     .filter(Boolean);
 };
 
@@ -179,13 +208,13 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(({ formData }, ref) => {
                             {formData.session_date && (
                               <tr>
                                 <td className="training-table-label">Date:</td>
-                                <td className="training-table-val">{formData.session_date}</td>
+                                <td className="training-table-val">{formatSessionDate(formData.session_date)}</td>
                               </tr>
                             )}
                             {formData.session_time && (
                               <tr>
                                 <td className="training-table-label">Time:</td>
-                                <td className="training-table-val">{formData.session_time}</td>
+                                <td className="training-table-val">{formatSessionTime(formData.session_time)}</td>
                               </tr>
                             )}
                             {formData.mode && (

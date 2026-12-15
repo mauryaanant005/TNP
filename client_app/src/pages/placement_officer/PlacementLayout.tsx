@@ -16,10 +16,27 @@ const PlacementLayout = () => {
   }, [authUser, navigate]);
   return (
     <div className="ribbon">
-      <div className="app">
+      <div
+        className="app"
+        style={{
+          marginLeft: "22%",
+          width: "calc(100% - 22%)",
+          maxWidth: "100%",
+          boxSizing: "border-box",
+        }}
+      >
         <Sidebar />
-        <main className="main-content1">
-          <Typography variant="h3" gutterBottom>
+        <main
+          className="main-content1"
+          style={{
+            width: "100%",
+            maxWidth: "100%",
+            minWidth: 0,
+            boxSizing: "border-box",
+            margin: "16px 16px 24px 0",
+          }}
+        >
+          <Typography variant="h3" gutterBottom sx={{ mb: 2 }}>
             <u>Placement Coordinator</u>
           </Typography>
           <Outlet />

@@ -1,6 +1,14 @@
 import { NavLink } from "react-router";
 import "./sidebar.css";
-import { ClipboardList } from "lucide-react";
+import {
+  BarChart3,
+  Bell,
+  ClipboardList,
+  FileSpreadsheet,
+  GitBranch,
+  GraduationCap,
+  Upload,
+} from "lucide-react";
 import { logout, redirectToProfile } from "@/utils";
 import Logo from "@/assets/img/logo.png";
 import ProfileIcon from "@/assets/img/user_profile_new.png";
@@ -13,26 +21,32 @@ const Sidebar = () => {
         <h1 className="title">TCET - TNP</h1>
       </div>
       <ul className="menu">
-        <NavLink to="/placement_officer" end className="menu-item">
+        <NavLink to="/placement_officer" end className="menu-item gap-3">
+          <BarChart3 size={20} />
           <p>Placement Statistics</p>
         </NavLink>
         <NavLink to="/placement_officer/duty-chart" className="menu-item gap-3">
           <ClipboardList size={20} />
           <p>Duty Chart</p>
         </NavLink>
-        <NavLink to="/placement_officer/placement-consolidated-report" className="menu-item">
+        <NavLink to="/placement_officer/placement-consolidated-report" className="menu-item gap-3">
+          <FileSpreadsheet size={20} />
           <p>Consolidated Report</p>
         </NavLink>
-        <NavLink to="/placement_officer/branch-wise-report" className="menu-item">
+        <NavLink to="/placement_officer/branch-wise-report" className="menu-item gap-3">
+          <GitBranch size={20} />
           <p>Branch-wise Report</p>
         </NavLink>
-        <NavLink to="/placement_officer/student-performance" className="menu-item">
+        <NavLink to="/placement_officer/student-performance" className="menu-item gap-3">
+          <GraduationCap size={20} />
           <p>Student Performance</p>
         </NavLink>
-        <NavLink to="/placement_officer/upload-historical-data" className="menu-item">
+        <NavLink to="/placement_officer/upload-historical-data" className="menu-item gap-3">
+          <Upload size={20} />
           <p>Import Historical Data</p>
         </NavLink>
         <NavLink to="/notifications" className="menu-item gap-3">
+          <Bell size={20} />
           <p>Notification</p>
         </NavLink>
       </ul>

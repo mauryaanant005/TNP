@@ -559,6 +559,12 @@
               <p class="card-subtitle">Enter your official TCET credentials</p>
             </div>
 
+            {% if csrf_error %}
+              <div class="alert-box alert-error">
+                {{ csrf_error }}
+              </div>
+            {% endif %}
+
             {% if messages %}
               {% for message in messages %}
                 <div class="alert-box {% if message.tags == 'error' %}alert-error{% else %}alert-success{% endif %}">
@@ -691,12 +697,41 @@
         return false;
       }
 
+      function getCookieValue(name) {
+        const prefix = name + '=';
+        const parts = document.cookie ? document.cookie.split(';') : [];
+        for (let i = 0; i < parts.length; i++) {
+          const item = parts[i].trim();
+          if (item.startsWith(prefix)) {
+            return decodeURIComponent(item.slice(prefix.length));
+          }
+        }
+        return null;
+      }
+
+      function syncLoginCsrfToken() {
+        const liveCsrfToken = getCookieValue('csrftoken');
+        const csrfInput = document.querySelector('form.login-form input[name="csrfmiddlewaretoken"]');
+        if (liveCsrfToken && csrfInput) {
+          csrfInput.value = liveCsrfToken;
+        }
+      }
+
       document.addEventListener('DOMContentLoaded', function () {
         const toggleBtn = document.getElementById('togglePasswordBtn');
         if (toggleBtn) {
           toggleBtn.addEventListener('click', togglePassword);
         }
+
+        syncLoginCsrfToken();
+        const loginForm = document.querySelector('form.login-form');
+        if (loginForm) {
+          loginForm.addEventListener('submit', syncLoginCsrfToken);
+        }
       });
+
+      window.addEventListener('pageshow', syncLoginCsrfToken);
+      window.addEventListener('focus', syncLoginCsrfToken);
     </script>
   </body>
 </html>

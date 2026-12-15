@@ -69,15 +69,19 @@ export function PlacementDashboard({
     });
 
   return (
-    <div className="p-4 md:p-8 space-y-6">
+    <div className="py-2 space-y-6 text-slate-900">
       {/* Header */}
-      <div className="flex flex-col md:flex-row justify-between items-center space-y-4 md:space-y-0">
-        <div className="flex w-full max-w-sm items-center space-x-2 mt-10">
+      <div className="bg-white rounded-xl border shadow-sm px-4 py-3 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
+        <div className="flex items-center gap-3">
+          <span className="text-sm font-medium text-slate-600 whitespace-nowrap">
+            Academic Batch:
+          </span>
           <Select
+            size="small"
             value={selectedBatch}
             onChange={(e) => setSelectedBatch(e.target.value)}
             displayEmpty
-            sx={{ minWidth: 200 }}
+            sx={{ minWidth: 160, bgcolor: "#f3f4f6" }}
           >
             <MenuItem value="">Select Batch</MenuItem>
             {batches.map((batch) => (
@@ -87,16 +91,20 @@ export function PlacementDashboard({
             ))}
           </Select>
         </div>
-        <div className="flex items-center space-x-4 mt-10">
+        <div className="flex flex-wrap items-center gap-3 sm:justify-end">
           {isSampleData && (
             <Chip
               label="Viewing Sample Data"
               color="warning"
+              size="small"
               variant="outlined"
             />
           )}
           {showLegacyLink && (
-            <NavLink to={'placement_old'} className={'bg-blue-600 text-white p-2 rounded'}>
+            <NavLink
+              to={"placement_old"}
+              className="inline-flex items-center justify-center rounded-md bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 transition-colors whitespace-nowrap"
+            >
               Go to Old Placement Data
             </NavLink>
           )}
@@ -137,7 +145,7 @@ export function PlacementDashboard({
 
         <DashboardCard
           title="Placements Over Time"
-          className="lg:col-span-3"
+          className="md:col-span-2 lg:col-span-3"
           loading={loading}
         >
           {data && <PlacementsTimeChart data={data.placementsOverTime} />}
@@ -145,15 +153,15 @@ export function PlacementDashboard({
 
         <DashboardCard
           title="Department Performance"
-          className="lg:col-span-3"
+          className="md:col-span-2 lg:col-span-3"
           loading={loading}
         >
           {data && <DepartmentChart data={data.departmentPerformance} />}
         </DashboardCard>
-        <div className="w-full flex gap-3 col-span-3">
+        <div className="md:col-span-2 lg:col-span-3 grid grid-cols-1 lg:grid-cols-2 gap-4">
           <DashboardCard
             title="Top 10 Job Roles"
-            className="w-full "
+            className="w-full"
             loading={loading}
           >
             {data && <TopRolesChart data={data.topJobRoles} />}
@@ -281,6 +289,7 @@ function SalaryDistributionChart({
       <XAxis dataKey="range" />
       <YAxis />
       <Tooltip />
+      <Legend />
       <Bar dataKey="count" fill="#8884d8" name="Students" />
     </BarChart>
   );
@@ -319,13 +328,25 @@ function DepartmentChart({
 }: {
   data: { department: string; total: number; placed: number }[];
 } & InjectedChartSize) {
+  const normalizedData = (data || []).map((item) => ({
+    ...item,
+    department: (item.department || "").trim() || "Unknown",
+  }));
+
   return (
-    <BarChart data={data} {...size} margin={{ top: 10, right: 20, left: 0, bottom: 10 }}>
+    <BarChart data={normalizedData} {...size} margin={{ top: 10, right: 20, left: 0, bottom: 10 }}>
       <CartesianGrid strokeDasharray="3 3" />
-      <XAxis dataKey="department" />
+      <XAxis
+        dataKey="department"
+        interval={0}
+        angle={-30}
+        textAnchor="end"
+        height={65}
+        tick={{ fontSize: 11, fill: "#334155" }}
+      />
       <YAxis />
       <Tooltip />
-      <Legend />
+      <Legend verticalAlign="top" height={32} />
       <Bar dataKey="total" fill="#82ca9d" name="Total Students" />
       <Bar dataKey="placed" fill="#8884d8" name="Placed" />
     </BarChart>
@@ -341,11 +362,11 @@ function TopRolesChart({
       data={data}
       {...size}
       layout="vertical"
-      margin={{ top: 10, right: 20, left: 0, bottom: 10 }}
+      margin={{ top: 10, right: 24, left: 8, bottom: 10 }}
     >
       <CartesianGrid strokeDasharray="3 3" />
       <XAxis type="number" />
-      <YAxis dataKey="role" type="category" width={100} tick={{ fontSize: 11 }} />
+      <YAxis dataKey="role" type="category" width={120} tick={{ fontSize: 11 }} />
       <Tooltip />
       <Bar dataKey="count" fill="#0088FE" name="Count" radius={[0, 4, 4, 0]} />
     </BarChart>
@@ -363,11 +384,11 @@ function TopRecruitersChart({
       data={data}
       {...size}
       layout="vertical"
-      margin={{ top: 10, right: 20, left: 0, bottom: 10 }}
+      margin={{ top: 10, right: 24, left: 8, bottom: 10 }}
     >
       <CartesianGrid strokeDasharray="3 3" />
       <XAxis type="number" />
-      <YAxis dataKey="company__name" type="category" width={100} tick={{ fontSize: 11 }} />
+      <YAxis dataKey="company__name" type="category" width={120} tick={{ fontSize: 11 }} />
       <Tooltip />
       <Bar dataKey="hires" fill="#00C49F" name="Hires" radius={[0, 4, 4, 0]} />
     </BarChart>

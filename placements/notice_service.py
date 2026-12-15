@@ -21,6 +21,7 @@ from django.utils import timezone
 from base.sanitize import sanitize_html
 from placements.models import (
     Company,
+    CompanyRegistration,
     Notice,
     NoticeAuditLog,
     NoticeVersion,
@@ -596,14 +597,14 @@ def get_opportunity_autofill_data(
     # Compensation / salary
     raw_salary = opp.emolument_raw.strip() if opp.emolument_raw else ""
     if is_internship:
-        # Check if the emolument is already formatted as a monthly stipend
-        is_monthly = any(m in raw_salary.lower() for m in ["/month", "/m", "pm", "per month", "stipend"])
-        if is_monthly and raw_salary:
-            salary_str = raw_salary
-        elif opp.emolument_unit == "MONTHLY_STIPEND" and opp.emolument_value:
-            salary_str = f"₹{opp.emolument_value:,.0f} / month"
+        # Store strictly numeric stipend for Internship so numeric validation passes cleanly
+        if opp.emolument_unit == "MONTHLY_STIPEND" and opp.emolument_value:
+            salary_str = str(int(opp.emolument_value)) if float(opp.emolument_value).is_integer() else str(opp.emolument_value)
+        elif raw_salary and any(m in raw_salary.lower() for m in ["/month", "/m", "pm", "per month", "stipend"]):
+            num_match = re.search(r"\d+(?:,\d+)*(?:\.\d+)?", raw_salary)
+            salary_str = num_match.group(0).replace(",", "") if num_match else ""
         else:
-            salary_str = "As per company norms"
+            salary_str = ""
     else:
         if raw_salary:
             salary_str = raw_salary
@@ -620,7 +621,10 @@ def get_opportunity_autofill_data(
         internship_reg = InternshipRegistration.objects.filter(name__iexact=company.name).first()
         if internship_reg:
             for off in Offers.objects.filter(company=internship_reg):
-                stip_val = f"₹{off.stipend:,.0f} / month" if off.stipend else salary_str
+                if off.stipend is not None and str(off.stipend).strip():
+                    stip_val = str(int(off.stipend)) if float(off.stipend).is_integer() else str(off.stipend)
+                else:
+                    stip_val = salary_str
                 pos_val = off.position or opp.designation or "Intern"
                 if "intern" not in pos_val.lower():
                     pos_val = f"{pos_val} (Intern)"
@@ -729,8 +733,8 @@ def get_opportunity_autofill_data(
         "status": "DRAFT",
         "organiser": company.name,
         "topic": opp.designation or "Can AI Agents Be Created Without Coding?",
-        "session_date": "22nd October 2026 (Thursday)",
-        "session_time": "5:00 PM to 6:00 PM IST",
+        "session_date": "2026-10-22",
+        "session_time": "17:00",
         "mode": "Online",
         "reasons_to_attend": [
             "Discover: Understand how apps, automation, and AI agents bring ideas to life.",
@@ -870,13 +874,13 @@ def save_notice_draft(user, draft_id: Optional[int], data: Dict[str, Any], ip_ad
             pass
 
     # Populate communication fields (strictly sanitized)
-    notice.subject = sanitize_text(data.get("subject", "").strip() or "Untitled Notice")
+    notice.subject = sanitize_text((data.get("subject") or "").strip() or "Untitled Notice")
     notice.date = data.get("date") or date.today().isoformat()
-    notice.intro = sanitize_text(data.get("intro", "").strip())
-    notice.about = sanitize_text(data.get("about", "").strip())
-    notice.company_registration_link = data.get("company_registration_link", "").strip()
-    notice.note = sanitize_text(data.get("note", "").strip())
-    notice.location = sanitize_text(data.get("location", "").strip())
+    notice.intro = sanitize_text((data.get("intro") or "").strip())
+    notice.about = sanitize_text((data.get("about") or "").strip())
+    notice.company_registration_link = (data.get("company_registration_link") or "").strip()
+    notice.note = sanitize_text((data.get("note") or "").strip())
+    notice.location = sanitize_text((data.get("location") or "").strip())
     notice.deadline = data.get("deadline") or None
 
     req_ntype = data.get("notice_type")
@@ -893,20 +897,20 @@ def save_notice_draft(user, draft_id: Optional[int], data: Dict[str, Any], ip_ad
 
     if notice.notice_type == "Training" or (data.get("notice_type") or "").strip().lower() in ("training", "trg"):
         custom = dict(notice.custom_data or {})
-        for k in ["organiser", "topic", "session_date", "session_time", "mode", "reasons_to_attend", "college_registration_link", "registration_callout", "registration_note"]:
+        for k in ["organiser", "topic", "session_date", "session_time", "mode", "reasons_to_attend", "college_registration_link", "registration_callout", "registration_note", "details_heading"]:
             if k in data:
                 custom[k] = data[k]
         notice.custom_data = custom
 
-    notice.sr_no = data.get("sr_no", "").strip() or generate_next_serial_number(notice.notice_type)
-    notice.to = sanitize_text(data.get("to", "").strip())
-    notice.eligibility_criteria = sanitize_text(data.get("eligibility_criteria", "").strip())
-    notice.roles = json.dumps(table_data, ensure_ascii=False) if table_data else (data.get("roles", "") or "")
-    notice.skill_required = sanitize_text(data.get("skill_required", "").strip())
-    notice.documents_to_carry = sanitize_text(data.get("documents_to_carry", "").strip())
-    notice.walk_in_interview = sanitize_text(data.get("walk_in_interview", "").strip())
-    notice.from_field = sanitize_text(data.get("from_field", "").strip())
-    notice.from_designation = sanitize_text(data.get("from_designation", "").strip())
+    notice.sr_no = (data.get("sr_no") or "").strip() or generate_next_serial_number(notice.notice_type)
+    notice.to = sanitize_text((data.get("to") or "").strip())
+    notice.eligibility_criteria = sanitize_text((data.get("eligibility_criteria") or "").strip())
+    notice.roles = json.dumps(table_data, ensure_ascii=False) if table_data else (data.get("roles") or "")
+    notice.skill_required = sanitize_text((data.get("skill_required") or "").strip())
+    notice.documents_to_carry = sanitize_text((data.get("documents_to_carry") or "").strip())
+    notice.walk_in_interview = sanitize_text((data.get("walk_in_interview") or "").strip())
+    notice.from_field = sanitize_text((data.get("from_field") or "").strip())
+    notice.from_designation = sanitize_text((data.get("from_designation") or "").strip())
     notice.updated_by = user
 
     # Extra custom properties
@@ -914,11 +918,13 @@ def save_notice_draft(user, draft_id: Optional[int], data: Dict[str, Any], ip_ad
     raw_custom = data.get("custom_data")
     if isinstance(raw_custom, dict):
         extra_custom.update(raw_custom)
+    if data.get("company_name"):
+        extra_custom["company_name"] = sanitize_text(str(data.get("company_name")))
     extra_custom.update({
         "college_registration_link": data.get("college_registration_link") or extra_custom.get("college_registration_link", ""),
         "table_data": table_data,
         "skills_list": data.get("skills_list", []),
-        "roles_responsibilities": sanitize_text(data.get("roles_responsibilities", "")),
+        "roles_responsibilities": sanitize_text(data.get("roles_responsibilities") or ""),
     })
     notice.custom_data = extra_custom
 

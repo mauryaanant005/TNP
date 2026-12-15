@@ -64,11 +64,37 @@ window.togglePassword2 = function (e) {
   return toggleNamedPassword('confirm_password', 'eyeOpenIcon2', 'eyeClosedIcon2', e);
 };
 
+function getAuthCookie(name) {
+  const prefix = name + '=';
+  const parts = document.cookie ? document.cookie.split(';') : [];
+  for (let i = 0; i < parts.length; i++) {
+    const item = parts[i].trim();
+    if (item.startsWith(prefix)) {
+      return decodeURIComponent(item.slice(prefix.length));
+    }
+  }
+  return null;
+}
+
+function syncLoginFormCsrfToken() {
+  const liveCsrfToken = getAuthCookie('csrftoken');
+  const csrfInput = document.querySelector('form.login-form input[name="csrfmiddlewaretoken"]');
+  if (liveCsrfToken && csrfInput) {
+    csrfInput.value = liveCsrfToken;
+  }
+}
+
 // Auto-attach event listeners on DOM load
 document.addEventListener('DOMContentLoaded', function () {
   const loginToggleBtn = document.getElementById('togglePasswordBtn');
   if (loginToggleBtn) {
     loginToggleBtn.addEventListener('click', togglePasswordVisibility);
+  }
+
+  syncLoginFormCsrfToken();
+  const loginForm = document.querySelector('form.login-form');
+  if (loginForm) {
+    loginForm.addEventListener('submit', syncLoginFormCsrfToken);
   }
 
   const resetBtn1 = document.getElementById('togglePasswordBtn1');
@@ -81,3 +107,6 @@ document.addEventListener('DOMContentLoaded', function () {
     resetBtn2.addEventListener('click', window.togglePassword2);
   }
 });
+
+window.addEventListener('pageshow', syncLoginFormCsrfToken);
+window.addEventListener('focus', syncLoginFormCsrfToken);

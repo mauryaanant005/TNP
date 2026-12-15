@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useRef, useState, useEffect, useMemo } from "react";
 import {
   Container,
@@ -19,7 +18,11 @@ import {
   Calendar,
   Clock,
   Layers,
+  FileText,
+  ArrowRight,
+  RefreshCw,
 } from "lucide-react";
+import { Chip, CircularProgress } from "@mui/material";
 import { api } from "@/lib/api";
 import { getCookie } from "@/utils";
 import Notice, { TrainingNoticeFormData } from "./components/notice";
@@ -31,9 +34,59 @@ import LiveInstitutionalPreview, {
 import OpportunitySearchCard, {
   OpportunityItem,
 } from "@/pages/staff/components/placement/OpportunitySearchCard";
-import SavedDraftsModal from "@/pages/staff/components/placement/SavedDraftsModal";
+import SavedDraftsModal, { DraftItem } from "@/pages/staff/components/placement/SavedDraftsModal";
 import { useReactToPrint } from "react-to-print";
 import toast from "react-hot-toast";
+
+const isValidIsoDate = (val?: string): boolean => {
+  if (!val || !val.trim()) return true;
+  const trimmed = val.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return false;
+  const [y, m, d] = trimmed.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+};
+
+const isValidTime24 = (val?: string): boolean => {
+  if (!val || !val.trim()) return true;
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(val.trim());
+};
+
+const normalizeSessionDateForInput = (val?: string): string => {
+  if (!val || !val.trim()) return "";
+  const trimmed = val.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  // Convert legacy human-readable format like "22nd October 2026 (Thursday)" if present
+  const cleaned = trimmed
+    .replace(/\([^)]*\)/g, "")
+    .replace(/(\d+)(st|nd|rd|th)/gi, "$1")
+    .trim();
+  const parsed = new Date(cleaned);
+  if (!isNaN(parsed.getTime())) {
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, "0");
+    const d = String(parsed.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  return "";
+};
+
+const normalizeSessionTimeForInput = (val?: string): string => {
+  if (!val || !val.trim()) return "";
+  const trimmed = val.trim();
+  const m24 = trimmed.match(/^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/);
+  if (m24) return `${m24[1].padStart(2, "0")}:${m24[2]}`;
+  const m12 = trimmed.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+  if (m12) {
+    let h = Number(m12[1]);
+    const mins = m12[2];
+    const ampm = m12[3].toUpperCase();
+    if (ampm === "PM" && h < 12) h += 12;
+    if (ampm === "AM" && h === 12) h = 0;
+    return `${String(h).padStart(2, "0")}:${mins}`;
+  }
+  return "";
+};
 
 const defaultInitialForm = (): TrainingNoticeFormData => ({
   srNo: `TCET/T&P/ TRG   107     of ${new Date().getFullYear()}`,
@@ -61,6 +114,10 @@ const TrainingNotice: React.FC = () => {
   const [formData, setFormData] = useState<TrainingNoticeFormData>(defaultInitialForm());
   const [newReason, setNewReason] = useState<string>("");
   const [selectedOpportunity, setSelectedOpportunity] = useState<OpportunityItem | null>(null);
+  const [draftId, setDraftId] = useState<number | null>(null);
+  const [savedDrafts, setSavedDrafts] = useState<DraftItem[]>([]);
+  const [draftsLoading, setDraftsLoading] = useState<boolean>(false);
+  const [fieldErrors, setFieldErrors] = useState<{ session_date?: string; session_time?: string }>({});
   const [isSaved, setIsSaved] = useState<boolean>(false);
   const [isDirty, setIsDirty] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
@@ -73,7 +130,22 @@ const TrainingNotice: React.FC = () => {
     pageStyle: A4_PRINT_PAGE_STYLE,
   });
 
-  // Initial next serial number on mount
+  const fetchTrainingDrafts = async () => {
+    setDraftsLoading(true);
+    try {
+      const res = await api.get("/api/staff/placement-notices/drafts/", {
+        params: { type: "Training" },
+      });
+      setSavedDrafts(Array.isArray(res.data) ? res.data : []);
+    } catch (err) {
+      console.error("Error fetching training drafts:", err);
+      setSavedDrafts([]);
+    } finally {
+      setDraftsLoading(false);
+    }
+  };
+
+  // Initial next serial number & saved drafts on mount
   useEffect(() => {
     api
       .get("/api/training_officer/notice/next-serial-number/")
@@ -99,6 +171,8 @@ const TrainingNotice: React.FC = () => {
           })
           .catch(() => {});
       });
+
+    fetchTrainingDrafts();
   }, []);
 
   const handleInputChange = (
@@ -107,6 +181,22 @@ const TrainingNotice: React.FC = () => {
     setIsDirty(true);
     setIsSaved(false);
     const { name, value } = e.target;
+    if (name === "session_date") {
+      setFieldErrors((prev) => ({
+        ...prev,
+        session_date: isValidIsoDate(value)
+          ? undefined
+          : "Session Date must be a valid date (YYYY-MM-DD).",
+      }));
+    }
+    if (name === "session_time") {
+      setFieldErrors((prev) => ({
+        ...prev,
+        session_time: isValidTime24(value)
+          ? undefined
+          : "Session Time must be a valid time (HH:MM).",
+      }));
+    }
     setFormData((prev) => ({
       ...prev,
       [name]: value,
@@ -181,8 +271,8 @@ const TrainingNotice: React.FC = () => {
         details_heading: "The details of the Jobinar are as follows:",
         organiser: compName,
         topic: topic,
-        session_date: auto.session_date || "22nd October 2026 (Thursday)",
-        session_time: auto.session_time || "5:00 PM to 6:00 PM IST",
+        session_date: normalizeSessionDateForInput(auto.session_date) || "2026-10-22",
+        session_time: normalizeSessionTimeForInput(auto.session_time) || "17:00",
         mode: auto.mode || "Online",
         reasons_to_attend:
           auto.reasons_to_attend && auto.reasons_to_attend.length > 0
@@ -217,18 +307,28 @@ const TrainingNotice: React.FC = () => {
     ) {
       setFormData(defaultInitialForm());
       setSelectedOpportunity(null);
+      setDraftId(null);
+      setFieldErrors({});
       setIsDirty(false);
       setIsSaved(false);
       toast.success("Form reset to default.");
     }
   };
 
-  const handleLoadDraft = async (draftId: number) => {
+  const handleLoadDraft = async (selectedId: number) => {
     try {
-      const res = await api.get(`/api/staff/placement-notices/drafts/${draftId}/`, {
+      const res = await api.get(`/api/staff/placement-notices/drafts/${selectedId}/`, {
         params: { type: "Training" },
       });
       const d = res.data;
+      const custom = d.custom_data || {};
+      const loadedReasons = Array.isArray(d.reasons_to_attend)
+        ? d.reasons_to_attend
+        : Array.isArray(custom.reasons_to_attend)
+          ? custom.reasons_to_attend
+          : [];
+      setDraftId(d.id || selectedId);
+      setFieldErrors({});
       setIsSaved(true);
       setIsDirty(false);
       setFormData((prev) => ({
@@ -239,32 +339,72 @@ const TrainingNotice: React.FC = () => {
         subject: d.subject || "",
         intro: d.intro || "",
         eligibility_criteria: d.eligibility_criteria || "",
-        organiser: d.organiser || "",
-        topic: d.topic || "",
-        session_date: d.session_date || "",
-        session_time: d.session_time || "",
-        mode: d.mode || "",
-        reasons_to_attend: Array.isArray(d.reasons_to_attend) ? d.reasons_to_attend : [],
-        registration_callout: d.registration_callout || "",
+        details_heading: d.details_heading || custom.details_heading || "",
+        organiser: d.organiser || custom.organiser || "",
+        topic: d.topic || custom.topic || "",
+        session_date: normalizeSessionDateForInput(d.session_date || custom.session_date || ""),
+        session_time: normalizeSessionTimeForInput(d.session_time || custom.session_time || ""),
+        mode: d.mode || custom.mode || "",
+        reasons_to_attend: loadedReasons,
+        registration_callout: d.registration_callout || custom.registration_callout || "",
         company_registration_link: d.company_registration_link || "",
-        college_registration_link: d.college_registration_link || "",
-        registration_note: d.registration_note || "",
+        college_registration_link: d.college_registration_link || custom.college_registration_link || "",
+        registration_note: d.registration_note || custom.registration_note || "",
         From: d.from_field || "(Dr. Zahir Aalam)",
         From_designation: d.from_designation || "Dean (TP&IL)",
       }));
-      toast.success("Loaded saved training draft.");
+      toast.success(`Loaded saved training draft #${d.id || selectedId}.`);
     } catch (err) {
       console.error("Error loading training draft:", err);
       toast.error("Failed to load saved draft.");
     }
   };
 
+  const handleDeleteDraftItem = async (e: React.MouseEvent, id: number | string) => {
+    e.stopPropagation();
+    if (!window.confirm("Are you sure you want to delete this training notice draft?")) return;
+    try {
+      const csrfToken = getCookie("csrftoken");
+      await api.delete(`/api/staff/placement-notices/drafts/${id}/?type=Training`, {
+        headers: { "X-CSRFToken": csrfToken || "" },
+      });
+      setSavedDrafts((prev) => prev.filter((item) => item.id !== Number(id)));
+      if (draftId === Number(id)) {
+        setDraftId(null);
+        setIsSaved(false);
+      }
+      toast.success("Training draft deleted successfully.");
+    } catch (err: unknown) {
+      const dataErr = (err as { response?: { data?: { error?: string; detail?: string } } })?.response?.data;
+      toast.error(
+        dataErr?.error ||
+          dataErr?.detail ||
+          "Failed to delete draft."
+      );
+    }
+  };
+
   const handleSaveDraft = async () => {
     if (saving) return;
+
+    const errors: { session_date?: string; session_time?: string } = {};
+    if (formData.session_date?.trim() && !isValidIsoDate(formData.session_date)) {
+      errors.session_date = "Session Date must be a valid date (YYYY-MM-DD, no alphabetic characters).";
+    }
+    if (formData.session_time?.trim() && !isValidTime24(formData.session_time)) {
+      errors.session_time = "Session Time must be a valid 24-hour time (HH:MM, no alphabetic characters).";
+    }
+    setFieldErrors(errors);
+    if (errors.session_date || errors.session_time) {
+      toast.error(errors.session_date || errors.session_time || "Invalid Session Date or Time.");
+      return;
+    }
+
     setSaving(true);
     try {
       const csrfToken = getCookie("csrftoken");
       const payload = {
+        ...(draftId ? { id: draftId } : {}),
         notice_type: "Training",
         sr_no: formData.srNo,
         date: formData.date,
@@ -272,6 +412,7 @@ const TrainingNotice: React.FC = () => {
         subject: formData.subject,
         intro: formData.intro,
         eligibility_criteria: formData.eligibility_criteria,
+        details_heading: formData.details_heading,
         organiser: formData.organiser,
         topic: formData.topic,
         session_date: formData.session_date,
@@ -286,17 +427,42 @@ const TrainingNotice: React.FC = () => {
         from_designation: formData.From_designation,
       };
 
-      await api.post("/api/staff/placement-notices/drafts/", payload, {
+      const res = await api.post("/api/staff/placement-notices/drafts/", payload, {
         headers: { "X-CSRFToken": csrfToken || "" },
       });
+      if (res.data?.notice?.id) {
+        setDraftId(res.data.notice.id);
+      }
       setIsSaved(true);
       setIsDirty(false);
-      toast.success("Training notice draft saved successfully!");
-    } catch (err: any) {
+      toast.success(
+        draftId
+          ? "Training notice draft updated successfully!"
+          : "Training notice draft saved successfully!"
+      );
+      await fetchTrainingDrafts();
+    } catch (err: unknown) {
       console.error("Error saving training draft:", err);
+      const dataErr = (err as {
+        response?: {
+          data?: {
+            session_date?: string | string[];
+            session_time?: string | string[];
+            error?: string;
+            detail?: string;
+          };
+        };
+      })?.response?.data;
+      const dateErr = Array.isArray(dataErr?.session_date) ? dataErr.session_date[0] : dataErr?.session_date;
+      const timeErr = Array.isArray(dataErr?.session_time) ? dataErr.session_time[0] : dataErr?.session_time;
+      if (dateErr || timeErr) {
+        setFieldErrors({ session_date: dateErr, session_time: timeErr });
+      }
       toast.error(
-        err?.response?.data?.error ||
-          err?.response?.data?.detail ||
+        dateErr ||
+          timeErr ||
+          dataErr?.error ||
+          dataErr?.detail ||
           "Failed to save training notice draft."
       );
     } finally {
@@ -341,6 +507,111 @@ const TrainingNotice: React.FC = () => {
           searchPlaceholder="Search company, training partner, topic (e.g. TCS iON, AWS, AI Agents, 2026)..."
         />
       </Box>
+
+      {/* ── Dedicated Saved Drafts Section ── */}
+      <Paper
+        elevation={0}
+        sx={{
+          p: 2.5,
+          mb: 3,
+          borderRadius: 3,
+          border: "1px solid #e2e8f0",
+          bgcolor: "#ffffff",
+          boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
+        }}
+      >
+        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1.5, flexWrap: "wrap", gap: 1 }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <FileText size={18} color="#2563eb" />
+            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#0f172a" }}>
+              Saved Drafts ({savedDrafts.length})
+            </Typography>
+          </Box>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<RefreshCw size={14} />}
+            onClick={fetchTrainingDrafts}
+            disabled={draftsLoading}
+            sx={{ textTransform: "none", borderRadius: 2 }}
+          >
+            Refresh Drafts
+          </Button>
+        </Box>
+
+        {draftsLoading ? (
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 2 }}>
+            <CircularProgress size={18} />
+            <Typography variant="body2" sx={{ color: "#64748b" }}>
+              Loading saved training drafts...
+            </Typography>
+          </Box>
+        ) : savedDrafts.length === 0 ? (
+          <Typography variant="body2" sx={{ color: "#64748b", py: 1 }}>
+            No saved training notice drafts yet. Click Save Draft on the preview panel to save your progress.
+          </Typography>
+        ) : (
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(auto-fill, minmax(300px, 1fr))" }, gap: 1.5 }}>
+            {savedDrafts.map((d) => {
+              const isActive = draftId === Number(d.id);
+              return (
+                <Paper
+                  key={d.id}
+                  elevation={0}
+                  onClick={() => handleLoadDraft(Number(d.id))}
+                  sx={{
+                    p: 1.75,
+                    borderRadius: 2,
+                    border: isActive ? "1.5px solid #2563eb" : "1px solid #e2e8f0",
+                    bgcolor: isActive ? "#eff6ff" : "#f8fafc",
+                    cursor: "pointer",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 1,
+                    "&:hover": { borderColor: "#3b82f6", bgcolor: "#f1f5f9" },
+                  }}
+                >
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 0.5, flexWrap: "wrap" }}>
+                      <Chip
+                        label={d.sr_no || `Draft #${d.id}`}
+                        size="small"
+                        sx={{ height: 20, fontSize: "11px", fontWeight: 600, bgcolor: "#dbeafe", color: "#1d4ed8" }}
+                      />
+                      {isActive && (
+                        <Chip
+                          label="Editing"
+                          size="small"
+                          color="primary"
+                          sx={{ height: 20, fontSize: "11px", fontWeight: 600 }}
+                        />
+                      )}
+                    </Box>
+                    <Typography variant="body2" noWrap sx={{ fontWeight: 700, color: "#0f172a" }}>
+                      {d.subject || "Untitled Training Notice"}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: "#64748b" }}>
+                      Date: {d.date || "N/A"}
+                    </Typography>
+                  </Box>
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                    <IconButton
+                      size="small"
+                      color="error"
+                      onClick={(e) => handleDeleteDraftItem(e, d.id)}
+                      title="Delete draft"
+                    >
+                      <Trash2 size={15} />
+                    </IconButton>
+                    <ArrowRight size={16} color="#2563eb" />
+                  </Box>
+                </Paper>
+              );
+            })}
+          </Box>
+        )}
+      </Paper>
 
       {/* ── Form Editor (45%) & Live Preview (55%) ── */}
       <Grid container spacing={2}>
@@ -464,22 +735,28 @@ const TrainingNotice: React.FC = () => {
                 <TextField
                   label="Session Date"
                   name="session_date"
+                  type="date"
                   value={formData.session_date || ""}
                   onChange={handleInputChange}
                   fullWidth
                   size="small"
-                  placeholder="22nd October 2026 (Thursday)"
+                  InputLabelProps={{ shrink: true }}
+                  error={Boolean(fieldErrors.session_date)}
+                  helperText={fieldErrors.session_date || "Select valid date (YYYY-MM-DD)"}
                 />
               </Grid>
               <Grid item xs={12} sm={6}>
                 <TextField
                   label="Session Time"
                   name="session_time"
+                  type="time"
                   value={formData.session_time || ""}
                   onChange={handleInputChange}
                   fullWidth
                   size="small"
-                  placeholder="5:00 PM to 6:00 PM IST"
+                  InputLabelProps={{ shrink: true }}
+                  error={Boolean(fieldErrors.session_time)}
+                  helperText={fieldErrors.session_time || "Select valid time (HH:MM)"}
                 />
               </Grid>
               <Grid item xs={12}>
@@ -666,9 +943,14 @@ const TrainingNotice: React.FC = () => {
         open={draftsOpen}
         onClose={() => setDraftsOpen(false)}
         onSelectDraft={handleLoadDraft}
+        externalDrafts={savedDrafts}
+        externalLoading={draftsLoading}
+        onDeleteExternalDraft={handleDeleteDraftItem}
         onNewNotice={() => {
           setFormData(defaultInitialForm());
           setSelectedOpportunity(null);
+          setDraftId(null);
+          setFieldErrors({});
           setIsDirty(false);
           setIsSaved(false);
         }}
