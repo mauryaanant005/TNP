@@ -37,6 +37,7 @@
   min-width: 210mm;
   min-height: 297mm;
   box-sizing: border-box;
+  padding-bottom: 5mm;
   page: tcet-notice;
 
   /* Internal spacing: 0 at top for header bleed, body and footer padded internally */
@@ -659,6 +660,8 @@
     padding: 0 !important;
     border: none !important;
     vertical-align: bottom !important;
+    height: 27mm !important;
+    min-height: 27mm !important;
   }
 
   .notice-page-tbody {
@@ -824,14 +827,19 @@
     break-inside: avoid !important;
   }
 
-  /* Footer stays inside tfoot (table-footer-group) so it never overlaps content */
+  /* Permanently anchored 5mm from bottom of EVERY physical A4 page; tfoot reserves 27mm so content never overlaps */
   .notice-footer-fixed {
-    position: static !important;
+    position: fixed !important;
+    bottom: 5mm !important;
+    left: 0 !important;
+    right: 0 !important;
     width: 100% !important;
     box-sizing: border-box !important;
     padding: 0 !important;
     margin: 0 !important;
     display: block !important;
+    background: #ffffff !important;
+    z-index: 20 !important;
   }
 
   .footer-image {

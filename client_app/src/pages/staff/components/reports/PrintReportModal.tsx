@@ -47,13 +47,19 @@ export const PrintReportModal: React.FC<Props> = ({
     documentTitle: `TCET_Placement_Report_${report.program}_${report.batch}_${viewMode}`,
     pageStyle: `
       @page {
-        size: A4 landscape;
+        size: A4 portrait;
+        margin: 10mm !important;
+      }
+      @page tcet-report {
+        size: A4 portrait;
         margin: 10mm !important;
       }
       @media print {
         html, body {
           margin: 0 !important;
           padding: 0 !important;
+          width: auto !important;
+          height: auto !important;
           background: #ffffff !important;
           -webkit-print-color-adjust: exact !important;
           print-color-adjust: exact !important;
@@ -82,7 +88,7 @@ export const PrintReportModal: React.FC<Props> = ({
               Print Preview — {report.program} ({report.batch} Batch)
             </h3>
             <p className="text-[11px] text-blue-100">
-              Official A4 Landscape Printable Output (including Statistical Charts)
+              Official A4 Portrait Printable Output (including Statistical Charts)
             </p>
           </div>
         </div>
@@ -133,10 +139,10 @@ export const PrintReportModal: React.FC<Props> = ({
       </div>
 
       {/* Scrollable Preview Sheet Surface */}
-      <div className="flex-1 overflow-y-auto bg-slate-200 p-6">
+      <div className="flex-1 overflow-auto bg-slate-200 p-6">
         <div
           ref={printAreaRef}
-          className="mx-auto max-w-[1280px] space-y-6 bg-white p-6 text-slate-900 shadow-xl print-only-container"
+          className="mx-auto w-[210mm] min-h-[297mm] space-y-5 bg-white p-[10mm] text-slate-900 shadow-xl print-only-container box-border"
         >
           {(viewMode === "report" || viewMode === "all") && (
             <div>
