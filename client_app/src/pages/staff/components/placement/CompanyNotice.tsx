@@ -2,6 +2,7 @@
 import { useRef } from "react";
 import { Container, TextField, Button, Grid, Stack } from "@mui/material";
 import Notice from "./notice_preview";
+import { NOTICE_PRINT_PAGE_STYLE } from "../../../placement_officer/components/printConfig";
 import { useReactToPrint } from "react-to-print";
 import { FormDataType } from "../../placement_company";
 interface Props {
@@ -12,7 +13,10 @@ interface Props {
 const CompanyNotice = ({ formData, setFormData }: Props) => {
   const contentRef = useRef<HTMLDivElement>(null);
 
-  const reactToPrintFn = useReactToPrint({ contentRef });
+  const reactToPrintFn = useReactToPrint({
+    contentRef,
+    pageStyle: NOTICE_PRINT_PAGE_STYLE,
+  });
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>

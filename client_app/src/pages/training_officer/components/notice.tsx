@@ -98,14 +98,6 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(({ formData }, ref) => {
             </tr>
           </thead>
 
-          <tfoot className="notice-page-tfoot">
-            <tr>
-              <td>
-                <div className="notice-footer-spacer" />
-              </td>
-            </tr>
-          </tfoot>
-
           <tbody className="notice-page-tbody">
             <tr>
               <td>
@@ -334,12 +326,17 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(({ formData }, ref) => {
               </td>
             </tr>
           </tbody>
-        </table>
 
-        {/* Fixed Footer Image */}
-        <div className="notice-footer-fixed">
-          <img src={noticeFooter} alt="Footer" className="footer-image" />
-        </div>
+          <tfoot className="notice-page-tfoot">
+            <tr>
+              <td>
+                <div className="notice-footer-fixed">
+                  <img src={noticeFooter} alt="Footer" className="footer-image" />
+                </div>
+              </td>
+            </tr>
+          </tfoot>
+        </table>
       </div>
     </div>
   );

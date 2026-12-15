@@ -11,8 +11,9 @@
   background: white;
   padding: 10mm;
   box-sizing: border-box;
-  page-break-after: always;
   font-family: Arial, Helvetica, sans-serif !important;
+  display: flex;
+  flex-direction: column;
 }
 
 /* Constant Institutional Metadata Top Block */
@@ -216,7 +217,7 @@
 @media print {
   @page {
     size: A4 portrait;
-    margin: 8mm 12mm 8mm 12mm;
+    margin: 0;
   }
   body {
     margin: 0 !important;
@@ -231,20 +232,21 @@
   }
   .notice-container {
     width: 100% !important;
-    max-width: 100% !important;
+    max-width: 210mm !important;
     min-height: auto !important;
-    margin: 0 !important;
-    padding: 0 !important;
+    margin: 0 auto !important;
+    padding: 6mm 10mm !important;
     box-shadow: none !important;
     font-size: 9.5pt !important;
     line-height: 1.35 !important;
+    display: block !important;
   }
   .header-image {
     display: block !important;
-    width: 100% !important;
-    max-width: 100% !important;
+    width: calc(100% + 20mm) !important;
+    max-width: none !important;
     height: auto !important;
-    margin: 0 !important;
+    margin: -6mm -10mm 4pt -10mm !important;
     object-fit: contain !important;
   }
   .notice-title {

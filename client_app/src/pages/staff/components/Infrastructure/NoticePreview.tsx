@@ -89,14 +89,6 @@ const NoticePreview = React.forwardRef<
             </tr>
           </thead>
 
-          <tfoot className="notice-page-tfoot">
-            <tr>
-              <td>
-                <div className="notice-footer-spacer" />
-              </td>
-            </tr>
-          </tfoot>
-
           <tbody className="notice-page-tbody">
             <tr>
               <td>
@@ -418,12 +410,18 @@ const NoticePreview = React.forwardRef<
               </td>
             </tr>
           </tbody>
-        </table>
 
-        {/* TCET Institutional Footer (fixed to bottom on print) */}
-        <div className="notice-footer-fixed">
-          <img src={noticeFooter} alt="Footer" className="footer-image" />
-        </div>
+          <tfoot className="notice-page-tfoot">
+            <tr>
+              <td>
+                {/* TCET Institutional Footer (repeats cleanly at bottom of every page in print) */}
+                <div className="notice-footer-fixed">
+                  <img src={noticeFooter} alt="Footer" className="footer-image" />
+                </div>
+              </td>
+            </tr>
+          </tfoot>
+        </table>
       </div>
     </div>
   );

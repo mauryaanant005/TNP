@@ -34,6 +34,7 @@ import {
 import { api } from "@/lib/api";
 import { getCookie } from "../../../utils";
 import Notice, { NoticeData, NoticeTableRow } from "../../placement_officer/components/notice";
+import { NOTICE_PRINT_PAGE_STYLE } from "../../placement_officer/components/printConfig";
 import toast from "react-hot-toast";
 import { useReactToPrint } from "react-to-print";
 
@@ -90,7 +91,10 @@ const PlacementNotice: React.FC = () => {
 
   // Printing & Live Preview Ref
   const contentRef = useRef<HTMLDivElement>(null);
-  const reactPrintFn = useReactToPrint({ contentRef });
+  const reactPrintFn = useReactToPrint({
+    contentRef,
+    pageStyle: NOTICE_PRINT_PAGE_STYLE,
+  });
 
   // Initial next serial number on mount
   useEffect(() => {

@@ -197,15 +197,6 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(
               </tr>
             </thead>
 
-            <tfoot className="notice-page-tfoot">
-              <tr>
-                <td>
-                  {/* Height reservation for fixed bottom footer on every page */}
-                  <div className="notice-footer-spacer" />
-                </td>
-              </tr>
-            </tfoot>
-
             <tbody className="notice-page-tbody">
               <tr>
                 <td>
@@ -417,12 +408,18 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(
                 </td>
               </tr>
             </tbody>
-          </table>
 
-          {/* 18. TCET Institutional Footer Image (Anchored to bottom on every page in print) */}
-          <div className="notice-footer-fixed">
-            <img src={noticeFooter} alt="Footer" className="footer-image" />
-          </div>
+            <tfoot className="notice-page-tfoot">
+              <tr>
+                <td>
+                  {/* 18. TCET Institutional Footer Image (Repeats cleanly at bottom of every page) */}
+                  <div className="notice-footer-fixed">
+                    <img src={noticeFooter} alt="Footer" className="footer-image" />
+                  </div>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
       </div>
     );

@@ -696,13 +696,29 @@
   width: 100%;
   border-collapse: collapse;
   border: none;
-  flex: 1 0 auto;
-  display: block;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .dc-print-layout-table > thead,
-.dc-print-layout-table > tbody,
-.dc-print-layout-table > tfoot,
+.dc-print-layout-table > tfoot {
+  display: block;
+  width: 100%;
+  flex: 0 0 auto;
+}
+
+.dc-print-layout-table > tfoot {
+  margin-top: auto;
+}
+
+.dc-print-layout-table > tbody {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+}
+
 .dc-print-layout-table > thead > tr,
 .dc-print-layout-table > tbody > tr,
 .dc-print-layout-table > tfoot > tr,
@@ -779,23 +795,20 @@
     border: none !important;
     margin: 0 auto !important;
     padding: 0 !important;
-    width: 210mm !important;
-    max-width: 100% !important;
+    width: 100% !important;
+    max-width: 210mm !important;
     min-height: unset !important;
     position: relative !important;
     display: block !important;
+    overflow: visible !important;
   }
 
-  /* Fixed institutional header repeated at top of EVERY page — full width matching Placement header */
+  /* Header inside thead repeats cleanly on top of EVERY page */
   .dc-header-wrapper {
-    position: fixed !important;
-    top: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
+    position: static !important;
     width: 100% !important;
     padding: 0 !important;
-    margin: 0 !important;
-    z-index: 9999 !important;
+    margin: 0 0 2mm 0 !important;
     display: block !important;
     background: #ffffff !important;
     box-sizing: border-box !important;
@@ -809,16 +822,12 @@
     margin: 0 !important;
   }
 
-  /* Fixed institutional footer anchored at bottom of EVERY page */
+  /* Footer inside tfoot repeats cleanly at bottom of EVERY page without overlap */
   .dc-footer-wrapper {
-    position: fixed !important;
-    bottom: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
+    position: static !important;
     width: 100% !important;
-    padding: 0 12mm 8mm 12mm !important;
+    padding: 2mm 12mm 0 12mm !important;
     margin: 0 !important;
-    z-index: 9999 !important;
     display: block !important;
     background: #ffffff !important;
     box-sizing: border-box !important;
@@ -826,6 +835,7 @@
 
   .dc-footer-img {
     width: 100% !important;
+    max-width: 100% !important;
     height: auto !important;
     display: block !important;
   }
@@ -853,24 +863,25 @@
     display: table-row-group !important;
   }
 
+  .dc-print-layout-table > thead > tr,
+  .dc-print-layout-table > tbody > tr,
+  .dc-print-layout-table > tfoot > tr {
+    display: table-row !important;
+  }
+
   .dc-print-layout-table > thead > tr > td,
   .dc-print-layout-table > tbody > tr > td,
   .dc-print-layout-table > tfoot > tr > td {
+    display: table-cell !important;
     border: none !important;
     padding: 0 !important;
     margin: 0 !important;
   }
 
-  .dc-header-spacer {
-    display: block !important;
-    height: 48mm !important;
-    visibility: hidden !important;
-  }
-
+  .dc-header-spacer,
   .dc-footer-spacer {
-    display: block !important;
-    height: 28mm !important;
-    visibility: hidden !important;
+    display: none !important;
+    height: 0 !important;
   }
 
   .dc-content-body {

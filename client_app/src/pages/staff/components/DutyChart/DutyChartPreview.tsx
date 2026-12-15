@@ -120,27 +120,18 @@ export const DutyChartPreview = React.forwardRef<HTMLDivElement, DutyChartPrevie
             <img src={logoWatermark} alt="" className="dc-watermark-img" />
           </div>
 
-          {/* Official TCET Header Image (Fixed at top of every page in print) */}
-          <div className="dc-header-wrapper">
-            <img src={headerImage} alt="TCET Header" className="dc-header-img" />
-          </div>
-
-          {/* Outer Layout Table for bulletproof multi-page print header/footer reservation */}
+          {/* Outer Layout Table for multi-page print header/footer reservation */}
           <table className="dc-print-layout-table">
             <thead>
               <tr>
                 <td>
-                  <div className="dc-header-spacer" />
+                  {/* Official TCET Header Image (Repeats cleanly at top of every page in print) */}
+                  <div className="dc-header-wrapper">
+                    <img src={headerImage} alt="TCET Header" className="dc-header-img" />
+                  </div>
                 </td>
               </tr>
             </thead>
-            <tfoot>
-              <tr>
-                <td>
-                  <div className="dc-footer-spacer" />
-                </td>
-              </tr>
-            </tfoot>
             <tbody>
               <tr>
                 <td>
@@ -294,12 +285,17 @@ export const DutyChartPreview = React.forwardRef<HTMLDivElement, DutyChartPrevie
                 </td>
               </tr>
             </tbody>
+            <tfoot>
+              <tr>
+                <td>
+                  {/* Official TCET Footer Image (Repeats cleanly at bottom of every page in print) */}
+                  <div className="dc-footer-wrapper">
+                    <img src={footerImage} alt="TCET Footer" className="dc-footer-img" />
+                  </div>
+                </td>
+              </tr>
+            </tfoot>
           </table>
-
-          {/* Official TCET Footer Image (Fixed at bottom of every page in print, bottom of sheet on screen) */}
-          <div className="dc-footer-wrapper">
-            <img src={footerImage} alt="TCET Footer" className="dc-footer-img" />
-          </div>
         </div>
       </div>
     );

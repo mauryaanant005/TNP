@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import Notice, { NoticeData, NoticeTableRow } from "../placement_officer/components/notice";
+import { NOTICE_PRINT_PAGE_STYLE } from "../placement_officer/components/printConfig";
 import OpportunitySearchCard, { OpportunityItem } from "@/pages/staff/components/placement/OpportunitySearchCard";
 import { getCookie } from "../../utils";
 import toast from "react-hot-toast";
@@ -84,7 +85,10 @@ const InternshipNotice: React.FC = () => {
 
   // Printing & Live Preview Ref
   const contentRef = useRef<HTMLDivElement>(null);
-  const reactPrintFn = useReactToPrint({ contentRef });
+  const reactPrintFn = useReactToPrint({
+    contentRef,
+    pageStyle: NOTICE_PRINT_PAGE_STYLE,
+  });
   const csrfToken = getCookie("csrftoken");
 
   // Fetch initial next institutional serial number & company list on mount

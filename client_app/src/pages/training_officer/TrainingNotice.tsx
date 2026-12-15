@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import Notice, { TrainingNoticeFormData } from "./components/notice";
+import { NOTICE_PRINT_PAGE_STYLE } from "@/pages/placement_officer/components/printConfig";
 import OpportunitySearchCard, {
   OpportunityItem,
 } from "@/pages/staff/components/placement/OpportunitySearchCard";
@@ -61,7 +62,10 @@ const TrainingNotice: React.FC = () => {
 
   // Printing ref
   const contentRef = useRef<HTMLDivElement>(null);
-  const reactPrintFn = useReactToPrint({ contentRef });
+  const reactPrintFn = useReactToPrint({
+    contentRef,
+    pageStyle: NOTICE_PRINT_PAGE_STYLE,
+  });
 
   // Initial next serial number on mount
   useEffect(() => {
