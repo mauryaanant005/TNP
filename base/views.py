@@ -4,6 +4,9 @@ from django.contrib.auth.decorators import login_required
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.contrib import messages
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
+import re
 from django.template.loader import render_to_string
 from django.utils.html import strip_tags
 from django.conf import settings
@@ -122,22 +125,49 @@ def send_otp_email(user, raw_otp):
 # API Endpoints for Password Reset Workflow (React SPA)
 # ---------------------------------------------------------------------------
 
+EMAIL_FORMAT_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
+
+
+def _validate_and_find_reset_user(raw_email):
+    """Validate email format and confirm a matching registered User exists."""
+    email = (raw_email or "").strip().lower()
+    if not email:
+        return None, None, "Email address is required.", status.HTTP_400_BAD_REQUEST
+
+    if not EMAIL_FORMAT_RE.match(email):
+        return None, None, "Please enter a valid email address.", status.HTTP_400_BAD_REQUEST
+
+    try:
+        validate_email(email)
+    except DjangoValidationError:
+        return None, None, "Please enter a valid email address.", status.HTTP_400_BAD_REQUEST
+
+    user = User.objects.filter(email__iexact=email).first()
+    if not user:
+        return (
+            None,
+            None,
+            "Your email address is not registered in our database.",
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    return user.email.lower(), user, None, None
+
+
 @never_cache
 @ratelimit(key="post:email", rate="3/h", method="POST", block=True)
 @ratelimit(key="ip", rate="60/h", method="POST", block=True)
 def password_reset_request(request):
     if request.method == "POST":
-        email = request.POST.get("email", "").strip().lower()
-        try:
-            user = User.objects.get(email=email)
-            otp_obj, raw_otp = UserOTP.create_otp_for_user(user, ttl_seconds=120)
-            send_otp_email(user, raw_otp)
-        except User.DoesNotExist:
-            pass
+        email, user, err_msg, _ = _validate_and_find_reset_user(request.POST.get("email", ""))
+        if err_msg:
+            messages.error(request, err_msg)
+            return redirect(f"{settings.CLIENT_URL}/forgot-password")
+
+        otp_obj, raw_otp = UserOTP.create_otp_for_user(user, ttl_seconds=120)
+        send_otp_email(user, raw_otp)
         request.session["email"] = email
-        messages.success(
-            request, "If an account with that email exists, an OTP has been sent."
-        )
+        messages.success(request, "A 6-digit OTP has been sent to your registered email.")
         return redirect(f"{settings.CLIENT_URL}/verify-otp")
 
     return redirect(f"{settings.CLIENT_URL}/forgot-password")
@@ -205,42 +235,38 @@ def password_reset_confirm(request):
 def api_password_reset_request(request):
     """
     POST /auth/api/password_reset/request/
-    Initiates password recovery. Generates a secure 2-minute 6-digit OTP and emails it.
+    Initiates password recovery. Validates email format and database membership,
+    then generates a secure 2-minute 6-digit OTP and emails it.
     """
-    email = request.data.get("email", "").strip().lower()
-    if not email:
-        return Response({"error": "Email address is required."}, status=status.HTTP_400_BAD_REQUEST)
+    email, user, err_msg, err_status = _validate_and_find_reset_user(
+        request.data.get("email", "")
+    )
+    if err_msg:
+        return Response({"error": err_msg}, status=err_status)
 
-    try:
-        user = User.objects.get(email=email)
-        # Check active OTP cooldown
-        latest_otp = UserOTP.objects.filter(user=user, is_used=False).order_by("-created_at").first()
-        if latest_otp and not latest_otp.is_expired():
-            remaining = int((latest_otp.expires_at - timezone.now()).total_seconds())
-            if remaining > 0:
-                # Return active timer status
-                return Response(
-                    {
-                        "status": "otp_sent",
-                        "email": email,
-                        "expires_in_seconds": remaining,
-                        "cooldown_seconds": remaining,
-                        "message": f"An active OTP was already sent. Please wait {remaining} seconds before requesting again.",
-                    },
-                    status=status.HTTP_200_OK,
-                )
-
-        otp_obj, raw_otp = UserOTP.create_otp_for_user(user, ttl_seconds=120)
-        sent, err = send_otp_email(user, raw_otp)
-        if not sent:
-            logger.error(f"SMTP delivery failed for {user.email}: {err}")
+    latest_otp = UserOTP.objects.filter(user=user, is_used=False).order_by("-created_at").first()
+    if latest_otp and not latest_otp.is_expired():
+        remaining = int((latest_otp.expires_at - timezone.now()).total_seconds())
+        if remaining > 0:
             return Response(
-                {"error": f"Failed to send email via SMTP ({err}). Please configure a valid Gmail App Password in .env."},
-                status=status.HTTP_400_BAD_REQUEST,
+                {
+                    "status": "otp_sent",
+                    "email": email,
+                    "expires_in_seconds": remaining,
+                    "cooldown_seconds": remaining,
+                    "message": f"An active OTP was already sent. Please wait {remaining} seconds before requesting again.",
+                },
+                status=status.HTTP_200_OK,
             )
-    except User.DoesNotExist:
-        # Uniform timing response to prevent email enumeration
-        pass
+
+    otp_obj, raw_otp = UserOTP.create_otp_for_user(user, ttl_seconds=120)
+    sent, err = send_otp_email(user, raw_otp)
+    if not sent:
+        logger.error(f"SMTP delivery failed for {user.email}: {err}")
+        return Response(
+            {"error": f"Failed to send email via SMTP ({err}). Please configure a valid Gmail App Password in .env."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     return Response(
         {
@@ -248,7 +274,7 @@ def api_password_reset_request(request):
             "email": email,
             "expires_in_seconds": 120,
             "cooldown_seconds": 120,
-            "message": "If an account with that email exists, an OTP has been sent.",
+            "message": "A 6-digit verification code has been sent to your email address.",
         },
         status=status.HTTP_200_OK,
     )
@@ -265,33 +291,31 @@ def api_password_reset_resend_otp(request):
     POST /auth/api/password_reset/resend_otp/
     Resends OTP after cooldown expires. Invalidates previous OTP and restarts 2-min timer.
     """
-    email = request.data.get("email", "").strip().lower()
-    if not email:
-        return Response({"error": "Email address is required."}, status=status.HTTP_400_BAD_REQUEST)
+    email, user, err_msg, err_status = _validate_and_find_reset_user(
+        request.data.get("email", "")
+    )
+    if err_msg:
+        return Response({"error": err_msg}, status=err_status)
 
-    try:
-        user = User.objects.get(email=email)
-        latest_otp = UserOTP.objects.filter(user=user, is_used=False).order_by("-created_at").first()
-        if latest_otp and not latest_otp.is_expired():
-            remaining = int((latest_otp.expires_at - timezone.now()).total_seconds())
-            if remaining > 0:
-                return Response(
-                    {
-                        "error": f"Please wait {remaining} seconds before requesting a new OTP.",
-                        "remaining_seconds": remaining,
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-        otp_obj, raw_otp = UserOTP.create_otp_for_user(user, ttl_seconds=120)
-        sent, err = send_otp_email(user, raw_otp)
-        if not sent:
+    latest_otp = UserOTP.objects.filter(user=user, is_used=False).order_by("-created_at").first()
+    if latest_otp and not latest_otp.is_expired():
+        remaining = int((latest_otp.expires_at - timezone.now()).total_seconds())
+        if remaining > 0:
             return Response(
-                {"error": f"Failed to deliver OTP email: {err}"},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                {
+                    "error": f"Please wait {remaining} seconds before requesting a new OTP.",
+                    "remaining_seconds": remaining,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
             )
-    except User.DoesNotExist:
-        pass
+
+    otp_obj, raw_otp = UserOTP.create_otp_for_user(user, ttl_seconds=120)
+    sent, err = send_otp_email(user, raw_otp)
+    if not sent:
+        return Response(
+            {"error": f"Failed to deliver OTP email: {err}"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
     return Response(
         {

@@ -6,6 +6,8 @@ import { SERVER_URL } from "@/constant";
 import toast from "react-hot-toast";
 import { AuthLayout } from "@/components/AuthLayout";
 
+const EMAIL_FORMAT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 const ForgotPassword = () => {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
@@ -14,8 +16,11 @@ const ForgotPassword = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !email.includes("@")) {
-      setErrorMsg("Please enter a valid email address.");
+    const cleanedEmail = email.trim().toLowerCase();
+    if (!cleanedEmail || !EMAIL_FORMAT_REGEX.test(cleanedEmail)) {
+      const msg = "Please enter a valid email address (e.g. student@tcetmumbai.in).";
+      setErrorMsg(msg);
+      toast.error(msg);
       return;
     }
 
@@ -25,7 +30,7 @@ const ForgotPassword = () => {
     try {
       const response = await api.post(
         "/auth/api/password_reset/request/",
-        { email },
+        { email: cleanedEmail },
         {
           withCredentials: true,
         }
@@ -37,7 +42,7 @@ const ForgotPassword = () => {
       // Navigate to verify OTP page with state
       navigate("/verify-otp", {
         state: {
-          email,
+          email: cleanedEmail,
           expires_in: expires_in_seconds || 120,
           cooldown: cooldown_seconds || 120,
         },
@@ -67,7 +72,7 @@ const ForgotPassword = () => {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div>
           <label
             htmlFor="email-input"
@@ -83,12 +88,22 @@ const ForgotPassword = () => {
               id="email-input"
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
               placeholder="e.g. student@tcetmumbai.in"
               required
               disabled={loading}
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 py-3 pl-10 pr-4 text-sm font-medium text-slate-900 placeholder-slate-500 transition focus:border-[#153f74] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#153f74]/20 disabled:bg-slate-100"
-              style={{ backgroundColor: "#f8fafc", color: "#0f172a", borderColor: "#cbd5e1" }}
+              className="w-full rounded-xl py-3 pl-10 pr-4 text-sm font-medium placeholder-slate-500 transition focus:outline-none focus:ring-2 focus:ring-[#153f74]/20 disabled:bg-slate-100"
+              style={{
+                backgroundColor: "#f8fafc",
+                color: "#0f172a",
+                borderWidth: "1px",
+                borderStyle: "solid",
+                borderColor: errorMsg ? "#f43f5e" : "#cbd5e1",
+                boxSizing: "border-box",
+              }}
             />
           </div>
         </div>
@@ -98,7 +113,12 @@ const ForgotPassword = () => {
           type="submit"
           disabled={loading}
           className="w-full mt-2 flex items-center justify-center gap-2 rounded-xl bg-[#153f74] py-3 text-sm font-bold text-white shadow-md shadow-[#153f74]/20 transition hover:bg-[#0f2e55] active:scale-[0.99] disabled:opacity-70 cursor-pointer"
-          style={{ backgroundColor: "#153f74", color: "#ffffff" }}
+          style={{
+            backgroundColor: "#153f74",
+            color: "#ffffff",
+            border: "none",
+            outline: "none",
+          }}
         >
           {loading ? (
             <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />

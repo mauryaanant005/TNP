@@ -173,7 +173,14 @@ const VerifyOTP = () => {
               onKeyDown={(e) => handleKeyDown(idx, e)}
               onPaste={handlePaste}
               className="h-12 w-11 sm:h-14 sm:w-12 text-center text-lg sm:text-xl font-extrabold rounded-xl border-2 border-slate-300 bg-slate-50 text-slate-900 outline-none transition focus:border-[#153f74] focus:bg-white focus:ring-2 focus:ring-[#153f74]/20"
-              style={{ backgroundColor: "#f8fafc", color: "#0f172a", borderColor: "#cbd5e1" }}
+              style={{
+                backgroundColor: "#f8fafc",
+                color: "#0f172a",
+                borderWidth: "2px",
+                borderStyle: "solid",
+                borderColor: "#cbd5e1",
+                boxSizing: "border-box",
+              }}
             />
           ))}
         </div>
@@ -196,7 +203,14 @@ const VerifyOTP = () => {
             disabled={timeLeft > 0 || resending}
             onClick={handleResend}
             className="flex items-center gap-1 font-bold text-[#153f74] hover:underline disabled:text-slate-400 disabled:no-underline cursor-pointer"
-            style={{ color: timeLeft > 0 ? "#153f74" : "#dc2626" }}
+            style={{
+              color: timeLeft > 0 ? "#153f74" : "#dc2626",
+              backgroundColor: "transparent",
+              border: "none",
+              outline: "none",
+              padding: 0,
+              margin: 0,
+            }}
           >
             {resending ? (
               <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#153f74] border-t-transparent" />
@@ -212,7 +226,12 @@ const VerifyOTP = () => {
           type="submit"
           disabled={loading || otpValues.join("").length !== 6}
           className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#153f74] py-3 text-sm font-bold text-white shadow-md shadow-[#153f74]/20 transition hover:bg-[#0f2e55] active:scale-[0.99] disabled:opacity-60 cursor-pointer"
-          style={{ backgroundColor: "#153f74", color: "#ffffff" }}
+          style={{
+            backgroundColor: "#153f74",
+            color: "#ffffff",
+            border: "none",
+            outline: "none",
+          }}
         >
           {loading ? (
             <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
