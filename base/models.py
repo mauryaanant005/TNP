@@ -58,6 +58,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     role = models.CharField(choices=USER_ROLE_TYPE, max_length=200, default="student")
     is_superuser = models.BooleanField(default=False)
     is_staff = models.BooleanField(default=False)
+    date_joined = models.DateTimeField(default=timezone.now)
     USERNAME_FIELD = "email"
     EMAIL_FIELD = "email"
     REQUIRED_FIELDS = []

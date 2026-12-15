@@ -13,6 +13,7 @@ class NotificationSerializer(serializers.ModelSerializer):
 
     creator_name = serializers.CharField(source="creator.full_name", read_only=True)
     is_read = serializers.SerializerMethodField()
+    is_creator = serializers.SerializerMethodField()
 
     class Meta:
         model = Notification
@@ -26,16 +27,20 @@ class NotificationSerializer(serializers.ModelSerializer):
             "target_academic_years",
             "files",
             "created_at",
+            "updated_at",
             "creator",
             "creator_name",
             "is_read",
+            "is_creator",
         ]
         read_only_fields = [
             "id",
             "created_at",
+            "updated_at",
             "creator",
             "creator_name",
             "is_read",
+            "is_creator",
         ]
 
     #: Views prefetch the requesting user's read rows into this attribute.
@@ -62,3 +67,9 @@ class NotificationSerializer(serializers.ModelSerializer):
         # Fallback for callers that did not prefetch — a single object, so one
         # query is correct rather than N.
         return obj.read_by.filter(user=request.user).exists()
+
+    def get_is_creator(self, obj) -> bool:
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return False
+        return obj.creator_id == request.user.id

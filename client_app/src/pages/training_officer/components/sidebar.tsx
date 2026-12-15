@@ -30,9 +30,9 @@ const Sidebar = () => {
           label="Training Statistics"
           icon={StudentIcon}
         />
-        <MenuItem to="notice" label="Notice Generation" icon={ImageIcon} />
+        <MenuItem to="/training_officer/notice" label="Notice Generation" icon={ImageIcon} />
         <MenuItem
-          to="/notifications/create"
+          to="/notifications"
           label="Notification"
           icon={<Send />}
         />

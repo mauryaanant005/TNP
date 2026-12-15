@@ -555,18 +555,40 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Retrieve a single notification.
+         * @description Retrieve, update, or delete a single notification.
          *
-         *     Only accessible if the requesting user is a recipient.
-         *     Automatically marks the notification as read on retrieval.
+         *     - GET: Accessible if the requesting user is a recipient (marks as read).
+         *     - PUT/PATCH/DELETE: Restricted strictly to the notification's creator
+         *       (or system_admin / superuser).
          */
         get: operations["notifications_retrieve"];
-        put?: never;
+        /**
+         * @description Retrieve, update, or delete a single notification.
+         *
+         *     - GET: Accessible if the requesting user is a recipient (marks as read).
+         *     - PUT/PATCH/DELETE: Restricted strictly to the notification's creator
+         *       (or system_admin / superuser).
+         */
+        put: operations["notifications_update"];
         post?: never;
-        delete?: never;
+        /**
+         * @description Retrieve, update, or delete a single notification.
+         *
+         *     - GET: Accessible if the requesting user is a recipient (marks as read).
+         *     - PUT/PATCH/DELETE: Restricted strictly to the notification's creator
+         *       (or system_admin / superuser).
+         */
+        delete: operations["notifications_destroy"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * @description Retrieve, update, or delete a single notification.
+         *
+         *     - GET: Accessible if the requesting user is a recipient (marks as read).
+         *     - PUT/PATCH/DELETE: Restricted strictly to the notification's creator
+         *       (or system_admin / superuser).
+         */
+        patch: operations["notifications_partial_update"];
         trace?: never;
     };
     "/api/notifications/{id}/mark-read/": {
@@ -3143,10 +3165,13 @@ export interface components {
             files?: string | null;
             /** Format: date-time */
             readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
             /** Format: uuid */
             readonly creator: string;
             readonly creator_name: string;
             readonly is_read: string;
+            readonly is_creator: boolean;
         };
         /**
          * @description Serializes Notification instances for list and detail views.
@@ -3355,6 +3380,23 @@ export interface components {
             created_by?: string | null;
             /** Format: uuid */
             updated_by?: string | null;
+        };
+        /**
+         * @description Serializes Notification instances for list and detail views.
+         *
+         *     Extra read-only fields:
+         *     - creator_name: full name of the creator (avoids a separate user lookup on the frontend)
+         *     - is_read: whether the requesting user has opened this notification
+         */
+        PatchedNotificationRequest: {
+            title?: string;
+            message?: string;
+            category?: components["schemas"]["CategoryEnum"];
+            target_audience?: components["schemas"]["TargetAudienceEnum"];
+            target_departments?: unknown;
+            target_academic_years?: unknown;
+            /** Format: binary */
+            files?: string | null;
         };
         PatchedPhaseWiseReportRequest: {
             phase?: components["schemas"]["PhaseEnum"];
@@ -4441,6 +4483,80 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notification"];
+                };
+            };
+        };
+    };
+    notifications_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["NotificationRequest"];
+                "multipart/form-data": components["schemas"]["NotificationRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notification"];
+                };
+            };
+        };
+    };
+    notifications_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    notifications_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedNotificationRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedNotificationRequest"];
+                "multipart/form-data": components["schemas"]["PatchedNotificationRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {

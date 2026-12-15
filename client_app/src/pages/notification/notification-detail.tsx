@@ -1,284 +1,366 @@
-import { useEffect } from "react";
-import { useParams, useNavigate } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation, useNavigate, useParams } from "react-router";
+import toast from "react-hot-toast";
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  Divider,
+  Paper,
+  Skeleton,
+  Typography,
+} from "@mui/material";
+import {
+  ArrowLeft,
+  Calendar,
+  Download,
+  Edit3,
+  Trash2,
+  User as UserIcon,
+  Users,
+} from "lucide-react";
+import { SERVER_URL } from "@/constant";
 import { api } from "@/lib/api";
 import {
-  Box,
-  Typography,
-  CircularProgress,
-  Chip,
-  Divider,
-  Button,
-  Paper,
-} from "@mui/material";
-import { ArrowLeft, FileText, Download } from "lucide-react";
-import { getCookie } from "@/utils";
+  CATEGORY_LABEL_MAP,
+  NotificationItem,
+  PRIMARY_NAVY,
+  PRIMARY_NAVY_HOVER,
+  formatAudienceSummary,
+} from "./notification-constants";
 
-// -------------------------------------------------------------------------
-// Types
-// -------------------------------------------------------------------------
-
-interface NotificationDetail {
-  id: number;
-  title: string;
-  message: string;
-  category: string;
-  creator_name: string;
-  created_at: string;
-  files?: string;
-  is_read: boolean;
-}
-
-// -------------------------------------------------------------------------
-// Category badge color mapping
-// -------------------------------------------------------------------------
-
-const CATEGORY_COLORS: Record<string, "default" | "primary" | "secondary" | "success" | "error" | "info" | "warning"> = {
-  general: "default",
-  training: "info",
-  placement: "success",
-  internship: "warning",
-  resource: "secondary",
-};
-
-// -------------------------------------------------------------------------
-// API helpers — both use session cookies (withCredentials: true)
-// -------------------------------------------------------------------------
-
-const fetchNotification = async (id: string): Promise<NotificationDetail> => {
-  const response = await api.get(`/api/notifications/${id}/`, {
-    withCredentials: true,
-  });
+const fetchNotificationDetail = async (id: string): Promise<NotificationItem> => {
+  const response = await api.get<NotificationItem>(`/api/notifications/${id}/`);
+  api
+    .patch(`/api/notifications/${id}/mark-read/`)
+    .catch(() => {
+      // Non-critical if GET already marked it read
+    });
   return response.data;
 };
-
-const markNotificationRead = async (id: string): Promise<void> => {
-  await api.patch(
-    `/api/notifications/${id}/mark-read/`,
-    {},
-    {
-      withCredentials: true,
-      headers: { "X-CSRFToken": getCookie("csrftoken") || "" },
-    }
-  );
-};
-
-// -------------------------------------------------------------------------
-// File renderer
-// -------------------------------------------------------------------------
-
-const FileAttachment = ({ fileUrl }: { fileUrl: string }) => {
-  const ext = fileUrl.split(".").pop()?.toLowerCase() ?? "";
-  const isImage = ["jpg", "jpeg", "png", "gif", "webp"].includes(ext);
-  const isPdf = ext === "pdf";
-
-  if (isImage) {
-    return (
-      <Box mb={2}>
-        <img
-          src={fileUrl}
-          alt="Attachment"
-          style={{ width: "100%", maxWidth: 520, height: "auto", borderRadius: 8 }}
-        />
-      </Box>
-    );
-  }
-
-  if (isPdf) {
-    return (
-      <Box mb={2} display="flex" alignItems="center" gap={1}>
-        <FileText size={20} />
-        <a href={fileUrl} target="_blank" rel="noopener noreferrer">
-          View PDF
-        </a>
-      </Box>
-    );
-  }
-
-  return (
-    <Box mb={2} display="flex" alignItems="center" gap={1}>
-      <Download size={20} />
-      <a href={fileUrl} download>
-        Download attachment
-      </a>
-    </Box>
-  );
-};
-
-// -------------------------------------------------------------------------
-// Main component
-// -------------------------------------------------------------------------
 
 const NotificationDetail = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+
+  const fromSent =
+    (location.state as { fromTab?: string } | null)?.fromTab === "sent";
+  const backPath = fromSent ? "/notifications?tab=sent" : "/notifications";
 
   const {
     data: notification,
     isLoading,
     isError,
-  } = useQuery<NotificationDetail>({
-    queryKey: ["notification", id],
-    queryFn: () => fetchNotification(id!),
-    enabled: !!id,
-    // The detail view on the backend already marks as read,
-    // but we call mark-read explicitly below for the badge count update.
-    staleTime: 0,
+  } = useQuery({
+    queryKey: ["notification-detail", id],
+    queryFn: () => fetchNotificationDetail(id!),
+    enabled: Boolean(id),
   });
 
-  // Mark as read when the notification is opened
-  useEffect(() => {
-    if (id && notification && !notification.is_read) {
-      markNotificationRead(id)
-        .then(() => {
-          // Invalidate the list and unread-count queries so the badge updates
-          queryClient.invalidateQueries({ queryKey: ["notifications"] });
-          queryClient.invalidateQueries({ queryKey: ["notifications-unread-count"] });
-        })
-        .catch(() => {
-          // Non-fatal — read status is best-effort
-        });
-    }
-  }, [id, notification?.is_read]);
+  const deleteMutation = useMutation({
+    mutationFn: async () => {
+      await api.delete(`/api/notifications/${id}/`);
+    },
+    onSuccess: () => {
+      toast.success("Notification deleted successfully.");
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      queryClient.invalidateQueries({ queryKey: ["notifications-unread-count"] });
+      navigate("/notifications?tab=sent");
+    },
+    onError: (err: unknown) => {
+      const errData = (err as { response?: { data?: { error?: string; detail?: string } } })
+        ?.response?.data;
+      toast.error(
+        errData?.error || errData?.detail || "Failed to delete notification."
+      );
+    },
+  });
 
-  const formatDate = (dateString: string) =>
-    new Date(dateString).toLocaleString(undefined, {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+  const handleBack = () => {
+    queryClient.invalidateQueries({ queryKey: ["notifications"] });
+    queryClient.invalidateQueries({ queryKey: ["notifications-unread-count"] });
+    navigate(backPath);
+  };
 
-  // -----------------------------------------------------------------------
-  // Loading state
-  // -----------------------------------------------------------------------
-  if (isLoading) {
-    return (
-      <Box
-        sx={{
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          height: "50vh",
-          mt: "90px",
-        }}
-      >
-        <CircularProgress sx={{ color: "#153f74" }} />
-      </Box>
-    );
-  }
+  const canModify = Boolean(notification?.is_creator);
 
-  // -----------------------------------------------------------------------
-  // Error / not found state
-  // -----------------------------------------------------------------------
-  if (isError || !notification) {
-    return (
-      <Box sx={{ textAlign: "center", mt: "90px", px: 3 }}>
-        <Typography variant="h6" color="error" gutterBottom>
-          Notification not found.
-        </Typography>
-        <Typography variant="body2" color="textSecondary" gutterBottom>
-          It may have been deleted or you may not have permission to view it.
-        </Typography>
-        <Button
-          variant="outlined"
-          startIcon={<ArrowLeft size={18} />}
-          onClick={() => navigate("/notifications")}
-          sx={{ mt: 2 }}
-        >
-          Back to Notifications
-        </Button>
-      </Box>
-    );
-  }
+  const fileUrl = notification?.files
+    ? notification.files.startsWith("http")
+      ? notification.files
+      : `${SERVER_URL}${notification.files.startsWith("/") ? "" : "/"}${notification.files}`
+    : null;
 
-  // -----------------------------------------------------------------------
-  // Notification detail
-  // -----------------------------------------------------------------------
   return (
     <Box
       sx={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        mt: "90px",
-        px: 2,
-        pb: 4,
+        width: "100%",
+        maxWidth: "900px",
+        mx: "auto",
+        px: { xs: 1, sm: 2 },
+        py: { xs: 1, sm: 2 },
+        boxSizing: "border-box",
       }}
     >
       <Paper
-        elevation={3}
+        elevation={0}
         sx={{
+          p: { xs: 2, sm: 3, md: 4 },
+          borderRadius: "18px",
+          backgroundColor: "#ffffff",
+          color: "#0f172a",
+          border: "1px solid #e2e8f0",
+          boxShadow: "0 8px 24px rgba(15, 23, 42, 0.06)",
           width: "100%",
-          maxWidth: 640,
-          borderRadius: 3,
-          overflow: "hidden",
+          boxSizing: "border-box",
         }}
       >
-        {/* Header bar */}
+        {/* Top Action Bar */}
         <Box
           sx={{
-            backgroundColor: "#153f74",
-            px: 3,
-            py: 2,
             display: "flex",
+            flexWrap: "wrap",
             alignItems: "center",
             justifyContent: "space-between",
+            gap: 1.5,
+            mb: 3,
           }}
         >
-          <Typography variant="h6" color="white" fontWeight="bold" noWrap>
-            {notification.title}
-          </Typography>
-          <Chip
-            label={
-              notification.category.charAt(0).toUpperCase() + notification.category.slice(1)
-            }
-            color={CATEGORY_COLORS[notification.category] ?? "default"}
-            size="small"
-            sx={{ ml: 2, fontWeight: "bold" }}
-          />
-        </Box>
-
-        {/* Body */}
-        <Box sx={{ px: 3, pt: 3, pb: 2 }}>
-          {/* File attachment */}
-          {notification.files && <FileAttachment fileUrl={notification.files} />}
-
-          {/* Message */}
-          <Typography
-            variant="body1"
-            component="pre"
-            sx={{ whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: "inherit" }}
+          <Button
+            variant="outlined"
+            startIcon={<ArrowLeft size={16} />}
+            onClick={handleBack}
+            sx={{
+              textTransform: "none",
+              fontWeight: 600,
+              borderColor: "#cbd5e1",
+              color: "#334155",
+              borderRadius: "10px",
+              "&:hover": {
+                borderColor: PRIMARY_NAVY,
+                color: PRIMARY_NAVY,
+                backgroundColor: "#f8fafc",
+              },
+            }}
           >
-            {notification.message}
-          </Typography>
+            Back to Notifications
+          </Button>
 
-          <Divider sx={{ my: 2 }} />
-
-          {/* Metadata */}
-          <Typography variant="caption" color="textSecondary" display="block">
-            Created by:{" "}
-            <Box component="span" fontWeight="medium" color="#153f74">
-              {notification.creator_name}
+          {canModify && notification && (
+            <Box sx={{ display: "flex", gap: 1 }}>
+              <Button
+                variant="outlined"
+                startIcon={<Edit3 size={16} />}
+                onClick={() => navigate(`/notifications/edit/${notification.id}`)}
+                sx={{
+                  textTransform: "none",
+                  fontWeight: 600,
+                  borderColor: "#bfdbfe",
+                  color: PRIMARY_NAVY,
+                  borderRadius: "10px",
+                  "&:hover": {
+                    borderColor: PRIMARY_NAVY,
+                    backgroundColor: "#eff6ff",
+                  },
+                }}
+              >
+                Edit
+              </Button>
+              <Button
+                variant="outlined"
+                color="error"
+                startIcon={<Trash2 size={16} />}
+                onClick={() => setConfirmDeleteOpen(true)}
+                sx={{
+                  textTransform: "none",
+                  fontWeight: 600,
+                  borderRadius: "10px",
+                }}
+              >
+                Delete
+              </Button>
             </Box>
-          </Typography>
-          <Typography variant="caption" color="textSecondary" display="block">
-            {formatDate(notification.created_at)}
-          </Typography>
+          )}
         </Box>
+
+        {isLoading && (
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <Skeleton variant="text" width="70%" height={40} />
+            <Skeleton variant="text" width="40%" height={24} />
+            <Skeleton variant="rounded" height={160} />
+          </Box>
+        )}
+
+        {isError && (
+          <Alert severity="error" sx={{ borderRadius: "10px" }}>
+            Notification not found or you no longer have access to view it.
+          </Alert>
+        )}
+
+        {!isLoading && !isError && notification && (
+          <>
+            <Box
+              sx={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: 1,
+                mb: 1.5,
+              }}
+            >
+              <Chip
+                label={CATEGORY_LABEL_MAP[notification.category] || notification.category}
+                size="small"
+                sx={{
+                  backgroundColor: "#eff6ff",
+                  color: PRIMARY_NAVY,
+                  fontWeight: 700,
+                  border: "1px solid #bfdbfe",
+                }}
+              />
+              <Chip
+                icon={<Users size={14} />}
+                label={formatAudienceSummary(notification)}
+                size="small"
+                variant="outlined"
+                sx={{ fontWeight: 500, color: "#475569" }}
+              />
+            </Box>
+
+            <Typography
+              variant="h5"
+              sx={{ fontWeight: 700, color: "#0f172a", wordBreak: "break-word" }}
+            >
+              {notification.title}
+            </Typography>
+
+            <Box
+              sx={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: 2.5,
+                mt: 1.5,
+                color: "#64748b",
+              }}
+            >
+              <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                <UserIcon size={15} />
+                <Typography variant="body2">
+                  Sent by <strong>{notification.creator_name || "T&P Office"}</strong>
+                </Typography>
+              </Box>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                <Calendar size={15} />
+                <Typography variant="body2">
+                  {new Date(notification.created_at).toLocaleString()}
+                </Typography>
+              </Box>
+            </Box>
+
+            <Divider sx={{ my: 2.5 }} />
+
+            <Typography
+              variant="body1"
+              sx={{
+                color: "#1e293b",
+                whiteSpace: "pre-wrap",
+                wordBreak: "break-word",
+                lineHeight: 1.75,
+              }}
+            >
+              {notification.message}
+            </Typography>
+
+            {fileUrl && (
+              <Box
+                sx={{
+                  mt: 3,
+                  p: 2,
+                  borderRadius: "12px",
+                  backgroundColor: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 1.5,
+                }}
+              >
+                <Typography variant="body2" sx={{ fontWeight: 600, color: "#334155" }}>
+                  Attached File:{" "}
+                  {decodeURIComponent(fileUrl.split("?")[0].split("/").pop() || "File")}
+                </Typography>
+                <Button
+                  component="a"
+                  href={fileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  download
+                  variant="contained"
+                  size="small"
+                  startIcon={<Download size={16} />}
+                  sx={{
+                    backgroundColor: PRIMARY_NAVY,
+                    textTransform: "none",
+                    fontWeight: 600,
+                    boxShadow: "none",
+                    "&:hover": {
+                      backgroundColor: PRIMARY_NAVY_HOVER,
+                    },
+                  }}
+                >
+                  Download Attachment
+                </Button>
+              </Box>
+            )}
+          </>
+        )}
       </Paper>
 
-      {/* Back button */}
-      <Button
-        variant="outlined"
-        startIcon={<ArrowLeft size={18} />}
-        onClick={() => navigate("/notifications")}
-        sx={{ mt: 3 }}
+      <Dialog
+        open={confirmDeleteOpen}
+        onClose={() => !deleteMutation.isPending && setConfirmDeleteOpen(false)}
+        maxWidth="xs"
+        fullWidth
       >
-        Back to Notifications
-      </Button>
+        <DialogTitle sx={{ fontWeight: 700, color: "#0f172a" }}>
+          Delete Notification?
+        </DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Are you sure you want to delete this notification? This action cannot
+            be undone and will remove it for all recipients.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <Button
+            onClick={() => setConfirmDeleteOpen(false)}
+            disabled={deleteMutation.isPending}
+            sx={{ textTransform: "none", color: "#475569" }}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            color="error"
+            disabled={deleteMutation.isPending}
+            onClick={() => deleteMutation.mutate()}
+            sx={{ textTransform: "none", fontWeight: 600 }}
+          >
+            {deleteMutation.isPending ? "Deleting..." : "Delete"}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };

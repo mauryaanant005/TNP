@@ -32,6 +32,8 @@ thousands of rows; the fix then is a small `NotificationTarget` side table, not
 a return to materialising recipients.
 """
 
+from datetime import timedelta
+
 from django.db.models import Q
 
 from base.models import FacultyResponsibility
@@ -172,6 +174,11 @@ def visible_to(user, queryset=None):
     from notifications.models import Notification
 
     base = Notification.objects.all() if queryset is None else queryset
+    date_joined = getattr(user, "date_joined", None)
+    if date_joined is not None:
+        cutoff = date_joined - timedelta(days=30)
+        base = base.filter(Q(creator=user) | Q(created_at__gte=cutoff))
+
     recipient = _Recipient(user)
 
     candidates = base.filter(

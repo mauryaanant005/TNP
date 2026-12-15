@@ -13,26 +13,26 @@ const Sidebar = () => {
         <h1 className="title">TCET - TNP</h1>
       </div>
       <ul className="menu">
-        <NavLink to="" end className="menu-item">
+        <NavLink to="/placement_officer" end className="menu-item">
           <p>Placement Statistics</p>
         </NavLink>
-        <NavLink to="duty-chart" className="menu-item gap-3">
+        <NavLink to="/placement_officer/duty-chart" className="menu-item gap-3">
           <ClipboardList size={20} />
           <p>Duty Chart</p>
         </NavLink>
-        <NavLink to="placement-consolidated-report" className="menu-item">
+        <NavLink to="/placement_officer/placement-consolidated-report" className="menu-item">
           <p>Consolidated Report</p>
         </NavLink>
-        <NavLink to="branch-wise-report" className="menu-item">
+        <NavLink to="/placement_officer/branch-wise-report" className="menu-item">
           <p>Branch-wise Report</p>
         </NavLink>
-        <NavLink to="student-performance" className="menu-item">
+        <NavLink to="/placement_officer/student-performance" className="menu-item">
           <p>Student Performance</p>
         </NavLink>
-        <NavLink to="upload-historical-data" className="menu-item">
+        <NavLink to="/placement_officer/upload-historical-data" className="menu-item">
           <p>Import Historical Data</p>
         </NavLink>
-        <NavLink to="/notifications/create" className="menu-item gap-3">
+        <NavLink to="/notifications" className="menu-item gap-3">
           <p>Notification</p>
         </NavLink>
       </ul>

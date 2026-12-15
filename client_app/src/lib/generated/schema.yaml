@@ -480,10 +480,11 @@ paths:
     get:
       operationId: notifications_retrieve
       description: |-
-        Retrieve a single notification.
+        Retrieve, update, or delete a single notification.
 
-        Only accessible if the requesting user is a recipient.
-        Automatically marks the notification as read on retrieval.
+        - GET: Accessible if the requesting user is a recipient (marks as read).
+        - PUT/PATCH/DELETE: Restricted strictly to the notification's creator
+          (or system_admin / superuser).
       parameters:
       - in: path
         name: id
@@ -501,6 +502,100 @@ paths:
               schema:
                 $ref: '#/components/schemas/Notification'
           description: ''
+    put:
+      operationId: notifications_update
+      description: |-
+        Retrieve, update, or delete a single notification.
+
+        - GET: Accessible if the requesting user is a recipient (marks as read).
+        - PUT/PATCH/DELETE: Restricted strictly to the notification's creator
+          (or system_admin / superuser).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - notifications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/NotificationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NotificationRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+          description: ''
+    patch:
+      operationId: notifications_partial_update
+      description: |-
+        Retrieve, update, or delete a single notification.
+
+        - GET: Accessible if the requesting user is a recipient (marks as read).
+        - PUT/PATCH/DELETE: Restricted strictly to the notification's creator
+          (or system_admin / superuser).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - notifications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedNotificationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedNotificationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedNotificationRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+          description: ''
+    delete:
+      operationId: notifications_destroy
+      description: |-
+        Retrieve, update, or delete a single notification.
+
+        - GET: Accessible if the requesting user is a recipient (marks as read).
+        - PUT/PATCH/DELETE: Restricted strictly to the notification's creator
+          (or system_admin / superuser).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/notifications/{id}/mark-read/:
     patch:
       operationId: notifications_mark_read_partial_update
@@ -4637,6 +4732,10 @@ components:
           type: string
           format: date-time
           readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
         creator:
           type: string
           format: uuid
@@ -4647,14 +4746,19 @@ components:
         is_read:
           type: string
           readOnly: true
+        is_creator:
+          type: boolean
+          readOnly: true
       required:
       - created_at
       - creator
       - creator_name
       - id
+      - is_creator
       - is_read
       - message
       - title
+      - updated_at
     NotificationRequest:
       type: object
       description: |-
@@ -5040,6 +5144,33 @@ components:
           type: string
           format: uuid
           nullable: true
+    PatchedNotificationRequest:
+      type: object
+      description: |-
+        Serializes Notification instances for list and detail views.
+
+        Extra read-only fields:
+        - creator_name: full name of the creator (avoids a separate user lookup on the frontend)
+        - is_read: whether the requesting user has opened this notification
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        message:
+          type: string
+          minLength: 1
+        category:
+          $ref: '#/components/schemas/CategoryEnum'
+        target_audience:
+          $ref: '#/components/schemas/TargetAudienceEnum'
+        target_departments: {}
+        target_academic_years: {}
+        files:
+          type: string
+          format: binary
+          nullable: true
+          pattern: (?:pdf|doc|docx|xls|xlsx|ppt|pptx|jpg|jpeg|png|gif|webp|txt|csv)$
     PatchedPhaseWiseReportRequest:
       type: object
       properties:

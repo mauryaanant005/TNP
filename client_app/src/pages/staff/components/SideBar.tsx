@@ -74,7 +74,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
       </div>
       <ul className="menu">
         <NavLink
-          to=""
+          to="/staff"
           end
           className="menu-item gap-3"
           title="Notice Creation"
@@ -84,7 +84,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           {!isCollapsed && <p>Notice Creation</p>}
         </NavLink>
         <NavLink
-          to="placement_companies"
+          to="/staff/placement_companies"
           className="menu-item gap-3"
           title="Placement Companies"
           style={{ justifyContent: isCollapsed ? "center" : "flex-start", padding: isCollapsed ? "10px 0" : undefined }}
@@ -93,7 +93,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           {!isCollapsed && <p>Placement Companies</p>}
         </NavLink>
         <NavLink
-          to="internship/register"
+          to="/staff/internship/register"
           className="menu-item gap-3"
           title="InternShip Company Form"
           style={{ justifyContent: isCollapsed ? "center" : "flex-start", padding: isCollapsed ? "10px 0" : undefined }}
@@ -102,7 +102,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           {!isCollapsed && <p>InternShip Company Form</p>}
         </NavLink>
         <NavLink
-          to="internship/verify"
+          to="/staff/internship/verify"
           className="menu-item gap-3"
           title="Verify Internship"
           style={{ justifyContent: isCollapsed ? "center" : "flex-start", padding: isCollapsed ? "10px 0" : undefined }}
@@ -111,7 +111,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           {!isCollapsed && <p>Verify Internship</p>}
         </NavLink>
         <NavLink
-          to="student-management"
+          to="/staff/student-management"
           className="menu-item gap-3"
           title="Student Management"
           style={{ justifyContent: isCollapsed ? "center" : "flex-start", padding: isCollapsed ? "10px 0" : undefined }}
@@ -120,7 +120,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           {!isCollapsed && <p>Student Management</p>}
         </NavLink>
         <NavLink
-          to="batch-categorize"
+          to="/staff/batch-categorize"
           className="menu-item gap-3"
           title="Student Category"
           style={{ justifyContent: isCollapsed ? "center" : "flex-start", padding: isCollapsed ? "10px 0" : undefined }}
@@ -129,7 +129,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           {!isCollapsed && <p>Student Category</p>}
         </NavLink>
         <NavLink
-          to="/notifications/create"
+          to="/notifications"
           className="menu-item gap-3"
           title="Notification"
           style={{ justifyContent: isCollapsed ? "center" : "flex-start", padding: isCollapsed ? "10px 0" : undefined }}
@@ -138,7 +138,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           {!isCollapsed && <p>Notification</p>}
         </NavLink>
         <NavLink
-          to="reports"
+          to="/staff/reports"
           className="menu-item gap-3"
           title="Report"
           style={{ justifyContent: isCollapsed ? "center" : "flex-start", padding: isCollapsed ? "10px 0" : undefined }}

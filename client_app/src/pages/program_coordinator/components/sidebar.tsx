@@ -37,7 +37,7 @@ const Sidebar = () => {
       icon: <Calendar size={20} />,
     },
     {
-      to: "performance-upload",
+      to: "/program_coordinator/performance-upload",
       label: "Training Performance",
       icon: <Upload size={20} />,
     },
@@ -47,8 +47,8 @@ const Sidebar = () => {
       icon: <AlertCircle size={20} />,
     },
     {
-      to: "/notifications/create",
-      label: "Create Notification",
+      to: "/notifications",
+      label: "Notifications",
       icon: <MessageCircle size={20} />,
     },
   ];

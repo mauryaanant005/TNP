@@ -23,6 +23,10 @@ const Sidebar = () => {
           <img src={MessageIcon} alt="Student Data" className="menu-icon" />
           <p>Session Attendance</p>
         </Link>
+        <Link to="/notifications" className="menu-item">
+          <img src={MessageIcon} alt="Notifications" className="menu-icon" />
+          <p>Notifications</p>
+        </Link>
         {auth?.department && (
           <Link to={"/department_coordinator"} className="menu-item">
             <img src={MessageIcon} alt="Student Data" className="menu-icon" />

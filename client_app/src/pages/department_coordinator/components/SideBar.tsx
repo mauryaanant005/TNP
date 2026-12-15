@@ -28,16 +28,16 @@ const Sidebar = () => {
         <NavLink to="/department_coordinator" end className="menu-item">
           <p>Students Data</p>
         </NavLink>
-        <NavLink to="attendance" className="menu-item">
+        <NavLink to="/department_coordinator/attendance" className="menu-item">
           <p>Attendance and Marks</p>
         </NavLink>
-         <NavLink to="upload-inhouse-internship" className="menu-item gap-3">
+        <NavLink to="/department_coordinator/upload-inhouse-internship" className="menu-item gap-3">
           <p>Upload Inhouse Internship Data</p>
         </NavLink>
-        <NavLink to="department_stats" className="menu-item">
+        <NavLink to="/department_coordinator/department_stats" className="menu-item">
           <p>Dashboard Summary</p>
         </NavLink>
-        <NavLink to="/notifications/create" className="menu-item gap-3">
+        <NavLink to="/notifications" className="menu-item gap-3">
           <p>Notification</p>
         </NavLink>
 

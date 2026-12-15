@@ -229,21 +229,27 @@ class NotificationListCreate(generics.ListCreateAPIView):
 
     def get_queryset(self):
         """
-        Return only notifications for which the requesting user is a recipient,
-        ordered newest-first.
+        Return notifications visible to the requesting user (or only those sent
+        by the requesting user when `?sent=true`), ordered newest-first.
 
         Uses select_related to avoid N+1 on creator lookups, and
         prefetch_related to allow efficient is_read computation per notification.
 
         Supports optional query params:
+        - ?sent=true         — return notifications created by the user
         - ?category=<value>  — filter by category
         - ?is_read=true|false — filter by read status
         """
         user = self.request.user
-        # Recipients are resolved from the targeting metadata (T-23) rather
-        # than read out of a materialised through table.
+        sent_only = self.request.query_params.get("sent", "").lower() == "true"
+
+        base_qs = (
+            Notification.objects.filter(creator=user)
+            if sent_only
+            else visible_to(user)
+        )
         qs = (
-            visible_to(user)
+            base_qs
             .select_related("creator")
             .prefetch_related(_reads_by(user))
             .order_by("-created_at")
@@ -268,42 +274,58 @@ class NotificationListCreate(generics.ListCreateAPIView):
 
         return qs
 
-    def create(self, request, *args, **kwargs):
-        """
-        Create a notification and assign recipients based on the target_audience rule.
+    @staticmethod
+    def _parse_list_field(request_data, field_name, default=None):
+        if hasattr(request_data, "getlist"):
+            raw_values = request_data.getlist(field_name)
+        else:
+            raw_values = request_data.get(field_name, default if default is not None else "")
 
-        Role-based permission gate:
-        - Students are blocked (403).
-        - Each role can only use audience values in ROLE_AUDIENCE_PERMISSIONS.
+        if raw_values is None:
+            return [] if default is None else list(default)
+        if isinstance(raw_values, list):
+            return [v.strip() for raw in raw_values for v in str(raw).split(",") if v.strip()]
+        return [v.strip() for v in str(raw_values).split(",") if v.strip()]
 
-        Recipient assignment is computed server-side — the frontend only sends the
-        targeting rule, not a list of user IDs.
-        """
-        user = request.user
+    @classmethod
+    def extract_and_validate_payload(cls, request, user, instance=None):
+        """Shared payload validation for both notification creation and updates."""
+        if "title" in request.data or instance is None:
+            title = str(request.data.get("title", "")).strip()
+        else:
+            title = instance.title
 
-        # --- Extract and validate inputs ---
-        title = request.data.get("title", "").strip()
-        message = request.data.get("message", "").strip()
-        category = request.data.get("category", "general")
-        target_audience = request.data.get("target_audience", "all_students")
+        if "message" in request.data or instance is None:
+            message = str(request.data.get("message", "")).strip()
+        else:
+            message = instance.message
+
+        category = request.data.get(
+            "category", instance.category if instance else "general"
+        )
+        target_audience = request.data.get(
+            "target_audience", instance.target_audience if instance else "all_students"
+        )
 
         if not title:
-            return Response({"error": "title is required."}, status=status.HTTP_400_BAD_REQUEST)
+            return None, Response(
+                {"error": "title is required."}, status=status.HTTP_400_BAD_REQUEST
+            )
         if not message:
-            return Response({"error": "message is required."}, status=status.HTTP_400_BAD_REQUEST)
+            return None, Response(
+                {"error": "message is required."}, status=status.HTTP_400_BAD_REQUEST
+            )
 
-        # Validate category
         valid_categories = {c[0] for c in Notification._meta.get_field("category").choices}
         if category not in valid_categories:
-            return Response(
+            return None, Response(
                 {"error": f"Invalid category '{category}'. Valid: {sorted(valid_categories)}"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Validate target_audience against role permissions
         allowed_audiences = ROLE_AUDIENCE_PERMISSIONS.get(user.role, set())
         if target_audience not in allowed_audiences:
-            return Response(
+            return None, Response(
                 {
                     "error": (
                         f"Your role '{user.role}' is not allowed to target '{target_audience}'."
@@ -312,47 +334,68 @@ class NotificationListCreate(generics.ListCreateAPIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        # Parse optional department/year lists
-        # Use getlist() if available to properly handle multi-select FormData
-        if hasattr(request.data, "getlist"):
-            raw_departments = request.data.getlist("target_departments")
-            raw_years = request.data.getlist("target_academic_years")
+        if "target_departments" in request.data or instance is None:
+            departments = cls._parse_list_field(request.data, "target_departments")
         else:
-            raw_departments = request.data.get("target_departments", "")
-            raw_years = request.data.get("target_academic_years", "")
+            departments = list(instance.target_departments or [])
 
-        # Flatten list if elements are comma-separated strings inside a list, or just a string
-        if isinstance(raw_departments, list):
-            departments = [d.strip() for raw in raw_departments for d in raw.split(",") if d.strip()]
+        if "target_academic_years" in request.data or instance is None:
+            academic_years = cls._parse_list_field(request.data, "target_academic_years")
         else:
-            departments = [d.strip() for d in raw_departments.split(",") if d.strip()]
+            academic_years = list(instance.target_academic_years or [])
 
-        if isinstance(raw_years, list):
-            academic_years = [y.strip() for raw in raw_years for y in raw.split(",") if y.strip()]
-        else:
-            academic_years = [y.strip() for y in raw_years.split(",") if y.strip()]
-
-        # --- Department Authorization Override ---
         dept_scoped_roles = {"faculty", "department_coordinator"}
         if user.role in dept_scoped_roles:
             resp = FacultyResponsibility.objects.filter(user=user).first()
             if not resp or not resp.department:
-                return Response(
+                return None, Response(
                     {"error": "You do not have an assigned department to create notifications for."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
-            # Securely override any frontend values to match the coordinator's department exclusively
             departments = [resp.department]
 
+        files_list = request.FILES.getlist("files")
+        if len(files_list) > 1:
+            return None, Response(
+                {"error": "Only 1 file can be uploaded per notification."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-        # --- Validate attachment (Notification.objects.create() below bypasses
-        # model-field validators, so the allowlist/size checks are run explicitly) ---
-        uploaded_file = request.FILES.get("files")
+        uploaded_file = files_list[0] if files_list else None
         if uploaded_file:
             try:
                 Notification._meta.get_field("files").run_validators(uploaded_file)
             except ValidationError as e:
-                return Response({"error": "; ".join(e.messages)}, status=status.HTTP_400_BAD_REQUEST)
+                return None, Response(
+                    {"error": "; ".join(e.messages)}, status=status.HTTP_400_BAD_REQUEST
+                )
+
+        return {
+            "title": title,
+            "message": message,
+            "category": category,
+            "target_audience": target_audience,
+            "target_departments": departments,
+            "target_academic_years": academic_years,
+            "uploaded_file": uploaded_file,
+        }, None
+
+    def create(self, request, *args, **kwargs):
+        """
+        Create a notification and assign recipients based on the target_audience rule.
+        """
+        user = request.user
+        payload, error_response = self.extract_and_validate_payload(request, user)
+        if error_response is not None:
+            return error_response
+
+        title = payload["title"]
+        message = payload["message"]
+        category = payload["category"]
+        target_audience = payload["target_audience"]
+        departments = payload["target_departments"]
+        academic_years = payload["target_academic_years"]
+        uploaded_file = payload["uploaded_file"]
 
         # --- Create notification ---
         try:
@@ -364,7 +407,7 @@ class NotificationListCreate(generics.ListCreateAPIView):
                 target_departments=departments,
                 target_academic_years=academic_years,
                 creator=user,
-                files=request.FILES.get("files", None),
+                files=uploaded_file,
             )
 
             # T-23: recipients are NOT materialised. The targeting metadata
@@ -424,12 +467,13 @@ class NotificationListCreate(generics.ListCreateAPIView):
             return Response(safe_error_payload(exc), status=status.HTTP_400_BAD_REQUEST)
 
 
-class NotificationDetail(generics.RetrieveAPIView):
+class NotificationDetail(generics.RetrieveUpdateDestroyAPIView):
     """
-    Retrieve a single notification.
+    Retrieve, update, or delete a single notification.
 
-    Only accessible if the requesting user is a recipient.
-    Automatically marks the notification as read on retrieval.
+    - GET: Accessible if the requesting user is a recipient (marks as read).
+    - PUT/PATCH/DELETE: Restricted strictly to the notification's creator
+      (or system_admin / superuser).
     """
 
     serializer_class = NotificationSerializer
@@ -442,6 +486,19 @@ class NotificationDetail(generics.RetrieveAPIView):
             .prefetch_related(_reads_by(self.request.user))
         )
 
+    @staticmethod
+    def _ensure_can_modify(request, instance):
+        if (
+            instance.creator_id != request.user.id
+            and not request.user.is_superuser
+            and getattr(request.user, "role", None) != "system_admin"
+        ):
+            return Response(
+                {"error": "Only the creator can edit or delete this notification."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return None
+
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
 
@@ -453,6 +510,67 @@ class NotificationDetail(generics.RetrieveAPIView):
 
         serializer = self.get_serializer(instance)
         return Response(serializer.data)
+
+    def update(self, request, *args, **kwargs):
+        instance = self.get_object()
+        forbidden = self._ensure_can_modify(request, instance)
+        if forbidden is not None:
+            return forbidden
+
+        payload, error_response = NotificationListCreate.extract_and_validate_payload(
+            request, request.user, instance=instance
+        )
+        if error_response is not None:
+            return error_response
+
+        instance.title = payload["title"]
+        instance.message = payload["message"]
+        instance.category = payload["category"]
+        instance.target_audience = payload["target_audience"]
+        instance.target_departments = payload["target_departments"]
+        instance.target_academic_years = payload["target_academic_years"]
+
+        remove_file = str(request.data.get("remove_file", "")).lower() == "true"
+        old_file_name = instance.files.name if instance.files else None
+        old_storage = instance.files.storage if instance.files else None
+
+        if payload["uploaded_file"] is not None:
+            instance.files = payload["uploaded_file"]
+        elif remove_file:
+            instance.files = None
+
+        instance.save()
+
+        if old_file_name and (payload["uploaded_file"] is not None or remove_file):
+            if not instance.files or instance.files.name != old_file_name:
+                try:
+                    old_storage.delete(old_file_name)
+                except Exception as exc:
+                    logger.warning("Failed to delete old notification file %s: %s", old_file_name, exc)
+
+        serializer = self.get_serializer(instance)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def partial_update(self, request, *args, **kwargs):
+        return self.update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        forbidden = self._ensure_can_modify(request, instance)
+        if forbidden is not None:
+            return forbidden
+
+        file_name = instance.files.name if instance.files else None
+        storage = instance.files.storage if instance.files else None
+        instance.delete()
+
+        if file_name and storage:
+            try:
+                storage.delete(file_name)
+            except Exception as exc:
+                logger.warning("Failed to delete notification file %s: %s", file_name, exc)
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class NotificationMarkRead(APIView):

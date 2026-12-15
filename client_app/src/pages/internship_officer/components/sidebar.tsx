@@ -14,27 +14,27 @@ const Sidebar = () => {
         <h1 className="title">TCET - TNP</h1>
       </div>
       <ul className="menu">
-        <NavLink to="" end className="menu-item">
+        <NavLink to="/internship_officer" end className="menu-item">
           <img src={Stats} alt="Placement Statistics" className="menu-icon" />
           <p>Internship Statistics</p>
         </NavLink>
-        <NavLink to="notice" className="menu-item gap-3">
+        <NavLink to="/internship_officer/notice" className="menu-item gap-3">
           <NotebookPen />
           <p>Notice Creation</p>
         </NavLink>
-        <NavLink to="company_register" className="menu-item gap-3">
+        <NavLink to="/internship_officer/company_register" className="menu-item gap-3">
           <Building2 />
           <p>Company Registration Form</p>
         </NavLink>
-        <NavLink to="verify" className="menu-item gap-3">
+        <NavLink to="/internship_officer/verify" className="menu-item gap-3">
           <Verified />
           <p>Verify</p>
         </NavLink>
-        <NavLink to="/notifications/create" className="menu-item gap-3">
+        <NavLink to="/notifications" className="menu-item gap-3">
           <Send />
           <p>Notification</p>
         </NavLink>
-        <NavLink to="internship-reports" className="menu-item gap-3">
+        <NavLink to="/internship_officer/internship-reports" className="menu-item gap-3">
           <FileText />
           <p>Internship Reports</p>
         </NavLink>
