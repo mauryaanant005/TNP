@@ -149,6 +149,12 @@ def test_internship_drive_filters_2027_onwards_and_deletes(api_client, make_user
     created_data = good_resp.json()
     created_id = created_data["company"]["id"]
 
+    # Detail endpoint resolves UUID InternshipRegistration drives cleanly
+    detail_resp = api_client.get(f"/api/internship/company/{created_id}")
+    assert detail_resp.status_code == 200, detail_resp.content[:300]
+    assert detail_resp.json()["company"]["name"] == "FutureTech 2027"
+    assert len(detail_resp.json()["offers"]) == 1
+
     # List endpoint scoped to newly created 2027+ drives only returns FutureTech 2027
     list_resp = api_client.get("/api/internship/company/?source=registered&min_batch=2027")
     assert list_resp.status_code == 200

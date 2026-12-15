@@ -11,6 +11,7 @@ import EditCompanyInfo from "../pages/staff/edit-comapny-info";
 import SendPlacementMessage from "../pages/staff/SendPlacementMessage";
 import InternshipCompanyRegister from "../pages/internship_officer/InternshipCompanyRegister";
 import InternShipVerify from "../pages/internship_officer/InternShipVerify";
+import InternshipRegistration from "../pages/student/InternshipRegistration";
 // import BatchCategorizer from "../pages/staff/update-category-form";
 import DutyChartPage from "../pages/staff/DutyChartPage";
 import ReportManagement from "../pages/staff/ReportManagement";
@@ -38,6 +39,10 @@ const StaffRoutes = () => {
         <Route
           path="internship/register"
           element={<InternshipCompanyRegister />}
+        />
+        <Route
+          path="internship/preview/:id"
+          element={<InternshipRegistration previewMode={true} />}
         />
         {/* Temporarily disabled for local & production
         <Route path="student-management" element={<StudentManager />} />

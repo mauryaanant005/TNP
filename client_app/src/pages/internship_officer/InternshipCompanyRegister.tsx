@@ -42,6 +42,7 @@ import {
   Trash2,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { Link } from "react-router";
 import { api } from "@/lib/api";
 import { TCET_DEPARTMENTS } from "@/pages/staff/components/placement/PlacementCompanyEditor";
 
@@ -827,6 +828,7 @@ const InternshipCompanyRegister: React.FC = () => {
                   const comp = item.company;
                   const offers = item.offers || [];
                   const driveUrl = `/student/internship/registration/${comp.id}`;
+                  const previewUrl = `/staff/internship/preview/${comp.id}`;
                   return (
                     <TableRow key={comp.id} hover>
                       <TableCell sx={{ fontWeight: 700, color: "#18181b" }}>
@@ -901,13 +903,11 @@ const InternshipCompanyRegister: React.FC = () => {
                               <Copy size={15} />
                             </IconButton>
                           </Tooltip>
-                          <Tooltip title="Open Student Registration Form">
+                          <Tooltip title="Preview Student Registration Form">
                             <IconButton
                               size="small"
-                              component="a"
-                              href={driveUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                              component={Link}
+                              to={previewUrl}
                             >
                               <ExternalLink size={15} />
                             </IconButton>

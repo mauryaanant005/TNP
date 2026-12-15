@@ -34,7 +34,8 @@ interface Company {
   min_cgpa: number;
   min_attendance: number;
   is_kt: boolean;
-  is_backLog: boolean;
+  is_backLog?: boolean;
+  is_backlog?: boolean;
   domain: string;
   departments?: string;
   Departments?: string;
@@ -53,7 +54,11 @@ export type CompanyData = {
   offers: Offer[];
 };
 
-const InternshipRegistration = () => {
+interface InternshipRegistrationProps {
+  previewMode?: boolean;
+}
+
+const InternshipRegistration = ({ previewMode = false }: InternshipRegistrationProps) => {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<CompanyData | null>(null);
   const [selectedOffer, setSelectedOffer] = useState<string>("");
@@ -117,6 +122,10 @@ const InternshipRegistration = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (previewMode) {
+      toast("Staff preview mode — share the student link for applications.");
+      return;
+    }
 
     if (!selectedOffer) {
       toast.error("Please select an available internship position.");
@@ -170,11 +179,12 @@ const InternshipRegistration = () => {
 
   if (!data) {
     return (
-      <div className="p-8 text-center">
+      <div className="p-8 text-center bg-white rounded-lg border border-zinc-200 max-w-2xl mx-auto mt-6">
         <p className="text-lg font-semibold text-foreground">Drive not found or inactive.</p>
-        <Link to="/student">
+        <Link to={previewMode ? "/staff/internship/register" : "/student"}>
           <Button variant="outline" className="mt-4 gap-2">
-            <ArrowLeft className="h-4 w-4" /> Back to Dashboard
+            <ArrowLeft className="h-4 w-4" />{" "}
+            {previewMode ? "Back to Internship Drives" : "Back to Dashboard"}
           </Button>
         </Link>
       </div>
@@ -188,18 +198,32 @@ const InternshipRegistration = () => {
     : [];
 
   return (
-    <div className="max-w-6xl mx-auto p-4 md:p-8 space-y-6">
+    <div
+      className={
+        previewMode
+          ? "max-w-6xl mx-auto p-4 md:p-6 my-4 bg-white rounded-lg border border-zinc-200 space-y-6"
+          : "max-w-6xl mx-auto p-4 md:p-8 space-y-6"
+      }
+    >
       {/* Back navigation */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-2">
         <Link
-          to="/student/internships"
+          to={previewMode ? "/staff/internship/register" : "/student/internships"}
           className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
-          <ArrowLeft className="h-4 w-4" /> Back to Internships
+          <ArrowLeft className="h-4 w-4" />{" "}
+          {previewMode ? "Back to Internship Drives" : "Back to Internships"}
         </Link>
-        <Badge variant="outline" className="px-3 py-1 font-semibold text-primary border-primary/30">
-          Target Batch: {company.batch || "All"}
-        </Badge>
+        <div className="flex items-center gap-2">
+          {previewMode && (
+            <Badge variant="secondary" className="px-3 py-1 font-semibold">
+              Staff Preview
+            </Badge>
+          )}
+          <Badge variant="outline" className="px-3 py-1 font-semibold text-primary border-primary/30">
+            Target Batch: {company.batch || "All"}
+          </Badge>
+        </div>
       </div>
 
       {/* Hero Header Card */}
@@ -295,7 +319,7 @@ const InternshipRegistration = () => {
 
                 <div className="flex items-center justify-between p-3 rounded-lg bg-muted/40 border">
                   <span className="text-sm font-medium text-foreground">Dead Backlogs Allowed:</span>
-                  {company.is_backLog ? (
+                  {(company.is_backlog ?? company.is_backLog) ? (
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded">
                       <CheckCircle2 className="h-3.5 w-3.5" /> Allowed
                     </span>
@@ -412,15 +436,21 @@ const InternshipRegistration = () => {
                 {/* Submit button */}
                 <Button
                   type="submit"
-                  disabled={submitting || offers.length === 0}
+                  disabled={previewMode || submitting || offers.length === 0}
                   className="w-full h-11 text-sm font-semibold gap-2 shadow-sm"
                 >
                   <ShieldCheck className="h-4 w-4" />
-                  {submitting ? "Submitting Application..." : "Submit Application"}
+                  {previewMode
+                    ? "Preview Mode (Student Submit Disabled)"
+                    : submitting
+                    ? "Submitting Application..."
+                    : "Submit Application"}
                 </Button>
 
                 <p className="text-[11px] text-center text-muted-foreground">
-                  Your student profile & resume will be shared with the Training & Placement Cell and {company.name}.
+                  {previewMode
+                    ? "Students apply using the copied registration link."
+                    : `Your student profile & resume will be shared with the Training & Placement Cell and ${company.name}.`}
                 </p>
               </form>
             </CardContent>

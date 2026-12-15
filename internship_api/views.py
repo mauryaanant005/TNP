@@ -140,10 +140,12 @@ def get_company_with_offers(request, pk=None):
                 ]
                 return JsonResponse({"company": comp_data, "offers": offers_data}, status=status.HTTP_200_OK)
 
-            # Fallback to InternshipRegistration if exists
+            # Fallback to InternshipRegistration (UUIDField primary key or name)
             company_reg = None
             try:
-                company_reg = InternshipRegistration.objects.filter(id=int(pk)).first()
+                from uuid import UUID
+                parsed_uuid = UUID(str(pk))
+                company_reg = InternshipRegistration.objects.filter(id=parsed_uuid).first()
             except (ValueError, TypeError):
                 company_reg = InternshipRegistration.objects.filter(name__iexact=str(pk)).first()
 
