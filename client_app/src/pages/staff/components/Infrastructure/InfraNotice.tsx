@@ -1,12 +1,18 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import { useReactToPrint } from "react-to-print";
-import { Printer, Plus, Trash2, RotateCcw, FolderOpen, Save } from "lucide-react";
-import { TextField } from "@mui/material";
+import { Plus, Trash2, RotateCcw, FolderOpen } from "lucide-react";
+import { Button, Grid, TextField } from "@mui/material";
 import toast from "react-hot-toast";
 import "@/pages/DutyChart.css";
 import NoticePreview from "./NoticePreview";
+import SavedDraftsModal from "../placement/SavedDraftsModal";
+import LiveInstitutionalPreview, {
+  A4_PRINT_PAGE_STYLE,
+  NoticeQualityAlerts,
+  QualityChecklistItem,
+} from "../LiveInstitutionalPreview";
 import { api } from "@/lib/api";
-import { NOTICE_PRINT_PAGE_STYLE } from "../../../placement_officer/components/printConfig";
+import { getCookie } from "@/utils";
 
 export interface InfraTableRow {
   particulars: string;
@@ -94,28 +100,13 @@ const InfrastructureBooking = () => {
   const contentRef = useRef<HTMLDivElement>(null);
   const reactPrintFn = useReactToPrint({
     contentRef,
-    pageStyle: NOTICE_PRINT_PAGE_STYLE,
+    pageStyle: A4_PRINT_PAGE_STYLE,
   });
 
   // User-input fields are blank by default; official institutional content is automatically populated
   const [formData, setFormData] = useState<InfraFormData>(getInitialFormData);
   const [saving, setSaving] = useState(false);
   const [showDraftsModal, setShowDraftsModal] = useState(false);
-  const [savedDrafts, setSavedDrafts] = useState<InfraDraftItem[]>([]);
-
-  useEffect(() => {
-    try {
-      const existingRaw = localStorage.getItem("tnp_infra_booking_drafts");
-      if (existingRaw) {
-        const parsed = JSON.parse(existingRaw);
-        if (Array.isArray(parsed)) {
-          setSavedDrafts(parsed);
-        }
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
 
   // Fetch or generate a default refNo on mount
   useEffect(() => {
@@ -138,82 +129,77 @@ const InfrastructureBooking = () => {
     toast.success("Infrastructure form reset to clean state");
   };
 
-  const handleSaveDraft = () => {
+  const handleSaveDraft = async () => {
+    if (saving) return;
+    setSaving(true);
     try {
-      setSaving(true);
-      const newDraft: InfraDraftItem = {
-        id: String(Date.now()),
-        subject: formData.subject.trim() || "Untitled Infrastructure Booking",
-        refNo: formData.refNo.trim() || "N/A",
+      const csrfToken = getCookie("csrftoken");
+      const payload = {
+        notice_type: "Infrastructure",
+        sr_no: formData.refNo.trim(),
         date: formData.date || new Date().toISOString().split("T")[0],
-        savedAt: new Date().toLocaleDateString("en-GB", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-        formData: JSON.parse(JSON.stringify(formData)),
+        subject: formData.subject.trim() || "Untitled Infrastructure Booking",
+        to: formData.toName || "",
+        intro: formData.introParagraph || "",
+        note: formData.note || "",
+        from_field: formData.signatoryName || "",
+        from_designation: formData.signatoryDesignation || "",
+        custom_data: {
+          formData: JSON.parse(JSON.stringify(formData)),
+        },
       };
 
-      const existingRaw = localStorage.getItem("tnp_infra_booking_drafts");
-      let draftsList: InfraDraftItem[] = [];
-      if (existingRaw) {
-        try {
-          const parsed = JSON.parse(existingRaw);
-          if (Array.isArray(parsed)) draftsList = parsed;
-        } catch (e) {
-          console.error("Failed to parse drafts:", e);
-        }
-      }
-
-      draftsList = [newDraft, ...draftsList.filter((d) => d.id !== newDraft.id)].slice(0, 25);
-      localStorage.setItem("tnp_infra_booking_drafts", JSON.stringify(draftsList));
-      setSavedDrafts(draftsList);
+      await api.post("/api/staff/placement-notices/drafts/", payload, {
+        headers: { "X-CSRFToken": csrfToken || "" },
+      });
       toast.success("Infrastructure draft saved successfully!");
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error saving draft:", err);
-      toast.error("Failed to save draft");
+      toast.error(
+        err?.response?.data?.error ||
+        err?.response?.data?.detail ||
+        "Failed to save infrastructure draft."
+      );
     } finally {
       setSaving(false);
     }
   };
 
   const handleOpenDrafts = () => {
-    try {
-      const existingRaw = localStorage.getItem("tnp_infra_booking_drafts");
-      if (existingRaw) {
-        const parsed = JSON.parse(existingRaw);
-        if (Array.isArray(parsed)) {
-          setSavedDrafts(parsed);
-        }
-      } else {
-        setSavedDrafts([]);
-      }
-    } catch (err) {
-      console.error("Error reading saved drafts:", err);
-      setSavedDrafts([]);
-    }
     setShowDraftsModal(true);
   };
 
-  const handleLoadDraft = (draft: InfraDraftItem) => {
-    if (draft.formData) {
-      setFormData(draft.formData);
-      setShowDraftsModal(false);
-      toast.success(`Loaded draft: ${draft.subject || "Infrastructure Notice"}`);
-    }
-  };
-
-  const handleDeleteDraft = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleLoadDraft = async (draftId: number) => {
     try {
-      const updated = savedDrafts.filter((d) => d.id !== id);
-      setSavedDrafts(updated);
-      localStorage.setItem("tnp_infra_booking_drafts", JSON.stringify(updated));
-      toast.success("Draft deleted");
-    } catch (err) {
-      console.error("Error deleting draft:", err);
+      const res = await api.get(`/api/staff/placement-notices/drafts/${draftId}/`, {
+        params: { type: "Infrastructure" },
+      });
+      const d = res.data;
+      const storedForm = d?.custom_data?.formData;
+      if (storedForm) {
+        setFormData(storedForm);
+      } else {
+        setFormData((prev) => ({
+          ...prev,
+          refNo: d.sr_no || prev.refNo,
+          date: d.date || prev.date,
+          subject: d.subject || "",
+          toName: d.to || prev.toName,
+          introParagraph: d.intro || "",
+          note: d.note || "",
+          signatoryName: d.from_field || prev.signatoryName,
+          signatoryDesignation: d.from_designation || prev.signatoryDesignation,
+        }));
+      }
+      setShowDraftsModal(false);
+      toast.success(`Loaded draft: ${d.subject || "Infrastructure Notice"}`);
+    } catch (err: any) {
+      console.error("Error loading draft:", err);
+      toast.error(
+        err?.response?.data?.error ||
+        err?.response?.data?.detail ||
+        "Failed to load saved draft."
+      );
     }
   };
 
@@ -283,10 +269,23 @@ const InfrastructureBooking = () => {
     flexShrink: 0,
   };
 
+  // Missing Information Quality Indicators (matches Placement)
+  const qualityChecklist = useMemo<QualityChecklistItem[]>(() => {
+    const items: QualityChecklistItem[] = [];
+    if (!formData.refNo?.trim()) items.push({ label: "Reference Number is missing", critical: true });
+    if (!formData.date?.trim()) items.push({ label: "Notice Date is missing", critical: true });
+    if (!formData.subject?.trim()) items.push({ label: "Notice Subject is missing", critical: true });
+    if (!formData.introParagraph?.trim()) items.push({ label: "Introduction is missing", critical: true });
+    if (formData.tableRows.every((r) => !r.requirements.trim())) {
+      items.push({ label: "Infrastructure requirements not specified", critical: false });
+    }
+    return items;
+  }, [formData]);
+
   return (
     <div style={{ maxWidth: "100%", margin: "0 auto", padding: "16px", fontFamily: '"Roboto", "Helvetica", "Arial", sans-serif', WebkitFontSmoothing: "antialiased", MozOsxFontSmoothing: "grayscale" }}>
-      {/* ── Top Draft-Control Bar (matches Duty Chart) ────────────────── */}
-      <div className="dc-toolbar dc-toolbar-top">
+      {/* ── Top Draft-Control Bar (matches Placement Saved Draft header button) ────────────────── */}
+      <div className="dc-toolbar dc-toolbar-top" style={{ justifyContent: "space-between" }}>
         <button
           type="button"
           onClick={handleResetForm}
@@ -296,33 +295,36 @@ const InfrastructureBooking = () => {
           <RotateCcw size={13} /> Reset
         </button>
 
-        <button
-          type="button"
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<FolderOpen size={18} strokeWidth={2} />}
           onClick={handleOpenDrafts}
-          className="dc-btn dc-btn-secondary dc-btn-sm"
-          title="Open previously saved Infrastructure Notices"
+          title="Open Saved Draft"
+          sx={{
+            textTransform: "none",
+            fontSize: "13px",
+            fontWeight: 600,
+            color: "#1d4ed8",
+            borderColor: "#bfdbfe",
+            bgcolor: "#eff6ff",
+            "&:hover": { bgcolor: "#dbeafe", borderColor: "#3b82f6" },
+            borderRadius: "8px",
+            px: 1.5,
+            py: 0.5,
+            whiteSpace: "nowrap",
+          }}
         >
-          <FolderOpen size={13} /> Load Draft
-        </button>
-
-        <button
-          type="button"
-          onClick={handleSaveDraft}
-          disabled={saving}
-          className="dc-btn dc-btn-primary dc-btn-sm"
-          style={{ marginLeft: "auto" }}
-          title="Save current Infrastructure Notice as draft"
-        >
-          <Save size={13} /> {saving ? "Saving…" : "Save Draft"}
-        </button>
+          Saved Draft
+        </Button>
       </div>
 
-      {/* ── Split Screen: Form Editor (Left) & Live Preview (Right) ───── */}
-      <div style={{ display: "flex", gap: "24px", alignItems: "flex-start", flexWrap: "wrap", width: "100%" }}>
+      {/* ── Split Screen: Form Editor (45%) & Live Preview (55%) ───── */}
+      <Grid container spacing={2}>
         {/* Left Column: Form Editor */}
-        <div style={{ flex: "1 1 540px", minWidth: "0" }}>
+        <Grid item xs={12} md={5.4}>
           <div className="dc-card infra-form-editor">
-        <style>{`
+            <style>{`
           .infra-form-editor {
             font-family: "Roboto", "Helvetica", "Arial", sans-serif;
             -webkit-font-smoothing: antialiased;
@@ -400,404 +402,272 @@ const InfrastructureBooking = () => {
             letter-spacing: 0.02857em;
           }
         `}</style>
-        <div className="dc-card-body">
-          <form style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-            {/* Section: Reference & Date */}
-            <div>
-              <h3 style={sectionTitleStyle}>
-                <span style={blueDotStyle} />
-                Reference &amp; Date
-              </h3>
-              <div className="dc-grid-2">
-                <div className="dc-form-group">
-                  <TextField
-                    label="Reference Number"
-                    name="refNo"
-                    value={formData.refNo}
-                    onChange={handleInputChange}
-                    fullWidth
-                    size="small"
-                  />
+            <div className="dc-card-body">
+              <form style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+                {/* Section: Reference & Date */}
+                <div>
+                  <h3 style={sectionTitleStyle}>
+                    <span style={blueDotStyle} />
+                    Reference &amp; Date
+                  </h3>
+                  <div className="dc-grid-2">
+                    <div className="dc-form-group">
+                      <TextField
+                        label="Reference Number"
+                        name="refNo"
+                        value={formData.refNo}
+                        onChange={handleInputChange}
+                        fullWidth
+                        size="small"
+                      />
+                    </div>
+                    <div className="dc-form-group">
+                      <TextField
+                        label="Notice Date"
+                        type="date"
+                        name="date"
+                        value={formData.date}
+                        onChange={handleInputChange}
+                        fullWidth
+                        size="small"
+                        InputLabelProps={{ shrink: true }}
+                      />
+                    </div>
+                  </div>
                 </div>
-                <div className="dc-form-group">
-                  <TextField
-                    label="Notice Date"
-                    type="date"
-                    name="date"
-                    value={formData.date}
-                    onChange={handleInputChange}
-                    fullWidth
-                    size="small"
-                    InputLabelProps={{ shrink: true }}
-                  />
+
+                {/* Section: Subject & Introduction */}
+                <div>
+                  <h3 style={sectionTitleStyle}>
+                    <span style={blueDotStyle} />
+                    Subject &amp; Introduction
+                  </h3>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                    <div className="dc-form-group">
+                      <TextField
+                        label="Subject"
+                        name="subject"
+                        value={formData.subject}
+                        onChange={handleInputChange}
+                        fullWidth
+                        size="small"
+                      />
+                    </div>
+                    <div className="dc-form-group">
+                      <TextField
+                        label="Introduction"
+                        name="introParagraph"
+                        value={formData.introParagraph}
+                        onChange={handleInputChange}
+                        fullWidth
+                        multiline
+                        rows={3}
+                        size="small"
+                      />
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
 
-            {/* Section: Subject & Introduction */}
-            <div>
-              <h3 style={sectionTitleStyle}>
-                <span style={blueDotStyle} />
-                Subject &amp; Introduction
-              </h3>
-              <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                <div className="dc-form-group">
-                  <TextField
-                    label="Subject"
-                    name="subject"
-                    value={formData.subject}
-                    onChange={handleInputChange}
-                    fullWidth
-                    size="small"
-                  />
-                </div>
-                <div className="dc-form-group">
-                  <TextField
-                    label="Introduction"
-                    name="introParagraph"
-                    value={formData.introParagraph}
-                    onChange={handleInputChange}
-                    fullWidth
-                    multiline
-                    rows={3}
-                    size="small"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Section: Infrastructure Details Table */}
-            <div>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginBottom: "12px",
-                }}
-              >
-                <h3 style={sectionTitleStyle}>
-                  <span style={blueDotStyle} />
-                  Infrastructure Booking Requirements Table
-                </h3>
-                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                  <button
-                    type="button"
-                    onClick={resetTable}
-                    className="dc-btn dc-btn-secondary dc-btn-sm"
-                    title="Reset table to default rows"
-                  >
-                    <RotateCcw size={13} /> Reset
-                  </button>
-                  <button
-                    type="button"
-                    onClick={addRow}
-                    className="dc-btn dc-btn-primary dc-btn-sm"
-                  >
-                    <Plus size={14} /> Add Row
-                  </button>
-                </div>
-              </div>
-
-              <div className="dc-table-editor-wrapper">
-                <table className="dc-editor-table" style={{ width: "100%", tableLayout: "fixed" }}>
-                  <colgroup>
-                    <col style={{ width: "22%" }} />
-                    <col style={{ width: "43%" }} />
-                    <col style={{ width: "25%" }} />
-                    <col style={{ width: "10%" }} />
-                  </colgroup>
-                  <thead>
-                    <tr>
-                      <th style={{ width: "22%", textAlign: "center", color: "#000000" }}>
-                        Particulars
-                      </th>
-                      <th style={{ width: "43%", textAlign: "center", color: "#000000" }}>
-                        Requirements
-                      </th>
-                      <th style={{ width: "25%", textAlign: "center", color: "#000000" }}>
-                        Remark
-                      </th>
-                      <th style={{ width: "10%", textAlign: "center", color: "#000000", whiteSpace: "nowrap" }}>
-                        Actions
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {formData.tableRows.map((row, index) => (
-                      <tr key={index}>
-                        <td style={{ verticalAlign: "middle", textAlign: "center", color: "#000000" }}>
-                          <input
-                            type="text"
-                            value={row.particulars}
-                            onChange={(e) =>
-                              handleTableRowChange(
-                                index,
-                                "particulars",
-                                e.target.value
-                              )
-                            }
-                            placeholder="Particulars"
-                            className="dc-editor-input"
-                            style={{
-                              width: "100%",
-                              boxSizing: "border-box",
-                              fontWeight: 600,
-                              color: "#000000",
-                              textAlign: "center",
-                            }}
-                          />
-                        </td>
-                        <td style={{ verticalAlign: "middle", textAlign: "center", color: "#000000" }}>
-                          <textarea
-                            value={row.requirements}
-                            onChange={(e) =>
-                              handleTableRowChange(
-                                index,
-                                "requirements",
-                                e.target.value
-                              )
-                            }
-                            rows={2}
-                            placeholder="Requirements"
-                            className="dc-textarea"
-                            style={{
-                              width: "100%",
-                              boxSizing: "border-box",
-                              display: "block",
-                              minHeight: "56px",
-                              fontSize: "13px",
-                              color: "#000000",
-                              textAlign: "center",
-                            }}
-                          />
-                        </td>
-                        <td style={{ verticalAlign: "middle", textAlign: "center", color: "#000000" }}>
-                          <textarea
-                            value={row.remarks}
-                            onChange={(e) =>
-                              handleTableRowChange(
-                                index,
-                                "remarks",
-                                e.target.value
-                              )
-                            }
-                            rows={2}
-                            placeholder="Remark"
-                            className="dc-textarea"
-                            style={{
-                              width: "100%",
-                              boxSizing: "border-box",
-                              display: "block",
-                              minHeight: "56px",
-                              fontSize: "13px",
-                              color: "#000000",
-                              textAlign: "center",
-                            }}
-                          />
-                        </td>
-                        <td
-                          style={{
-                            textAlign: "center",
-                            verticalAlign: "middle",
-                          }}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => removeRow(index)}
-                            disabled={formData.tableRows.length <= 1}
-                            className="dc-btn dc-btn-danger dc-btn-sm"
-                            style={{ padding: "4px 8px" }}
-                            title="Remove Row"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Section: Note */}
-            <div>
-              <h3 style={sectionTitleStyle}>
-                <span style={blueDotStyle} />
-                Note:
-              </h3>
-              <div className="dc-form-group">
-                <TextField
-                  label="Note"
-                  name="note"
-                  value={formData.note}
-                  onChange={handleInputChange}
-                  fullWidth
-                  multiline
-                  rows={2}
-                  size="small"
-                />
-              </div>
-            </div>
-          </form>
-        </div>
-      </div>
-    </div>
-
-    {/* Right Column: Live Official Notice Preview */}
-    <div style={{ flex: "1 1 480px", minWidth: "0" }}>
-      <div className="dc-card" style={{ position: "sticky", top: 24 }}>
-        <div
-          style={{
-            padding: "12px 16px",
-            backgroundColor: "#f8fafc",
-            borderBottom: "1px solid #e2e8f0",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "10px",
-          }}
-        >
-          <span
-            style={{
-              fontWeight: 700,
-              fontSize: "14px",
-              color: "#1e3a8a",
-            }}
-          >
-            Live Notice Preview
-          </span>
-
-          <div style={{ display: "flex", gap: "8px" }}>
-            <button
-              type="button"
-              onClick={handleSaveDraft}
-              disabled={saving}
-              className="dc-btn dc-btn-secondary dc-btn-sm"
-              style={{ padding: "6px 14px", fontSize: "13px", fontWeight: 600 }}
-            >
-              <Save size={14} /> {saving ? "Saving…" : "Save Draft"}
-            </button>
-            <button
-              type="button"
-              onClick={() => reactPrintFn()}
-              className="dc-btn dc-btn-primary dc-btn-sm"
-              style={{ padding: "6px 14px", fontSize: "13px", fontWeight: 600 }}
-            >
-              <Printer size={14} /> Print / Save PDF
-            </button>
-          </div>
-        </div>
-
-        <div
-          style={{
-            backgroundColor: "#525659",
-            padding: "16px",
-            display: "flex",
-            justifyContent: "center",
-          }}
-        >
-          <div style={{ width: "100%", maxWidth: "850px" }}>
-            <NoticePreview formData={formData} ref={contentRef} />
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-      {/* Saved Drafts Modal (matching Duty Chart) */}
-      {showDraftsModal && (
-        <div
-          style={{
-            position: "fixed",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: "rgba(0,0,0,0.5)",
-            zIndex: 9999,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <div
-            style={{
-              background: "#ffffff",
-              borderRadius: "12px",
-              padding: "24px",
-              width: "560px",
-              maxWidth: "90%",
-              maxHeight: "80vh",
-              overflowY: "auto",
-              boxShadow: "0 10px 30px rgba(0,0,0,0.2)",
-              fontFamily: '"Roboto", "Helvetica", "Arial", sans-serif',
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
-              <h3 style={{ margin: 0, fontSize: "18px", color: "#1e3a8a", fontWeight: 700 }}>Saved Infrastructure Drafts</h3>
-              <button
-                type="button"
-                onClick={() => setShowDraftsModal(false)}
-                className="dc-btn dc-btn-secondary dc-btn-sm"
-              >
-                Close
-              </button>
-            </div>
-
-            {savedDrafts.length === 0 ? (
-              <p style={{ color: "#64748b", fontSize: "14px", textAlign: "center", padding: "20px 0" }}>
-                No saved drafts found.
-              </p>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                {savedDrafts.map((d) => (
+                {/* Section: Infrastructure Details Table */}
+                <div>
                   <div
-                    key={d.id}
                     style={{
-                      padding: "12px 16px",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: "8px",
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "center",
-                      backgroundColor: "#f8fafc",
+                      marginBottom: "12px",
                     }}
                   >
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: "14px", color: "#1e293b" }}>
-                        {d.subject || "Untitled Infrastructure Booking"}
-                      </div>
-                      <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>
-                        Ref No: {d.refNo || "N/A"} &bull; Date: {d.date} &bull; Saved: {d.savedAt}
-                      </div>
-                    </div>
-                    <div style={{ display: "flex", gap: "6px" }}>
+                    <h3 style={sectionTitleStyle}>
+                      <span style={blueDotStyle} />
+                      Infrastructure Booking Requirements Table
+                    </h3>
+                    <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                       <button
                         type="button"
-                        onClick={() => handleLoadDraft(d)}
-                        className="dc-btn dc-btn-primary dc-btn-sm"
+                        onClick={resetTable}
+                        className="dc-btn dc-btn-secondary dc-btn-sm"
+                        title="Reset table to default rows"
                       >
-                        Load Draft
+                        <RotateCcw size={13} /> Reset
                       </button>
                       <button
                         type="button"
-                        onClick={(e) => handleDeleteDraft(d.id, e)}
-                        className="dc-btn dc-btn-danger dc-btn-sm"
-                        style={{ padding: "4px 8px" }}
-                        title="Delete Draft"
+                        onClick={addRow}
+                        className="dc-btn dc-btn-primary dc-btn-sm"
                       >
-                        <Trash2 size={13} />
+                        <Plus size={14} /> Add Row
                       </button>
                     </div>
                   </div>
-                ))}
-              </div>
-            )}
+
+                  <div className="dc-table-editor-wrapper">
+                    <table className="dc-editor-table" style={{ width: "100%", tableLayout: "fixed" }}>
+                      <colgroup>
+                        <col style={{ width: "22%" }} />
+                        <col style={{ width: "46%" }} />
+                        <col style={{ width: "26%" }} />
+                        <col style={{ width: "6%" }} />
+                      </colgroup>
+                      <thead>
+                        <tr>
+                          <th style={{ width: "22%", textAlign: "center", color: "#000000" }}>
+                            Particulars
+                          </th>
+                          <th style={{ width: "46%", textAlign: "center", color: "#000000" }}>
+                            Requirements
+                          </th>
+                          <th style={{ width: "26%", textAlign: "center", color: "#000000" }}>
+                            Remark
+                          </th>
+                          <th style={{ width: "6%", textAlign: "center", color: "#000000" }}>
+                            Actions
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {formData.tableRows.map((row, index) => (
+                          <tr key={index}>
+                            <td style={{ verticalAlign: "middle", textAlign: "center", color: "#000000" }}>
+                              <input
+                                type="text"
+                                value={row.particulars}
+                                onChange={(e) =>
+                                  handleTableRowChange(
+                                    index,
+                                    "particulars",
+                                    e.target.value
+                                  )
+                                }
+                                placeholder="Particulars"
+                                className="dc-editor-input"
+                                style={{
+                                  width: "100%",
+                                  boxSizing: "border-box",
+                                  fontWeight: 600,
+                                  color: "#000000",
+                                  textAlign: "center",
+                                }}
+                              />
+                            </td>
+                            <td style={{ verticalAlign: "middle", textAlign: "center", color: "#000000" }}>
+                              <textarea
+                                value={row.requirements}
+                                onChange={(e) =>
+                                  handleTableRowChange(
+                                    index,
+                                    "requirements",
+                                    e.target.value
+                                  )
+                                }
+                                rows={2}
+                                placeholder="Requirements"
+                                className="dc-textarea"
+                                style={{
+                                  width: "100%",
+                                  boxSizing: "border-box",
+                                  display: "block",
+                                  minHeight: "56px",
+                                  fontSize: "13px",
+                                  color: "#000000",
+                                  textAlign: "center",
+                                }}
+                              />
+                            </td>
+                            <td style={{ verticalAlign: "middle", textAlign: "center", color: "#000000" }}>
+                              <textarea
+                                value={row.remarks}
+                                onChange={(e) =>
+                                  handleTableRowChange(
+                                    index,
+                                    "remarks",
+                                    e.target.value
+                                  )
+                                }
+                                rows={2}
+                                placeholder="Remark"
+                                className="dc-textarea"
+                                style={{
+                                  width: "100%",
+                                  boxSizing: "border-box",
+                                  display: "block",
+                                  minHeight: "56px",
+                                  fontSize: "13px",
+                                  color: "#000000",
+                                  textAlign: "center",
+                                }}
+                              />
+                            </td>
+                            <td
+                              style={{
+                                textAlign: "center",
+                                verticalAlign: "middle",
+                              }}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => removeRow(index)}
+                                disabled={formData.tableRows.length <= 1}
+                                className="dc-btn dc-btn-danger dc-btn-sm"
+                                style={{ padding: "4px 8px" }}
+                                title="Remove Row"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Section: Note */}
+                <div>
+                  <h3 style={sectionTitleStyle}>
+                    <span style={blueDotStyle} />
+                    Note:
+                  </h3>
+                  <div className="dc-form-group">
+                    <TextField
+                      label="Note"
+                      name="note"
+                      value={formData.note}
+                      onChange={handleInputChange}
+                      fullWidth
+                      multiline
+                      rows={2}
+                      size="small"
+                    />
+                  </div>
+                </div>
+
+                {/* Quality / Missing Info Alerts */}
+                <NoticeQualityAlerts items={qualityChecklist} />
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        </Grid>
+
+        {/* Right Column: Live Official Notice Preview */}
+        <Grid item xs={12} md={6.6}>
+          <LiveInstitutionalPreview
+            saving={saving}
+            onSaveDraft={handleSaveDraft}
+            onPrint={() => reactPrintFn()}
+          >
+            <NoticePreview formData={formData} ref={contentRef} />
+          </LiveInstitutionalPreview>
+        </Grid>
+      </Grid>
+
+      <SavedDraftsModal
+        open={showDraftsModal}
+        onClose={() => setShowDraftsModal(false)}
+        noticeType="Infrastructure"
+        onSelectDraft={(draftId) => handleLoadDraft(Number(draftId))}
+        onNewNotice={handleResetForm}
+      />
     </div>
   );
 };

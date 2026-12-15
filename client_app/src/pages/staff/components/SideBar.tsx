@@ -1,6 +1,17 @@
 import { NavLink } from "react-router"; // Import Link for routing
 import "../../placement_officer/components/sidebar.css";
-import { Building2, NotebookPen, Send, Verified, FileBarChart2, ChevronRight, ChevronLeft } from "lucide-react";
+import {
+  NotebookPen,
+  Building2,
+  BriefcaseBusiness,
+  BadgeCheck,
+  Users,
+  Tag,
+  Bell,
+  FileChartColumn,
+  ChevronRight,
+  ChevronLeft,
+} from "lucide-react";
 import { logout, redirectToProfile } from "@/utils";
 import { SERVER_URL } from "@/constant";
 import Logo from "@/assets/img/logo.png";
@@ -80,7 +91,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           title="Notice Creation"
           style={{ justifyContent: isCollapsed ? "center" : "flex-start", padding: isCollapsed ? "10px 0" : undefined }}
         >
-          <NotebookPen />
+          <NotebookPen size={22} strokeWidth={1.8} />
           {!isCollapsed && <p>Notice Creation</p>}
         </NavLink>
         <NavLink
@@ -89,7 +100,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           title="Placement Companies"
           style={{ justifyContent: isCollapsed ? "center" : "flex-start", padding: isCollapsed ? "10px 0" : undefined }}
         >
-          <Building2 />
+          <Building2 size={22} strokeWidth={1.8} />
           {!isCollapsed && <p>Placement Companies</p>}
         </NavLink>
         <NavLink
@@ -98,7 +109,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           title="InternShip Company Form"
           style={{ justifyContent: isCollapsed ? "center" : "flex-start", padding: isCollapsed ? "10px 0" : undefined }}
         >
-          <Building2 />
+          <BriefcaseBusiness size={22} strokeWidth={1.8} />
           {!isCollapsed && <p>InternShip Company Form</p>}
         </NavLink>
         <NavLink
@@ -107,7 +118,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           title="Verify Internship"
           style={{ justifyContent: isCollapsed ? "center" : "flex-start", padding: isCollapsed ? "10px 0" : undefined }}
         >
-          <Verified />
+          <BadgeCheck size={22} strokeWidth={1.8} />
           {!isCollapsed && <p>Verify Internship</p>}
         </NavLink>
         <NavLink
@@ -116,7 +127,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           title="Student Management"
           style={{ justifyContent: isCollapsed ? "center" : "flex-start", padding: isCollapsed ? "10px 0" : undefined }}
         >
-          <Verified />
+          <Users size={22} strokeWidth={1.8} />
           {!isCollapsed && <p>Student Management</p>}
         </NavLink>
         <NavLink
@@ -125,7 +136,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           title="Student Category"
           style={{ justifyContent: isCollapsed ? "center" : "flex-start", padding: isCollapsed ? "10px 0" : undefined }}
         >
-          <Verified />
+          <Tag size={22} strokeWidth={1.8} />
           {!isCollapsed && <p>Student Category</p>}
         </NavLink>
         <NavLink
@@ -134,7 +145,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           title="Notification"
           style={{ justifyContent: isCollapsed ? "center" : "flex-start", padding: isCollapsed ? "10px 0" : undefined }}
         >
-          <Send />
+          <Bell size={22} strokeWidth={1.8} />
           {!isCollapsed && <p>Notification</p>}
         </NavLink>
         <NavLink
@@ -143,7 +154,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           title="Report"
           style={{ justifyContent: isCollapsed ? "center" : "flex-start", padding: isCollapsed ? "10px 0" : undefined }}
         >
-          <FileBarChart2 />
+          <FileChartColumn size={22} strokeWidth={1.8} />
           {!isCollapsed && <p>Report</p>}
         </NavLink>
       </ul>

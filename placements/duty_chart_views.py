@@ -131,7 +131,10 @@ class DutyChartDraftListCreateAPIView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request, *args, **kwargs):
-        drafts = Notice.objects.filter(notice_type="Duty Chart").order_by("-updated_at")
+        qs = Notice.objects.filter(notice_type="Duty Chart")
+        if request.user and request.user.is_authenticated and not request.user.is_superuser:
+            qs = qs.filter(created_by=request.user)
+        drafts = qs.order_by("-updated_at")
         results = []
         for d in drafts:
             results.append({
@@ -219,3 +222,19 @@ class DutyChartDetailAPIView(APIView):
             "tableData": notice.custom_data.get("tableData", []),
             "eventDates": notice.custom_data.get("eventDates", []),
         }, status=status.HTTP_200_OK)
+
+    def delete(self, request, pk, *args, **kwargs):
+        notice = get_object_or_404(Notice, pk=pk, notice_type="Duty Chart")
+        if (
+            request.user
+            and request.user.is_authenticated
+            and notice.created_by
+            and notice.created_by != request.user
+            and not request.user.is_superuser
+        ):
+            return Response(
+                {"error": "Access denied. You cannot delete another user's Duty Chart."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        notice.delete()
+        return Response({"success": True, "message": "Duty Chart draft deleted."}, status=status.HTTP_200_OK)

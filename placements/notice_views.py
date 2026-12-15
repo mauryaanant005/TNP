@@ -89,12 +89,16 @@ class PlacementNoticeDraftListCreateAPIView(APIView):
     permission_classes = DRIVE_PERMS
 
     def get(self, request, *args, **kwargs):
+        requested_type = (request.query_params.get("type") or "Placement").strip()
+        allowed_types = {"Placement", "Internship", "Training", "Infrastructure"}
+        notice_type = requested_type if requested_type in allowed_types else "Placement"
+
         if request.user.is_superuser:
-            drafts = Notice.objects.filter(status="DRAFT", notice_type="Placement").order_by("-updated_at")
+            drafts = Notice.objects.filter(status="DRAFT", notice_type=notice_type).order_by("-updated_at")
         else:
             drafts = Notice.objects.filter(
                 status="DRAFT",
-                notice_type="Placement",
+                notice_type=notice_type,
                 created_by=request.user,
             ).order_by("-updated_at")
 
@@ -135,7 +139,11 @@ class PlacementNoticeDraftDetailAPIView(APIView):
     permission_classes = DRIVE_PERMS
 
     def get(self, request, pk, *args, **kwargs):
-        notice = get_object_or_404(Notice, pk=pk, status="DRAFT", notice_type="Placement")
+        allowed_types = {"Placement", "Internship", "Training", "Infrastructure"}
+        requested_type = (request.query_params.get("type") or "").strip()
+        type_filter = [requested_type] if requested_type in allowed_types else list(allowed_types)
+
+        notice = get_object_or_404(Notice, pk=pk, status="DRAFT", notice_type__in=type_filter)
         if notice.created_by and notice.created_by != request.user and not request.user.is_superuser:
             return Response(
                 {"error": "Access denied. You cannot view another user's private draft."},
@@ -164,7 +172,11 @@ class PlacementNoticeDraftDetailAPIView(APIView):
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
     def delete(self, request, pk, *args, **kwargs):
-        notice = get_object_or_404(Notice, pk=pk, status="DRAFT", notice_type="Placement")
+        allowed_types = {"Placement", "Internship", "Training", "Infrastructure"}
+        requested_type = (request.query_params.get("type") or "").strip()
+        type_filter = [requested_type] if requested_type in allowed_types else list(allowed_types)
+
+        notice = get_object_or_404(Notice, pk=pk, status="DRAFT", notice_type__in=type_filter)
         if notice.created_by and notice.created_by != request.user and not request.user.is_superuser:
             return Response(
                 {"error": "Access denied. You cannot delete another user's draft."},

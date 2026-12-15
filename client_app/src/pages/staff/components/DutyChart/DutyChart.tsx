@@ -1,17 +1,23 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useReactToPrint } from "react-to-print";
 import {
-  Printer,
   Plus,
   Trash2,
   Save,
   RotateCcw,
   FolderOpen,
 } from "lucide-react";
-import { TextField } from "@mui/material";
+import { Button, Grid, TextField } from "@mui/material";
 import toast from "react-hot-toast";
 import { apiFetch } from "@/lib/api";
+import { getCookie } from "@/utils";
+import SavedDraftsModal from "../placement/SavedDraftsModal";
+import LiveInstitutionalPreview, {
+  A4_PRINT_PAGE_STYLE,
+  NoticeQualityAlerts,
+  QualityChecklistItem,
+} from "../LiveInstitutionalPreview";
 import {
   DutyChartPreview,
   DutyChartFormData,
@@ -21,7 +27,6 @@ import {
   PERMANENT_COPY_TO,
 } from "./DutyChartPreview";
 import "@/pages/DutyChart.css";
-import { NOTICE_PRINT_PAGE_STYLE } from "../../../placement_officer/components/printConfig";
 
 interface SavedDraftItem {
   id: number;
@@ -72,7 +77,7 @@ export const DutyChart: React.FC = () => {
   const contentRef = useRef<HTMLDivElement>(null);
   const reactPrintFn = useReactToPrint({
     contentRef,
-    pageStyle: NOTICE_PRINT_PAGE_STYLE,
+    pageStyle: A4_PRINT_PAGE_STYLE,
   });
 
   const [loading, setLoading] = useState<boolean>(true);
@@ -85,6 +90,21 @@ export const DutyChart: React.FC = () => {
   // Form and Table state — completely blank by default
   const [formData, setFormData] = useState<DutyChartFormData>(getBlankFormData());
   const [tableData, setTableData] = useState<DutyChartTableRow[]>([getBlankTableRow(1)]);
+
+  // Missing Information Quality Indicators (matches Placement)
+  const qualityChecklist = useMemo<QualityChecklistItem[]>(() => {
+    const items: QualityChecklistItem[] = [];
+    if (!formData.srNo?.trim()) items.push({ label: "Reference Number is missing", critical: true });
+    if (!formData.date?.trim()) items.push({ label: "Notice Date is missing", critical: true });
+    if (!formData.to?.trim()) items.push({ label: "Recipient (To) is missing", critical: true });
+    if (!formData.subject?.trim()) items.push({ label: "Notice Subject is missing", critical: true });
+    if (tableData.every((r) => !r.name.trim())) {
+      items.push({ label: "Duty assignment details are missing", critical: true });
+    }
+    if (!formData.intro?.trim()) items.push({ label: "Introduction is missing", critical: false });
+    if (formData.eventDates.length === 0) items.push({ label: "No event date columns added", critical: false });
+    return items;
+  }, [formData, tableData]);
 
   // Backend metadata for draft management & live faculty list
   const [savedDrafts, setSavedDrafts] = useState<SavedDraftItem[]>([]);
@@ -137,17 +157,54 @@ export const DutyChart: React.FC = () => {
   // Fetch saved drafts
   const fetchDrafts = () => {
     apiFetch("/api/staff/duty-chart/drafts/")
-      .then((res) => res.json())
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
       .then((data) => {
         if (Array.isArray(data)) {
           setSavedDrafts(data);
           setShowDraftsModal(true);
+        } else {
+          toast.error("Unexpected response while loading drafts.");
         }
       })
       .catch((err) => {
         console.error("Error loading drafts:", err);
         toast.error("Could not fetch saved drafts");
       });
+  };
+
+  // Delete a Duty Chart draft
+  const handleDeleteDraft = async (e: React.MouseEvent, id: number | string) => {
+    e.stopPropagation();
+    if (!window.confirm("Are you sure you want to delete this Duty Chart draft?")) return;
+
+    try {
+      const csrfToken = getCookie("csrftoken");
+      const res = await apiFetch(`/api/staff/duty-chart/drafts/${id}/`, {
+        method: "DELETE",
+        headers: { "X-CSRFToken": csrfToken || "" },
+      });
+      if (!res.ok) {
+        if (res.status === 404) {
+          toast.error("Draft no longer exists.");
+          setSavedDrafts((prev) => prev.filter((d) => d.id !== Number(id)));
+          return;
+        }
+        const errData = await res.json().catch(() => ({}));
+        toast.error(errData?.error || errData?.detail || "Failed to delete Duty Chart draft.");
+        return;
+      }
+      setSavedDrafts((prev) => prev.filter((d) => d.id !== Number(id)));
+      if (savedNoticeId === Number(id)) {
+        setSavedNoticeId(null);
+      }
+      toast.success("Duty Chart draft deleted successfully.");
+    } catch (err) {
+      console.error("Error deleting Duty Chart draft:", err);
+      toast.error("Failed to delete Duty Chart draft.");
+    }
   };
 
   // Load a selected saved draft
@@ -318,15 +375,18 @@ export const DutyChart: React.FC = () => {
     setFormData(latestFormData);
     try {
       const payload = {
-        id: savedNoticeId,
         status: "DRAFT",
         formData: latestFormData,
         tableData,
         eventDates: latestFormData.eventDates,
       };
+      const csrfToken = getCookie("csrftoken");
       const res = await apiFetch("/api/staff/duty-chart/drafts/", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": csrfToken || "",
+        },
         body: JSON.stringify(payload),
       });
       const data = await res.json();
@@ -387,8 +447,8 @@ export const DutyChart: React.FC = () => {
 
   return (
     <div className="dc-manager-container" style={{ maxWidth: "100%", padding: "16px" }}>
-      {/* ── Toolbar (replaces removed blue header) ────────────────────────── */}
-      <div className="dc-toolbar dc-toolbar-top">
+      {/* ── Toolbar (matches Placement Saved Draft header button) ────────────────────────── */}
+      <div className="dc-toolbar dc-toolbar-top" style={{ justifyContent: "space-between" }}>
         <button
           onClick={handleNewBlankDutyChart}
           className="dc-btn dc-btn-secondary dc-btn-sm"
@@ -397,33 +457,34 @@ export const DutyChart: React.FC = () => {
           <RotateCcw size={13} /> Reset
         </button>
 
-        <button
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<FolderOpen size={18} strokeWidth={2} />}
           onClick={fetchDrafts}
-          className="dc-btn dc-btn-secondary dc-btn-sm"
-          title="Open previously saved Duty Charts"
+          title="Open Saved Draft"
+          sx={{
+            textTransform: "none",
+            fontSize: "13px",
+            fontWeight: 600,
+            color: "#1d4ed8",
+            borderColor: "#bfdbfe",
+            bgcolor: "#eff6ff",
+            "&:hover": { bgcolor: "#dbeafe", borderColor: "#3b82f6" },
+            borderRadius: "8px",
+            px: 1.5,
+            py: 0.5,
+            whiteSpace: "nowrap",
+          }}
         >
-          <FolderOpen size={13} /> Load Draft
-        </button>
-
-        <div style={{ marginLeft: "auto", display: "flex", gap: "8px", alignItems: "center" }}>
-          <span style={{ fontSize: "12px", color: "#64748b", marginRight: "6px" }}>
-            Total Assignments: <strong>{tableData.length}</strong>
-          </span>
-          <button
-            type="button"
-            onClick={handleSaveDraft}
-            disabled={saving}
-            className="dc-btn dc-btn-primary dc-btn-sm"
-          >
-            <Save size={13} /> {saving ? "Saving…" : "Save Draft"}
-          </button>
-        </div>
+          Saved Draft
+        </Button>
       </div>
 
-      {/* ── Split Screen: Form Editor (Left) & Live Preview (Right) ───── */}
-      <div style={{ display: "flex", gap: "24px", alignItems: "flex-start", flexWrap: "wrap", width: "100%" }}>
+      {/* ── Split Screen: Form Editor (45%) & Live Preview (55%) ───── */}
+      <Grid container spacing={2}>
         {/* Left Column: Form Editor */}
-        <div style={{ flex: "1 1 540px", minWidth: "0" }}>
+        <Grid item xs={12} md={5.4}>
           <div className="dc-card">
             <div className="dc-card-body">
               <form onSubmit={(e) => e.preventDefault()} style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
@@ -845,6 +906,11 @@ export const DutyChart: React.FC = () => {
               </div>
             </div>
 
+            {/* Quality / Missing Info Alerts */}
+            <div style={{ marginTop: "8px" }}>
+              <NoticeQualityAlerts items={qualityChecklist} />
+            </div>
+
             <div style={{ marginTop: "16px", display: "flex", gap: "10px", justifyContent: "flex-end" }}>
               <button
                 type="button"
@@ -858,153 +924,43 @@ export const DutyChart: React.FC = () => {
           </form>
         </div>
       </div>
-    </div>
+        </Grid>
 
-    {/* Right Column: Live Duty Chart Preview */}
-    <div style={{ flex: "1 1 480px", minWidth: "0" }}>
-      <div className="dc-card" style={{ position: "sticky", top: 24 }}>
-        <div
-          style={{
-            padding: "12px 16px",
-            backgroundColor: "#f8fafc",
-            borderBottom: "1px solid #e2e8f0",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "10px",
-          }}
-        >
-          <span
-            style={{
-              fontWeight: 700,
-              fontSize: "14px",
-              color: "#1e3a8a",
-            }}
+        {/* Right Column: Live Duty Chart Preview */}
+        <Grid item xs={12} md={6.6}>
+          <LiveInstitutionalPreview
+            saving={saving}
+            onSaveDraft={handleSaveDraft}
+            onPrint={() => reactPrintFn()}
           >
-            Live Duty Chart Preview
-          </span>
-
-          <div style={{ display: "flex", gap: "8px" }}>
-            <button
-              type="button"
-              onClick={handleSaveDraft}
-              disabled={saving}
-              className="dc-btn dc-btn-secondary dc-btn-sm"
-              style={{ padding: "6px 14px", fontSize: "13px", fontWeight: 600 }}
-            >
-              <Save size={14} /> {saving ? "Saving…" : "Save Draft"}
-            </button>
-            <button
-              type="button"
-              onClick={() => reactPrintFn()}
-              className="dc-btn dc-btn-primary dc-btn-sm"
-              style={{ padding: "6px 14px", fontSize: "13px", fontWeight: 600 }}
-            >
-              <Printer size={14} /> Print / Save PDF
-            </button>
-          </div>
-        </div>
-
-        <div
-          style={{
-            backgroundColor: "#525659",
-            padding: "16px",
-            display: "flex",
-            justifyContent: "center",
-          }}
-        >
-          <div style={{ width: "100%", maxWidth: "850px" }}>
             {/* The live document — ref attached here for react-to-print */}
             <DutyChartPreview
               formData={previewFormData}
               tableData={tableData}
               ref={contentRef}
             />
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
+          </LiveInstitutionalPreview>
+        </Grid>
+      </Grid>
 
-      {/* Saved Drafts Modal */}
-      {showDraftsModal && (
-        <div
-          style={{
-            position: "fixed",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: "rgba(0,0,0,0.5)",
-            zIndex: 9999,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <div
-            style={{
-              background: "#ffffff",
-              borderRadius: "12px",
-              padding: "24px",
-              width: "560px",
-              maxWidth: "90%",
-              maxHeight: "80vh",
-              overflowY: "auto",
-              boxShadow: "0 10px 30px rgba(0,0,0,0.2)",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
-              <h3 style={{ margin: 0, fontSize: "18px", color: "#1e3a8a" }}>Saved Duty Chart Drafts</h3>
-              <button
-                onClick={() => setShowDraftsModal(false)}
-                className="dc-btn dc-btn-secondary dc-btn-sm"
-              >
-                Close
-              </button>
-            </div>
-
-            {savedDrafts.length === 0 ? (
-              <p style={{ color: "#64748b", fontSize: "14px", textAlign: "center", padding: "20px 0" }}>
-                No saved drafts found.
-              </p>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                {savedDrafts.map((d) => (
-                  <div
-                    key={d.id}
-                    style={{
-                      padding: "12px 16px",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: "8px",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      backgroundColor: "#f8fafc",
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: "14px", color: "#1e293b" }}>
-                        {d.subject || "Untitled Duty Chart"}
-                      </div>
-                      <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>
-                        Sr No: {d.srNo || "N/A"} &bull; Date: {d.date} &bull; Status: {d.status}
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => loadSavedDraft(d)}
-                      className="dc-btn dc-btn-primary dc-btn-sm"
-                    >
-                      Load Draft
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      <SavedDraftsModal
+        open={showDraftsModal}
+        onClose={() => setShowDraftsModal(false)}
+        noticeType="Duty Chart"
+        externalDrafts={savedDrafts.map((d) => ({
+          id: d.id,
+          sr_no: d.srNo || `Draft #${d.id}`,
+          subject: d.subject || "Untitled Duty Chart",
+          date: d.date,
+          updated_at: d.date,
+        }))}
+        onSelectDraft={(draftId) => {
+          const found = savedDrafts.find((d) => d.id === Number(draftId));
+          if (found) loadSavedDraft(found);
+        }}
+        onDeleteExternalDraft={handleDeleteDraft}
+        onNewNotice={handleNewBlankDutyChart}
+      />
     </div>
   );
 };

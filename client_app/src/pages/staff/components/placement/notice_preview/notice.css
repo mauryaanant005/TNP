@@ -15,6 +15,7 @@
   min-height: 297mm;
   margin: auto;
   background: white;
+  border: 1px solid #000000;
   padding: 10mm;
   box-sizing: border-box;
   font-family: Arial, Helvetica, sans-serif !important;

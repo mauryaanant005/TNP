@@ -102,11 +102,10 @@ export const PrintReportModal: React.FC<Props> = ({
                 key={opt.key}
                 type="button"
                 onClick={() => setViewMode(opt.key)}
-                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  viewMode === opt.key
+                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${viewMode === opt.key
                     ? "bg-white text-[#153f74] shadow-sm"
                     : "bg-transparent text-blue-100 hover:bg-white/10 hover:text-white"
-                }`}
+                  }`}
               >
                 {opt.key === "all" && <Layers className="h-3 w-3" />}
                 {opt.label}
@@ -145,7 +144,7 @@ export const PrintReportModal: React.FC<Props> = ({
                 report={report}
                 entries={entries}
                 phaseReports={phaseReports}
-                onUpdateReport={() => {}}
+                onUpdateReport={() => { }}
               />
             </div>
           )}
@@ -155,7 +154,7 @@ export const PrintReportModal: React.FC<Props> = ({
               <PhaseWiseTab
                 report={report}
                 phaseReports={phaseReports}
-                onUpdatePhases={() => {}}
+                onUpdatePhases={() => { }}
                 subtab="ALL"
               />
             </div>
@@ -166,7 +165,7 @@ export const PrintReportModal: React.FC<Props> = ({
               <ListOfCompanyTab
                 report={report}
                 companies={companies}
-                onUpdateCompanies={() => {}}
+                onUpdateCompanies={() => { }}
                 forceShowAll
               />
             </div>
@@ -178,7 +177,7 @@ export const PrintReportModal: React.FC<Props> = ({
                 report={report}
                 entries={entries}
                 companyNames={companyNames}
-                onUpdateEntries={() => {}}
+                onUpdateEntries={() => { }}
               />
             </div>
           )}
