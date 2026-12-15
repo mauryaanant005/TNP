@@ -7,11 +7,11 @@ import PlacementCompany from "../pages/staff/placement_company";
 import CompanyPage from "../pages/staff/placement_companies_view";
 import ViewCompanyInfo from "../pages/staff/view-company-info";
 import EditCompanyInfo from "../pages/staff/edit-comapny-info";
-import StudentManager from "../pages/staff/student-management";
+// import StudentManager from "../pages/staff/student-management";
 import SendPlacementMessage from "../pages/staff/SendPlacementMessage";
 import InternshipCompanyRegister from "../pages/internship_officer/InternshipCompanyRegister";
 import InternShipVerify from "../pages/internship_officer/InternShipVerify";
-import BatchCategorizer from "../pages/staff/update-category-form";
+// import BatchCategorizer from "../pages/staff/update-category-form";
 import DutyChartPage from "../pages/staff/DutyChartPage";
 import ReportManagement from "../pages/staff/ReportManagement";
 
@@ -39,9 +39,11 @@ const StaffRoutes = () => {
           path="internship/register"
           element={<InternshipCompanyRegister />}
         />
+        {/* Temporarily disabled for local & production
         <Route path="student-management" element={<StudentManager />} />
+        */}
         <Route path="internship/verify" element={<InternShipVerify />} />
-        <Route path="batch-categorize" element={<BatchCategorizer />} />
+        {/* <Route path="batch-categorize" element={<BatchCategorizer />} /> */}
       </Route>
     </Route>
   );

@@ -37,13 +37,35 @@ import pandas as pd
 import io
 
 
+def _parse_batch_year(raw_batch):
+    """Extract numeric batch year from strings like '2027' or '2027 Batch'."""
+    if raw_batch is None:
+        return None
+    import re
+    m = re.search(r"\b(20\d{2})\b", str(raw_batch))
+    return int(m.group(1)) if m else None
+
+
 @api_view(["POST"])
 @authentication_classes([SessionAuthentication])
 @permission_classes([HasRole.of(*ROLES.INTERNSHIP)])
 def create_company_with_offers(request):
     try:
         data = request.data
-        company_data = data.get("company")
+        company_data = dict(data.get("company") or {})
+        min_batch_raw = request.query_params.get("min_batch") or data.get("min_batch")
+        if min_batch_raw:
+            batch_year = _parse_batch_year(company_data.get("batch"))
+            try:
+                min_year = int(min_batch_raw)
+            except (TypeError, ValueError):
+                min_year = 2027
+            if batch_year is None or batch_year < min_year:
+                return JsonResponse(
+                    {"error": f"Only batch {min_year} onwards is allowed for new internship drives."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         company_serializer = InternshipRegistrationSerializer(data=company_data)
         if company_serializer.is_valid():
             company = company_serializer.save()
@@ -52,16 +74,21 @@ def create_company_with_offers(request):
                 company_serializer.errors, status=status.HTTP_400_BAD_REQUEST
             )
         # Create Offers
+        created_offers = []
         offers_data = data.get("offers", [])
         for offer_data in offers_data:
-            offer_data["company"] = company
+            offer_payload = dict(offer_data)
+            offer_payload["company"] = company
             try:
-                Offers.objects.create(**offer_data)
-            except Exception as e:
+                offer_obj = Offers.objects.create(**offer_payload)
+                created_offers.append(OffersSerializer(offer_obj).data)
+            except Exception:
                 logger.exception("Failed to create offer for company")
         return JsonResponse(
             {
                 "message": "Company and related offers created successfully!",
+                "company": InternshipRegistrationSerializer(company).data,
+                "offers": created_offers,
             },
             status=status.HTTP_201_CREATED,
         )
@@ -148,21 +175,72 @@ def get_company_with_offers(request, pk=None):
 @permission_classes([HasRole.of(*ROLES.INTERNSHIP)])
 def get_all_companies(request):
     try:
+        source = request.query_params.get("source", "")
+        min_batch_param = request.query_params.get("min_batch")
+        min_batch_year = None
+        if min_batch_param:
+            try:
+                min_batch_year = int(min_batch_param)
+            except (TypeError, ValueError):
+                min_batch_year = None
+
+        # Always include newly registered InternshipRegistration drives
+        reg_qs = InternshipRegistration.objects.prefetch_related("company_offers").order_by("-created_at")
+        company_data = []
+        for reg in reg_qs:
+            if min_batch_year is not None:
+                yr = _parse_batch_year(reg.batch)
+                if yr is None or yr < min_batch_year:
+                    continue
+            company_data.append(
+                {
+                    "company": {
+                        "id": str(reg.id),
+                        "name": reg.name,
+                        "batch": reg.batch,
+                        "departments": reg.departments or "all",
+                        "domain": reg.domain,
+                        "min_cgpa": reg.min_cgpa,
+                        "min_attendance": reg.min_attendance,
+                        "is_kt": reg.is_kt,
+                        "is_backlog": reg.is_backlog,
+                        "source": "registered",
+                    },
+                    "offers": [
+                        {
+                            "id": str(o.id),
+                            "position": o.position or "Intern",
+                            "stipend": o.stipend or 0,
+                            "type": o.type or "Internship",
+                        }
+                        for o in reg.company_offers.all()
+                    ],
+                }
+            )
+
+        if source == "registered":
+            return JsonResponse(company_data, safe=False, status=status.HTTP_200_OK)
+
         from placements.models import Company
         companies = Company.objects.all().order_by("name")
-        company_data = []
         for c in companies:
             opp = c.opportunities.order_by("-id").first()
+            batch_val = opp.batch if opp else ""
+            if min_batch_year is not None:
+                yr = _parse_batch_year(batch_val)
+                if yr is None or yr < min_batch_year:
+                    continue
             company_data.append(
                 {
                     "company": {
                         "id": c.id,
                         "name": c.name,
-                        "batch": opp.batch if opp else "",
+                        "batch": batch_val,
                         "departments": ", ".join(opp.eligible_departments) if opp and opp.eligible_departments else "all",
                         "domain": "IT" if opp and getattr(opp, "tech_nontech", "").lower() == "tech" else "Core",
                         "website": c.website or "",
                         "description": c.description or "",
+                        "source": "master",
                     },
                     "offers": [
                         {
@@ -177,6 +255,25 @@ def get_all_companies(request):
                 }
             )
         return JsonResponse(company_data, safe=False, status=status.HTTP_200_OK)
+    except Exception as e:
+        return JsonResponse(
+            safe_error_payload(e), status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+
+@api_view(["DELETE"])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([HasRole.of(*ROLES.INTERNSHIP)])
+def delete_registered_company(request, pk):
+    try:
+        reg = InternshipRegistration.objects.filter(id=pk).first()
+        if not reg:
+            return JsonResponse(
+                {"error": "Registered internship drive not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        reg.delete()
+        return JsonResponse({"message": "Internship drive deleted."}, status=status.HTTP_200_OK)
     except Exception as e:
         return JsonResponse(
             safe_error_payload(e), status=status.HTTP_500_INTERNAL_SERVER_ERROR

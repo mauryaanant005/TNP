@@ -82,6 +82,8 @@ export const A4_PRINT_PAGE_STYLE = `
 
 interface LiveInstitutionalPreviewProps {
   saving?: boolean;
+  saveLabel?: string;
+  neutralButtons?: boolean;
   onSaveDraft: () => void;
   onPrint: () => void;
   children: React.ReactNode;
@@ -93,6 +95,8 @@ interface LiveInstitutionalPreviewProps {
  */
 const LiveInstitutionalPreview: React.FC<LiveInstitutionalPreviewProps> = ({
   saving = false,
+  saveLabel = "Save Draft",
+  neutralButtons = false,
   onSaveDraft,
   onPrint,
   children,
@@ -226,25 +230,44 @@ const LiveInstitutionalPreview: React.FC<LiveInstitutionalPreviewProps> = ({
                 px: 1.1,
               }}
             >
-              Save Draft
+              {saveLabel}
             </Button>
 
             <Button
               size="small"
-              variant="contained"
+              variant={neutralButtons ? "outlined" : "contained"}
               startIcon={<Printer size={13} />}
               onClick={onPrint}
-              sx={{
-                bgcolor: "#2563eb",
-                "&:hover": { bgcolor: "#1d4ed8" },
-                textTransform: "none",
-                fontSize: "12px",
-                fontWeight: 600,
-                borderRadius: 1.5,
-                boxShadow: "none",
-                py: 0.35,
-                px: 1.1,
-              }}
+              sx={
+                neutralButtons
+                  ? {
+                      bgcolor: "#ffffff",
+                      color: "#334155",
+                      borderColor: "#cbd5e1",
+                      "&:hover": {
+                        bgcolor: "#f8fafc",
+                        borderColor: "#94a3b8",
+                      },
+                      textTransform: "none",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      borderRadius: 1.5,
+                      boxShadow: "none",
+                      py: 0.35,
+                      px: 1.1,
+                    }
+                  : {
+                      bgcolor: "#2563eb",
+                      "&:hover": { bgcolor: "#1d4ed8" },
+                      textTransform: "none",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      borderRadius: 1.5,
+                      boxShadow: "none",
+                      py: 0.35,
+                      px: 1.1,
+                    }
+              }
             >
               Print / Save PDF
             </Button>
@@ -302,16 +325,31 @@ const LiveInstitutionalPreview: React.FC<LiveInstitutionalPreviewProps> = ({
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
             <Button
               size="small"
-              variant="contained"
+              variant={neutralButtons ? "outlined" : "contained"}
               startIcon={<Printer size={14} />}
               onClick={onPrint}
-              sx={{
-                bgcolor: "#2563eb",
-                "&:hover": { bgcolor: "#1d4ed8" },
-                textTransform: "none",
-                borderRadius: 1.5,
-                boxShadow: "none",
-              }}
+              sx={
+                neutralButtons
+                  ? {
+                      bgcolor: "#ffffff",
+                      color: "#334155",
+                      borderColor: "#cbd5e1",
+                      "&:hover": {
+                        bgcolor: "#f8fafc",
+                        borderColor: "#94a3b8",
+                      },
+                      textTransform: "none",
+                      borderRadius: 1.5,
+                      boxShadow: "none",
+                    }
+                  : {
+                      bgcolor: "#2563eb",
+                      "&:hover": { bgcolor: "#1d4ed8" },
+                      textTransform: "none",
+                      borderRadius: 1.5,
+                      boxShadow: "none",
+                    }
+              }
             >
               Print / Save PDF
             </Button>

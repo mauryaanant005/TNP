@@ -1,0 +1,163 @@
+"""Regression tests for Placement Company Management and Internship Drive Registration (Batch 2027+)."""
+
+import pytest
+
+from internship_api.models import InternshipRegistration, Offers
+from placements.models import CompanyRegistration
+from tests import factories
+
+pytestmark = pytest.mark.django_db
+
+
+def test_placement_company_create_and_update_with_empty_deadline(api_client, make_user):
+    api_client.force_login(make_user("placement_officer"))
+
+    create_payload = {
+        "name": "Acme Robotics",
+        "batch": "2027",
+        "min_tenth_marks": "60",
+        "min_higher_secondary_marks": "60",
+        "min_cgpa": "7.0",
+        "accepted_kt": False,
+        "domain": "IT",
+        "departments": "select",
+        "selected_departments": ["COMP", "IT"],
+        "is_aedp_or_pli": False,
+        "is_aedp_or_ojt": False,
+        "notice": {
+            "sr_no": "TCET/T&P/OFF/2027/PL-001",
+            "to": "All Concerned Students of 2027 Batch",
+            "subject": "Campus Drive - Acme Robotics",
+            "date": "",
+            "intro": "",
+            "eligibility_criteria": "Min 7.0 CGPA",
+            "about": "Robotics & AI Systems",
+            "location": "",
+            "deadline": "",
+            "company_registration_link": "",
+            "note": "",
+        },
+        "job_offers": [
+            {"role": "Software Engineer", "salary": "8.5 LPA", "skills": "Python, React"}
+        ],
+    }
+
+    create_resp = api_client.post(
+        "/api/staff/placement/company/", create_payload, format="json"
+    )
+    assert create_resp.status_code == 201, create_resp.content[:300]
+    company_id = create_resp.data["id"]
+
+    update_payload = {
+        **create_payload,
+        "name": "Acme Robotics Pvt Ltd",
+        "min_cgpa": "7.5",
+        "selected_departments": ["COMP", "IT", "AI&DS"],
+        "notice": {
+            **create_resp.data["notice"],
+            "subject": "Updated Campus Drive - Acme Robotics Pvt Ltd",
+            "deadline": "",
+            "table_data": [{"type": "Regular", "salary": "9.0 LPA", "position": "SDE"}],
+        },
+        "job_offers": [
+            {"role": "SDE-1", "salary": "9.0 LPA", "skills": "Python, Django"},
+            {"role": "ML Engineer", "salary": "10.0 LPA", "skills": "PyTorch"},
+        ],
+    }
+
+    update_resp = api_client.put(
+        f"/api/staff/placement/company/{company_id}/", update_payload, format="json"
+    )
+    assert update_resp.status_code == 200, update_resp.content[:300]
+
+    company = CompanyRegistration.objects.select_related("notice").get(id=company_id)
+    assert company.name == "Acme Robotics Pvt Ltd"
+    assert float(company.min_cgpa) == 7.5
+    assert company.notice.subject == "Updated Campus Drive - Acme Robotics Pvt Ltd"
+    assert company.notice.deadline is None
+    assert company.job_offers.count() == 2
+
+
+def test_internship_drive_filters_2027_onwards_and_deletes(api_client, make_user):
+    api_client.force_login(make_user("internship_officer"))
+
+    # Legacy CompanyRegistration / old InternshipRegistration (<2027) must be excluded
+    factories.CompanyRegistrationFactory(name="Legacy Corp 2025", batch="2025")
+    old_intern = InternshipRegistration.objects.create(
+        name="Old Intern Corp",
+        min_tenth_marks=60,
+        min_higher_secondary_marks=60,
+        min_cgpa=6.0,
+        min_attendance=75,
+        is_kt=False,
+        is_backlog=False,
+        domain="it",
+        departments="all",
+        batch="2025",
+    )
+    Offers.objects.create(
+        company=old_intern, type="Internship", stipend=10000, position="Legacy Intern"
+    )
+
+    # Reject batch < 2027 on new creation when min_batch=2027 is active
+    bad_resp = api_client.post(
+        "/api/internship/company/register/?min_batch=2027",
+        {
+            "min_batch": 2027,
+            "company": {
+                "name": "Rejected 2025 Corp",
+                "min_tenth_marks": 60,
+                "min_higher_secondary_marks": 60,
+                "min_cgpa": 6.5,
+                "min_attendance": 75,
+                "is_kt": False,
+                "is_backlog": True,
+                "domain": "it",
+                "departments": "COMP, IT",
+                "batch": "2025",
+            },
+            "offers": [{"type": "Internship", "stipend": 12000, "position": "Intern"}],
+        },
+        format="json",
+    )
+    assert bad_resp.status_code == 400
+
+    # Accept 2027+ drive
+    good_resp = api_client.post(
+        "/api/internship/company/register/?min_batch=2027",
+        {
+            "min_batch": 2027,
+            "company": {
+                "name": "FutureTech 2027",
+                "min_tenth_marks": 60,
+                "min_higher_secondary_marks": 60,
+                "min_cgpa": 7.0,
+                "min_attendance": 75,
+                "is_kt": False,
+                "is_backlog": True,
+                "domain": "it",
+                "departments": "COMP, IT, AI&DS",
+                "batch": "2027",
+            },
+            "offers": [
+                {"type": "Internship", "stipend": 20000, "position": "Frontend Intern"}
+            ],
+        },
+        format="json",
+    )
+    assert good_resp.status_code == 201, good_resp.content[:300]
+    created_data = good_resp.json()
+    created_id = created_data["company"]["id"]
+
+    # List endpoint scoped to newly created 2027+ drives only returns FutureTech 2027
+    list_resp = api_client.get("/api/internship/company/?source=registered&min_batch=2027")
+    assert list_resp.status_code == 200
+    list_data = list_resp.json()
+    names = [item["company"]["name"] for item in list_data]
+    assert names == ["FutureTech 2027"]
+    assert list_data[0]["company"]["is_backlog"] is True
+
+    # Delete newly registered drive
+    del_resp = api_client.delete(f"/api/internship/company/register/{created_id}/")
+    assert del_resp.status_code == 200
+    assert not InternshipRegistration.objects.filter(id=created_id).exists()

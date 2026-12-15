@@ -23,6 +23,30 @@ class NoticeSerializer(serializers.ModelSerializer):
     class Meta:
         model = Notice
         fields = "__all__"
+        extra_kwargs = {
+            "subject": {"required": False, "allow_blank": True},
+            "date": {"required": False},
+            "intro": {"required": False, "allow_blank": True},
+            "about": {"required": False, "allow_blank": True},
+            "location": {"required": False, "allow_blank": True},
+            "company_registration_link": {"required": False, "allow_blank": True},
+            "note": {"required": False, "allow_blank": True, "allow_null": True},
+            "deadline": {"required": False, "allow_null": True},
+        }
+
+    def to_internal_value(self, data):
+        if isinstance(data, dict):
+            cleaned = dict(data)
+            if cleaned.get("deadline") == "":
+                cleaned["deadline"] = None
+            if cleaned.get("date") == "":
+                from django.utils import timezone
+                cleaned["date"] = timezone.localdate().isoformat()
+            # Drop computed / read-only fields sent back by edit forms
+            for ro_key in ("id", "table_data", "created_at", "updated_at", "company", "opportunity", "cloned_from", "created_by", "updated_by"):
+                cleaned.pop(ro_key, None)
+            data = cleaned
+        return super().to_internal_value(data)
 
     def get_table_data(self, obj):
         import json
@@ -53,13 +77,18 @@ class JobOfferSerializer(serializers.ModelSerializer):
     class Meta:
         model = JobOffer
         fields = ["role", "salary", "skills"]
+        extra_kwargs = {
+            "role": {"required": False, "allow_blank": True},
+            "salary": {"required": False, "allow_blank": True},
+            "skills": {"required": False, "allow_blank": True},
+        }
 
 
 class FormDataSerializer(serializers.ModelSerializer):
     """A drive: the company, its notice and its roles, written in one request."""
 
-    notice = NoticeSerializer()
-    job_offers = JobOfferSerializer(many=True)
+    notice = NoticeSerializer(required=False)
+    job_offers = JobOfferSerializer(many=True, required=False)
 
     class Meta:
         model = CompanyRegistration
@@ -79,30 +108,59 @@ class FormDataSerializer(serializers.ModelSerializer):
             "notice",
             "job_offers",
         ]
-        extra_kwargs = {"id": {"read_only": True}}
+        extra_kwargs = {
+            "id": {"read_only": True},
+            "min_tenth_marks": {"required": False, "allow_blank": True},
+            "min_higher_secondary_marks": {"required": False, "allow_blank": True},
+            "min_cgpa": {"required": False, "allow_blank": True},
+            "domain": {"required": False, "allow_blank": True},
+            "departments": {"required": False, "allow_blank": True},
+            "selected_departments": {"required": False},
+        }
 
     def create(self, validated_data):
-        notice_data = validated_data.pop("notice")
-        job_offers_data = validated_data.pop("job_offers")
+        from django.utils import timezone
+
+        notice_data = validated_data.pop("notice", None) or {}
+        if not notice_data.get("date"):
+            notice_data["date"] = timezone.localdate()
+        notice_data.setdefault("subject", f"Campus Recruitment Drive - {validated_data.get('name', '')}")
+        notice_data.setdefault("intro", "")
+        notice_data.setdefault("location", "")
+        notice_data.setdefault("notice_type", "Placement")
+
+        job_offers_data = validated_data.pop("job_offers", [])
         notice = Notice.objects.create(**notice_data)
         form = CompanyRegistration.objects.create(notice=notice, **validated_data)
         for job_data in job_offers_data:
-            JobOffer.objects.create(form=form, **job_data)
+            if any(str(job_data.get(k, "")).strip() for k in ("role", "salary", "skills")):
+                JobOffer.objects.create(form=form, **job_data)
         return form
 
     def update(self, instance, validated_data):
+        from django.utils import timezone
+
         notice_data = validated_data.pop("notice", None)
-        if notice_data:
-            for attr, value in notice_data.items():
-                setattr(instance.notice, attr, value)
-            instance.notice.save()
+        if notice_data is not None:
+            if instance.notice is None:
+                if not notice_data.get("date"):
+                    notice_data["date"] = timezone.localdate()
+                notice_data.setdefault("subject", f"Campus Recruitment Drive - {instance.name}")
+                notice_data.setdefault("intro", "")
+                notice_data.setdefault("location", "")
+                notice_data.setdefault("notice_type", "Placement")
+                instance.notice = Notice.objects.create(**notice_data)
+            else:
+                for attr, value in notice_data.items():
+                    setattr(instance.notice, attr, value)
+                instance.notice.save()
 
         job_offers_data = validated_data.pop("job_offers", None)
         if job_offers_data is not None:
-            # Replace rather than merge: the frontend sends the full set.
             instance.job_offers.all().delete()
             for job_data in job_offers_data:
-                JobOffer.objects.create(form=instance, **job_data)
+                if any(str(job_data.get(k, "")).strip() for k in ("role", "salary", "skills")):
+                    JobOffer.objects.create(form=instance, **job_data)
 
         for attr, value in validated_data.items():
             setattr(instance, attr, value)

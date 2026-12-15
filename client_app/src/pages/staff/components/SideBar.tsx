@@ -5,8 +5,8 @@ import {
   Building2,
   BriefcaseBusiness,
   BadgeCheck,
-  Users,
-  Tag,
+  // Users,
+  // Tag,
   Bell,
   FileChartColumn,
   ChevronRight,
@@ -121,6 +121,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           <BadgeCheck size={22} strokeWidth={1.8} />
           {!isCollapsed && <p>Verify Internship</p>}
         </NavLink>
+        {/* Temporarily hidden in sidebar for local & production
         <NavLink
           to="/staff/student-management"
           className="menu-item gap-3"
@@ -139,6 +140,7 @@ const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           <Tag size={22} strokeWidth={1.8} />
           {!isCollapsed && <p>Student Category</p>}
         </NavLink>
+        */}
         <NavLink
           to="/notifications"
           className="menu-item gap-3"

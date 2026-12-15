@@ -136,9 +136,25 @@ class ApplicantPagination(PageNumberPagination):
 
 
 class CompanyListCreateView(generics.ListCreateAPIView):
-    queryset = CompanyRegistration.objects.all().order_by("-id")
     serializer_class = FormDataSerializer
     permission_classes = [DRIVE_OR_READ]
+
+    def get_queryset(self):
+        qs = CompanyRegistration.objects.select_related("notice").prefetch_related("job_offers").order_by("-id")
+        batch = self.request.query_params.get("batch")
+        if batch and batch.lower() != "all":
+            qs = qs.filter(batch=batch)
+        return qs
+
+    def create(self, request, *args, **kwargs):
+        from django.db import IntegrityError
+        try:
+            return super().create(request, *args, **kwargs)
+        except IntegrityError:
+            return Response(
+                {"error": "A company with this name already exists for the selected batch."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
 
 class CompanyDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -151,13 +167,27 @@ class CompanyDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_object(self):
         return get_object_or_404(CompanyRegistration, id=self.kwargs.get("id"))
 
+    def update(self, request, *args, **kwargs):
+        from django.db import IntegrityError
+        try:
+            return super().update(request, *args, **kwargs)
+        except IntegrityError:
+            return Response(
+                {"error": "A company with this name already exists for the selected batch."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
 
 class CompanyByBatchView(generics.ListAPIView):
     serializer_class = FormDataSerializer
     permission_classes = [DRIVE_OR_READ]
 
     def get_queryset(self):
-        return CompanyRegistration.objects.filter(batch=self.kwargs.get("batch"))
+        batch = self.kwargs.get("batch")
+        qs = CompanyRegistration.objects.select_related("notice").prefetch_related("job_offers").order_by("-id")
+        if batch and batch.lower() != "all":
+            qs = qs.filter(batch=batch)
+        return qs
 
 
 class CompanyBatchesView(APIView):

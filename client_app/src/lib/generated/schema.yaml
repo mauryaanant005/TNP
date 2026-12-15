@@ -262,6 +262,23 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/internship/company/register/{id}/:
+    delete:
+      operationId: internship_company_register_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - internship
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/internship/job-acceptance/create/:
     post:
       operationId: internship_job_acceptance_create_create
@@ -2658,6 +2675,23 @@ paths:
       responses:
         '200':
           description: No response body
+    delete:
+      operationId: staff_duty_chart_drafts_destroy
+      description: Retrieve or delete a specific Duty Chart record.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - staff
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
   /api/staff/duty-chart/initial-data/:
     get:
       operationId: staff_duty_chart_initial_data_retrieve
@@ -3170,7 +3204,6 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/NoticeRequest'
-        required: true
       security:
       - cookieAuth: []
       responses:
@@ -3663,7 +3696,8 @@ paths:
       operationId: auth_api_password_reset_request_create
       description: |-
         POST /auth/api/password_reset/request/
-        Initiates password recovery. Generates a secure 2-minute 6-digit OTP and emails it.
+        Initiates password recovery. Validates email format and database membership,
+        then generates a secure 2-minute 6-digit OTP and emails it.
       tags:
       - auth
       security:
@@ -4137,15 +4171,8 @@ components:
             $ref: '#/components/schemas/JobOffer'
       required:
       - batch
-      - departments
-      - domain
       - id
-      - job_offers
-      - min_cgpa
-      - min_higher_secondary_marks
-      - min_tenth_marks
       - name
-      - notice
     FormDataRequest:
       type: object
       description: 'A drive: the company, its notice and its roles, written in one
@@ -4161,25 +4188,20 @@ components:
           maxLength: 50
         min_tenth_marks:
           type: string
-          minLength: 1
           maxLength: 10
         min_higher_secondary_marks:
           type: string
-          minLength: 1
           maxLength: 10
         min_cgpa:
           type: string
-          minLength: 1
           maxLength: 10
         accepted_kt:
           type: boolean
         domain:
           type: string
-          minLength: 1
           maxLength: 100
         departments:
           type: string
-          minLength: 1
           maxLength: 255
         is_aedp_or_pli:
           type: boolean
@@ -4194,14 +4216,7 @@ components:
             $ref: '#/components/schemas/JobOfferRequest'
       required:
       - batch
-      - departments
-      - domain
-      - job_offers
-      - min_cgpa
-      - min_higher_secondary_marks
-      - min_tenth_marks
       - name
-      - notice
     GenerateFromDbRequestRequest:
       type: object
       properties:
@@ -4306,28 +4321,17 @@ components:
           maxLength: 50
         skills:
           type: string
-      required:
-      - role
-      - salary
-      - skills
     JobOfferRequest:
       type: object
       properties:
         role:
           type: string
-          minLength: 1
           maxLength: 255
         salary:
           type: string
-          minLength: 1
           maxLength: 50
         skills:
           type: string
-          minLength: 1
-      required:
-      - role
-      - salary
-      - skills
     MasterReportUploadJob:
       type: object
       description: Serializer for chunked master database upload job state.
@@ -4594,11 +4598,7 @@ components:
           nullable: true
       required:
       - created_at
-      - date
       - id
-      - intro
-      - location
-      - subject
       - table_data
       - updated_at
     NoticeRequest:
@@ -4606,14 +4606,12 @@ components:
       properties:
         subject:
           type: string
-          minLength: 1
           maxLength: 255
         date:
           type: string
           format: date
         intro:
           type: string
-          minLength: 1
         about:
           type: string
         company_registration_link:
@@ -4625,7 +4623,6 @@ components:
           nullable: true
         location:
           type: string
-          minLength: 1
           maxLength: 255
         deadline:
           type: string
@@ -4685,11 +4682,6 @@ components:
           type: string
           format: uuid
           nullable: true
-      required:
-      - date
-      - intro
-      - location
-      - subject
     NoticeStatusEnum:
       enum:
       - DRAFT
@@ -5029,25 +5021,20 @@ components:
           maxLength: 50
         min_tenth_marks:
           type: string
-          minLength: 1
           maxLength: 10
         min_higher_secondary_marks:
           type: string
-          minLength: 1
           maxLength: 10
         min_cgpa:
           type: string
-          minLength: 1
           maxLength: 10
         accepted_kt:
           type: boolean
         domain:
           type: string
-          minLength: 1
           maxLength: 100
         departments:
           type: string
-          minLength: 1
           maxLength: 255
         is_aedp_or_pli:
           type: boolean
@@ -5065,14 +5052,12 @@ components:
       properties:
         subject:
           type: string
-          minLength: 1
           maxLength: 255
         date:
           type: string
           format: date
         intro:
           type: string
-          minLength: 1
         about:
           type: string
         company_registration_link:
@@ -5084,7 +5069,6 @@ components:
           nullable: true
         location:
           type: string
-          minLength: 1
           maxLength: 255
         deadline:
           type: string

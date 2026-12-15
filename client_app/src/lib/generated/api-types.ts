@@ -318,6 +318,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/internship/company/register/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["internship_company_register_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/internship/job-acceptance/create/": {
         parameters: {
             query?: never;
@@ -1903,7 +1919,8 @@ export interface paths {
         get: operations["staff_duty_chart_drafts_retrieve_2"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** @description Retrieve or delete a specific Duty Chart record. */
+        delete: operations["staff_duty_chart_drafts_destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2687,7 +2704,8 @@ export interface paths {
         put?: never;
         /**
          * @description POST /auth/api/password_reset/request/
-         *     Initiates password recovery. Generates a secure 2-minute 6-digit OTP and emails it.
+         *     Initiates password recovery. Validates email format and database membership,
+         *     then generates a secure 2-minute 6-digit OTP and emails it.
          */
         post: operations["auth_api_password_reset_request_create"];
         delete?: never;
@@ -2919,33 +2937,33 @@ export interface components {
             readonly id: number;
             name: string;
             batch: string;
-            min_tenth_marks: string;
-            min_higher_secondary_marks: string;
-            min_cgpa: string;
+            min_tenth_marks?: string;
+            min_higher_secondary_marks?: string;
+            min_cgpa?: string;
             accepted_kt?: boolean;
-            domain: string;
-            departments: string;
+            domain?: string;
+            departments?: string;
             is_aedp_or_pli?: boolean;
             is_aedp_or_ojt?: boolean;
             selected_departments?: unknown;
-            notice: components["schemas"]["Notice"];
-            job_offers: components["schemas"]["JobOffer"][];
+            notice?: components["schemas"]["Notice"];
+            job_offers?: components["schemas"]["JobOffer"][];
         };
         /** @description A drive: the company, its notice and its roles, written in one request. */
         FormDataRequest: {
             name: string;
             batch: string;
-            min_tenth_marks: string;
-            min_higher_secondary_marks: string;
-            min_cgpa: string;
+            min_tenth_marks?: string;
+            min_higher_secondary_marks?: string;
+            min_cgpa?: string;
             accepted_kt?: boolean;
-            domain: string;
-            departments: string;
+            domain?: string;
+            departments?: string;
             is_aedp_or_pli?: boolean;
             is_aedp_or_ojt?: boolean;
             selected_departments?: unknown;
-            notice: components["schemas"]["NoticeRequest"];
-            job_offers: components["schemas"]["JobOfferRequest"][];
+            notice?: components["schemas"]["NoticeRequest"];
+            job_offers?: components["schemas"]["JobOfferRequest"][];
         };
         GenerateFromDbRequestRequest: {
             batch: string;
@@ -2987,14 +3005,14 @@ export interface components {
             student?: string | null;
         };
         JobOffer: {
-            role: string;
-            salary: string;
-            skills: string;
+            role?: string;
+            salary?: string;
+            skills?: string;
         };
         JobOfferRequest: {
-            role: string;
-            salary: string;
-            skills: string;
+            role?: string;
+            salary?: string;
+            skills?: string;
         };
         /** @description Serializer for chunked master database upload job state. */
         MasterReportUploadJob: {
@@ -3066,15 +3084,15 @@ export interface components {
         Notice: {
             readonly id: number;
             readonly table_data: string;
-            subject: string;
+            subject?: string;
             /** Format: date */
-            date: string;
-            intro: string;
+            date?: string;
+            intro?: string;
             about?: string;
             /** Format: uri */
             company_registration_link?: string;
             note?: string | null;
-            location: string;
+            location?: string;
             /** Format: date */
             deadline?: string | null;
             sr_no?: string;
@@ -3105,15 +3123,15 @@ export interface components {
             updated_by?: string | null;
         };
         NoticeRequest: {
-            subject: string;
+            subject?: string;
             /** Format: date */
-            date: string;
-            intro: string;
+            date?: string;
+            intro?: string;
             about?: string;
             /** Format: uri */
             company_registration_link?: string;
             note?: string | null;
-            location: string;
+            location?: string;
             /** Format: date */
             deadline?: string | null;
             sr_no?: string;
@@ -4175,6 +4193,26 @@ export interface operations {
         responses: {
             /** @description No response body */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    internship_company_register_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6590,6 +6628,26 @@ export interface operations {
             };
         };
     };
+    staff_duty_chart_drafts_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     staff_duty_chart_initial_data_retrieve: {
         parameters: {
             query?: never;
@@ -7140,7 +7198,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["NoticeRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["NoticeRequest"];

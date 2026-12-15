@@ -1,140 +1,305 @@
-import { apiFetch } from "@/lib/api";
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useForm } from "react-hook-form";
-import { useSearchParams } from "react-router";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { useEffect, useState } from "react";
 import {
-  Form,
-  FormField,
-  FormItem,
-  FormLabel,
+  Alert,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  Container,
+  Divider,
   FormControl,
-  FormMessage,
-} from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
-import {
+  Grid,
+  InputLabel,
+  MenuItem,
+  Paper,
   Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+  TextField,
+  Typography,
+} from "@mui/material";
+import { ArrowLeft, RotateCcw, Send } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router";
 import toast from "react-hot-toast";
-import { getCookie } from "@/utils";
+import { api } from "@/lib/api";
+
+interface CompanyHeaderInfo {
+  name?: string;
+  batch?: string;
+  domain?: string;
+}
+
+const outlineButtonSx = {
+  borderColor: "#cbd5e1",
+  color: "#0f172a",
+  bgcolor: "#ffffff",
+  "&:hover": { bgcolor: "#f8fafc", borderColor: "#94a3b8" },
+  textTransform: "none",
+  borderRadius: 1.5,
+  fontWeight: 600,
+  boxShadow: "none",
+};
+
 export default function SendPlacementMessage() {
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const companyId = searchParams.get("id") || "";
-  const form = useForm({
-    defaultValues: {
-      title: "",
-      sendTo: "",
-      content: "",
-    },
-  });
 
-  const handleSendNotification = async (data: { title: string; sendTo: string; content: string }) => {
-    const res = await apiFetch(
-      `/api/staff/placement/company/send_notifications/${companyId}/`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRFToken": getCookie("csrftoken") || "",
-        },
-        body: JSON.stringify(data),
+  const [companyInfo, setCompanyInfo] = useState<CompanyHeaderInfo>({});
+  const [title, setTitle] = useState("");
+  const [sendTo, setSendTo] = useState<"registered" | "eligible" | "">("");
+  const [content, setContent] = useState("");
+  const [sending, setSending] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  useEffect(() => {
+    if (!companyId) return;
+    let cancelled = false;
+    api
+      .get(`/api/staff/placement/company/${companyId}/`)
+      .then((res) => {
+        if (!cancelled && res.data) {
+          setCompanyInfo({
+            name: res.data.name,
+            batch: res.data.batch,
+            domain: res.data.domain,
+          });
+        }
+      })
+      .catch(() => {
+        // Non-blocking: header falls back gracefully when company metadata isn't loaded
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [companyId]);
+
+  const handleSendNotification = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg("");
+
+    if (!companyId) {
+      const msg = "Missing company ID. Go back and select a company.";
+      setErrorMsg(msg);
+      toast.error(msg);
+      return;
+    }
+    if (!title.trim()) {
+      const msg = "Notification title is required.";
+      setErrorMsg(msg);
+      toast.error(msg);
+      return;
+    }
+    if (!sendTo) {
+      const msg = "Please choose a target audience.";
+      setErrorMsg(msg);
+      toast.error(msg);
+      return;
+    }
+    if (!content.trim()) {
+      const msg = "Message content cannot be empty.";
+      setErrorMsg(msg);
+      toast.error(msg);
+      return;
+    }
+
+    setSending(true);
+    try {
+      const res = await api.post(
+        `/api/staff/placement/company/send_notifications/${companyId}/`,
+        {
+          title: title.trim(),
+          sendTo,
+          content: content.trim(),
+        }
+      );
+      if (res.status === 201 || res.status === 200) {
+        toast.success("Notifications sent successfully.");
+        setTitle("");
+        setSendTo("");
+        setContent("");
+      } else {
+        toast.error("Failed to send notifications.");
       }
-    );
-    if (res.status === 201) {
-      toast.success("Notifications sent successfully");
-    } else {
-      toast.error("Failed to send notifications");
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.response?.data?.error ||
+        err?.response?.data?.detail ||
+        "Failed to send notifications.";
+      setErrorMsg(msg);
+      toast.error(msg);
+    } finally {
+      setSending(false);
     }
   };
 
   return (
-    <Card className="max-w-lg mx-auto mt-10 shadow-md">
-      <CardHeader>
-        <CardTitle>Send Notification</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <Form {...form}>
-          <form
-            onSubmit={form.handleSubmit(handleSendNotification)}
-            className="space-y-6"
+    <Container maxWidth="md" sx={{ py: 3, px: { xs: 1.5, sm: 2.5 } }}>
+      <Paper
+        elevation={0}
+        sx={{
+          p: { xs: 2, sm: 2.5 },
+          mb: 3,
+          borderRadius: 2,
+          border: "1px solid #e4e4e7",
+          bgcolor: "#ffffff",
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 1.5,
+        }}
+      >
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<ArrowLeft size={15} />}
+            onClick={() => navigate("/staff/placement_companies")}
+            sx={outlineButtonSx}
           >
-            {/* Title Field */}
-            <FormField
-              control={form.control}
-              name="title"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Title</FormLabel>
-                  <FormControl>
-                    <Input placeholder="Enter title" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            Back
+          </Button>
+          <Typography variant="h6" sx={{ fontWeight: 700, color: "#18181b" }}>
+            Send Placement Notification
+            {companyInfo.name ? ` — ${companyInfo.name}` : ""}
+          </Typography>
+        </Box>
 
-            {/* Send To Field */}
-            <FormField
-              control={form.control}
-              name="sendTo"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Send To</FormLabel>
-                  <Select
-                    onValueChange={field.onChange}
-                    defaultValue={field.value}
-                  >
-                    <FormControl>
-                      <SelectTrigger className="text-black border-2 border-black bg-gray-100">
-                        <SelectValue placeholder="Select audience" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="registered">
-                        Send to Registered
-                      </SelectItem>
-                      <SelectItem value="eligible">
-                        Send to Eligible Students
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+        {companyInfo.batch && (
+          <Chip
+            label={`Batch ${companyInfo.batch}`}
+            size="small"
+            sx={{
+              bgcolor: "#f4f4f5",
+              color: "#18181b",
+              fontWeight: 600,
+              border: "1px solid #e4e4e7",
+            }}
+          />
+        )}
+      </Paper>
 
-            {/* Content Field */}
-            <FormField
-              control={form.control}
-              name="content"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Content</FormLabel>
-                  <FormControl>
-                    <Textarea
-                      placeholder="Write your message here..."
-                      rows={5}
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+      {errorMsg && (
+        <Alert
+          severity="error"
+          onClose={() => setErrorMsg("")}
+          sx={{ mb: 2.5, borderRadius: 2 }}
+        >
+          {errorMsg}
+        </Alert>
+      )}
 
-            {/* Submit Button */}
-            <Button type="submit" className="w-full">
-              Send Notification
-            </Button>
-          </form>
-        </Form>
-      </CardContent>
-    </Card>
+      <Paper
+        component="form"
+        onSubmit={handleSendNotification}
+        elevation={0}
+        sx={{
+          p: { xs: 2, sm: 3 },
+          borderRadius: 2,
+          border: "1px solid #e4e4e7",
+          bgcolor: "#ffffff",
+        }}
+      >
+        <Typography
+          variant="subtitle2"
+          sx={{ fontWeight: 700, color: "#18181b", mb: 2 }}
+        >
+          Message Details
+        </Typography>
+
+        <Grid container spacing={2.5}>
+          <Grid item xs={12} sm={7}>
+            <TextField
+              label="Notification Title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              fullWidth
+              size="small"
+              required
+              placeholder="e.g. Shortlist Update / Interview Schedule"
+            />
+          </Grid>
+
+          <Grid item xs={12} sm={5}>
+            <FormControl fullWidth size="small" required>
+              <InputLabel>Send To</InputLabel>
+              <Select
+                label="Send To"
+                value={sendTo}
+                onChange={(e) =>
+                  setSendTo(e.target.value as "registered" | "eligible" | "")
+                }
+              >
+                <MenuItem value="registered">Registered Students</MenuItem>
+                <MenuItem value="eligible">Eligible Students</MenuItem>
+              </Select>
+            </FormControl>
+          </Grid>
+
+          <Grid item xs={12}>
+            <TextField
+              label="Message Content"
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              fullWidth
+              multiline
+              rows={6}
+              required
+              placeholder="Write instructions, interview reporting time, or drive updates for students..."
+              sx={{
+                "& textarea": {
+                  border: "none !important",
+                  outline: "none !important",
+                  boxShadow: "none !important",
+                },
+              }}
+            />
+          </Grid>
+        </Grid>
+
+        <Divider sx={{ my: 2.5 }} />
+
+        <Box
+          sx={{
+            display: "flex",
+            justifyContent: "flex-end",
+            gap: 1.5,
+            flexWrap: "wrap",
+          }}
+        >
+          <Button
+            type="button"
+            variant="outlined"
+            startIcon={<RotateCcw size={15} />}
+            disabled={sending}
+            onClick={() => {
+              setTitle("");
+              setSendTo("");
+              setContent("");
+              setErrorMsg("");
+            }}
+            sx={outlineButtonSx}
+          >
+            Clear
+          </Button>
+          <Button
+            type="submit"
+            variant="outlined"
+            disabled={sending}
+            startIcon={
+              sending ? (
+                <CircularProgress size={15} color="inherit" />
+              ) : (
+                <Send size={15} />
+              )
+            }
+            sx={{ ...outlineButtonSx, px: 3 }}
+          >
+            {sending ? "Sending..." : "Send Notification"}
+          </Button>
+        </Box>
+      </Paper>
+    </Container>
   );
 }
