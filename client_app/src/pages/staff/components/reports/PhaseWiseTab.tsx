@@ -239,7 +239,7 @@ export const PhaseWiseTab: React.FC<Props> = ({
       );
 
     return (
-      <div key={phase.phase} className="space-y-2 print-avoid-break">
+      <div key={phase.phase} className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 bg-[#153f74] px-3.5 py-2 text-white rounded-t-md">
           <span className="text-xs font-bold tracking-wide">
             {DEFAULT_PHASE_LABELS[phase.phase]} — {report.program} ({report.batch} Batch)
@@ -466,7 +466,7 @@ export const PhaseWiseTab: React.FC<Props> = ({
 
       {/* Grand Summary Table & Phase Bar Chart (shown on ALL & SUMMARY) */}
       {(activeTab === "ALL" || activeTab === "SUMMARY") && (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 print-avoid-break">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <div className="lg:col-span-7 overflow-hidden rounded-md border border-slate-300">
             <div className="bg-[#e8f0fe] px-3.5 py-2 text-xs font-bold text-[#153f74] border-b border-slate-300">
               Consolidated Phase Summary — {report.program} ({report.batch} Batch)
@@ -550,9 +550,9 @@ export const PhaseWiseTab: React.FC<Props> = ({
       )}
 
       {/* Two-row Official Excel Signatories & Due Date Footer */}
-      <div className="border-t border-slate-200 pt-4 space-y-3 text-xs print-avoid-break">
+      <div className="border-t border-slate-200 pt-4 space-y-3 text-xs">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-center">
-          <div className="rounded border border-slate-200 bg-slate-50/70 p-2.5">
+          <div className="rounded border border-slate-200 bg-slate-50/70 p-2.5 print-avoid-break">
             <p className="text-[10px] font-bold uppercase text-slate-500">Prepared By</p>
             <p className="font-bold text-slate-900 mt-0.5">
               {report.signatories?.clerk?.name || "Rajesh Singh"}
@@ -561,7 +561,7 @@ export const PhaseWiseTab: React.FC<Props> = ({
               {report.signatories?.clerk?.designation || "Sr.Clerk"}
             </p>
           </div>
-          <div className="rounded border border-slate-200 bg-slate-50/70 p-2.5">
+          <div className="rounded border border-slate-200 bg-slate-50/70 p-2.5 print-avoid-break">
             <p className="text-[10px] font-bold uppercase text-slate-500">Verified By</p>
             <p className="font-bold text-slate-900 mt-0.5">
               {report.signatories?.placement_officer?.name || "Ms. Rupali Mane"}
@@ -570,7 +570,7 @@ export const PhaseWiseTab: React.FC<Props> = ({
               {report.signatories?.placement_officer?.designation || "Dy.(Placement Officer)"}
             </p>
           </div>
-          <div className="rounded border border-slate-200 bg-slate-50/70 p-2.5">
+          <div className="rounded border border-slate-200 bg-slate-50/70 p-2.5 print-avoid-break">
             <p className="text-[10px] font-bold uppercase text-slate-500">Approved By</p>
             <p className="font-bold text-slate-900 mt-0.5">
               {report.signatories?.dean?.name || "Dr. Zahir Aalam"}
@@ -581,7 +581,7 @@ export const PhaseWiseTab: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-slate-50 px-3.5 py-2 text-[11px] text-slate-600">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-slate-50 px-3.5 py-2 text-[11px] text-slate-600 print-avoid-break">
           <span>Due Date: {report.due_date || "—"}</span>
           <span>Completion Date: {report.completion_date || report.report_date || "—"}</span>
           <span>Reason (if late): {report.reason_if_late || "N/A"}</span>

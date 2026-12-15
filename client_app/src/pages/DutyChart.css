@@ -339,8 +339,8 @@
   min-height: 297mm;      /* true A4 height */
   page: tcet-notice;
   background-color: #ffffff;
-  /* No top padding so header bleeds to the top edge like Placement notice */
-  padding: 0 0 10mm 0;
+  /* No top padding so header bleeds to the top edge like Placement notice; 5mm bottom spacing */
+  padding: 0 0 5mm 0;
   box-shadow: 0 2px 12px rgba(15, 23, 42, 0.08);
   border: 1px solid #000000;
   color: #000000;
@@ -827,15 +827,19 @@
     margin: 0 !important;
   }
 
-  /* Footer inside tfoot repeats cleanly at bottom of EVERY page without overlap */
+  /* Footer permanently anchored 5mm from bottom of EVERY physical A4 page */
   .dc-footer-wrapper {
-    position: static !important;
+    position: fixed !important;
+    bottom: 5mm !important;
+    left: 0 !important;
+    right: 0 !important;
     width: 100% !important;
-    padding: 2mm 12mm 0 12mm !important;
+    padding: 0 12mm !important;
     margin: 0 !important;
     display: block !important;
     background: #ffffff !important;
     box-sizing: border-box !important;
+    z-index: 20 !important;
   }
 
   .dc-footer-img {
@@ -875,12 +879,21 @@
   }
 
   .dc-print-layout-table > thead > tr > td,
-  .dc-print-layout-table > tbody > tr > td,
+  .dc-print-layout-table > tbody > tr > td {
+    display: table-cell !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  /* Reserve 25mm at bottom of every page for the fixed 5mm-anchored footer */
   .dc-print-layout-table > tfoot > tr > td {
     display: table-cell !important;
     border: none !important;
     padding: 0 !important;
     margin: 0 !important;
+    height: 25mm !important;
+    min-height: 25mm !important;
   }
 
   .dc-header-spacer,

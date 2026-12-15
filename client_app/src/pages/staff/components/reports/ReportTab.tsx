@@ -1148,7 +1148,7 @@ export const ReportTab: React.FC<Props> = ({
         </div>
 
         {/* Signatories, Due Dates, and Copy To Footer */}
-        <div className="border-t border-slate-200 pt-4 space-y-4 print-avoid-break">
+        <div className="border-t border-slate-200 pt-4 space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs text-center">
             {(
               [
@@ -1182,7 +1182,7 @@ export const ReportTab: React.FC<Props> = ({
               return (
                 <div
                   key={sigMeta.key}
-                  className="rounded border border-slate-200 bg-slate-50/70 p-3 space-y-1"
+                  className="rounded border border-slate-200 bg-slate-50/70 p-3 space-y-1 print-avoid-break"
                 >
                   <div className="text-[10px] font-bold uppercase text-slate-500">
                     {sigMeta.roleLabel}
@@ -1238,7 +1238,7 @@ export const ReportTab: React.FC<Props> = ({
           </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 text-xs">
-            <div className="rounded border border-slate-200 bg-slate-50/70 p-3 space-y-1.5">
+            <div className="rounded border border-slate-200 bg-slate-50/70 p-3 space-y-1.5 print-avoid-break">
               <div className="font-bold text-slate-800">Schedule &amp; Compliance</div>
               {mode === "edit" ? (
                 <div className="grid grid-cols-2 gap-2">
@@ -1296,7 +1296,7 @@ export const ReportTab: React.FC<Props> = ({
               )}
             </div>
 
-            <div className="rounded border border-slate-200 bg-slate-50/70 p-3 space-y-1.5">
+            <div className="rounded border border-slate-200 bg-slate-50/70 p-3 space-y-1.5 print-avoid-break">
               <div className="font-bold text-slate-800">Copy To:</div>
               <div className="flex flex-wrap gap-1.5">
                 {(report.copy_to || []).map((rec, i) => (
