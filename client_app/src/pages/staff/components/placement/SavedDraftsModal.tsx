@@ -15,66 +15,139 @@ import {
 } from "@mui/material";
 import { FileText, X, Trash2, ArrowRight, Clock, Plus } from "lucide-react";
 import { api } from "@/lib/api";
+import { getCookie } from "@/utils";
 import toast from "react-hot-toast";
 
-interface DraftItem {
-  id: number;
+export interface DraftItem {
+  id: number | string;
   sr_no: string;
   subject: string;
-  batch: string;
-  company_name: string;
-  date: string;
+  batch?: string;
+  company_name?: string;
+  date?: string;
   updated_at: string;
 }
 
 interface SavedDraftsModalProps {
   open: boolean;
   onClose: () => void;
-  onSelectDraft: (draftId: number) => void;
+  onSelectDraft: (draftId: any) => void;
   onNewNotice: () => void;
+  noticeType?: "Placement" | "Internship" | "Training" | "Infrastructure" | "Duty Chart";
+  title?: string;
+  subtitle?: string;
+  /** Optional externally managed drafts (used by Infrastructure localStorage & Duty Chart API) */
+  externalDrafts?: DraftItem[];
+  externalLoading?: boolean;
+  onDeleteExternalDraft?: (e: React.MouseEvent, id: number | string) => void;
 }
+
+const DEFAULT_TITLES: Record<NonNullable<SavedDraftsModalProps["noticeType"]>, string> = {
+  Placement: "Saved Placement Notice Drafts",
+  Internship: "Saved Internship Notice Drafts",
+  Training: "Saved Training Notice Drafts",
+  Infrastructure: "Saved Infrastructure Drafts",
+  "Duty Chart": "Saved Duty Chart Drafts",
+};
 
 const SavedDraftsModal: React.FC<SavedDraftsModalProps> = ({
   open,
   onClose,
   onSelectDraft,
   onNewNotice,
+  noticeType = "Placement",
+  title,
+  subtitle = "Private work-in-progress notice drafts",
+  externalDrafts,
+  externalLoading = false,
+  onDeleteExternalDraft,
 }) => {
   const [drafts, setDrafts] = useState<DraftItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<number | string | null>(null);
+
+  const isExternal = externalDrafts !== undefined;
+  const activeDrafts = isExternal ? externalDrafts : drafts;
+  const activeLoading = isExternal ? externalLoading : loading;
+  const modalTitle = title || DEFAULT_TITLES[noticeType];
 
   const fetchDrafts = () => {
+    if (isExternal) return;
     setLoading(true);
+    setFetchError(null);
+    const params = noticeType === "Placement" ? {} : { type: noticeType };
     api
-      .get("/api/staff/placement-notices/drafts/")
+      .get("/api/staff/placement-notices/drafts/", { params })
       .then((res) => {
         setDrafts(res.data || []);
       })
       .catch((err) => {
         console.error("Error fetching drafts:", err);
         setDrafts([]);
+        setFetchError(
+          err?.response?.data?.error ||
+            err?.response?.data?.detail ||
+            "Failed to load saved drafts."
+        );
       })
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
-    if (open) {
+    if (open && !isExternal) {
       fetchDrafts();
     }
-  }, [open]);
+  }, [open, noticeType, isExternal]);
 
-  const handleDeleteDraft = async (e: React.MouseEvent, id: number) => {
+  const handleDeleteDraft = async (e: React.MouseEvent, id: number | string) => {
     e.stopPropagation();
+    if (deletingId !== null) return;
+
+    if (onDeleteExternalDraft) {
+      onDeleteExternalDraft(e, id);
+      return;
+    }
     if (!window.confirm("Are you sure you want to delete this notice draft?")) return;
 
+    setDeletingId(id);
     try {
-      await api.delete(`/api/staff/placement-notices/drafts/${id}/`);
-      toast.success("Draft deleted.");
-      fetchDrafts();
-    } catch (err) {
-      toast.error("Failed to delete draft.");
+      const csrfToken = getCookie("csrftoken");
+      const query = noticeType ? `?type=${encodeURIComponent(noticeType)}` : "";
+      await api.delete(`/api/staff/placement-notices/drafts/${id}/${query}`, {
+        headers: { "X-CSRFToken": csrfToken || "" },
+      });
+      toast.success("Draft deleted successfully.");
+      setDrafts((prev) => prev.filter((item) => item.id !== id));
+    } catch (err: any) {
+      const status = err?.response?.status;
+      if (status === 404) {
+        toast.error("Draft no longer exists.");
+        setDrafts((prev) => prev.filter((item) => item.id !== id));
+      } else {
+        toast.error(
+          err?.response?.data?.error ||
+            err?.response?.data?.detail ||
+            "Failed to delete draft."
+        );
+      }
+    } finally {
+      setDeletingId(null);
     }
   };
+
+  const formatUpdatedTime = (raw: string) => {
+    const parsed = new Date(raw);
+    if (isNaN(parsed.getTime())) return raw || "Recently";
+    return parsed.toLocaleString("en-GB", {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  const canDelete = !isExternal || Boolean(onDeleteExternalDraft);
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
@@ -96,10 +169,10 @@ const SavedDraftsModal: React.FC<SavedDraftsModalProps> = ({
           </Box>
           <Box>
             <Typography variant="h6" sx={{ fontWeight: 700, fontSize: "18px", color: "#0f172a" }}>
-              Saved Placement Notice Drafts
+              {modalTitle}
             </Typography>
             <Typography variant="caption" sx={{ color: "#64748b" }}>
-              Private work-in-progress notice drafts
+              {subtitle}
             </Typography>
           </Box>
         </Box>
@@ -111,14 +184,23 @@ const SavedDraftsModal: React.FC<SavedDraftsModalProps> = ({
       <Divider />
 
       <DialogContent sx={{ p: 2.5 }}>
-        {loading ? (
+        {activeLoading ? (
           <Box sx={{ display: "flex", justifyContent: "center", py: 5, gap: 1.5 }}>
             <CircularProgress size={24} />
             <Typography variant="body2" sx={{ color: "#64748b" }}>
               Loading drafts...
             </Typography>
           </Box>
-        ) : drafts.length === 0 ? (
+        ) : fetchError && !isExternal ? (
+          <Box sx={{ textAlign: "center", py: 4 }}>
+            <Typography variant="body2" sx={{ color: "#dc2626", mb: 2 }}>
+              {fetchError}
+            </Typography>
+            <Button variant="outlined" size="small" onClick={fetchDrafts} sx={{ textTransform: "none", borderRadius: 2 }}>
+              Retry
+            </Button>
+          </Box>
+        ) : activeDrafts.length === 0 ? (
           <Box sx={{ textAlign: "center", py: 4 }}>
             <Typography variant="body1" sx={{ color: "#64748b", mb: 2 }}>
               No saved drafts found.
@@ -138,13 +220,8 @@ const SavedDraftsModal: React.FC<SavedDraftsModalProps> = ({
           </Box>
         ) : (
           <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, maxHeight: 380, overflowY: "auto" }}>
-            {drafts.map((d) => {
-              const updatedStr = new Date(d.updated_at).toLocaleString("en-GB", {
-                day: "numeric",
-                month: "short",
-                hour: "2-digit",
-                minute: "2-digit",
-              });
+            {activeDrafts.map((d) => {
+              const updatedStr = formatUpdatedTime(d.updated_at);
 
               return (
                 <Paper
@@ -195,14 +272,17 @@ const SavedDraftsModal: React.FC<SavedDraftsModalProps> = ({
                   </Box>
 
                   <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                    <IconButton
-                      size="small"
-                      color="error"
-                      onClick={(e) => handleDeleteDraft(e, d.id)}
-                      title="Delete draft"
-                    >
-                      <Trash2 size={16} />
-                    </IconButton>
+                    {canDelete && (
+                      <IconButton
+                        size="small"
+                        color="error"
+                        disabled={deletingId === d.id}
+                        onClick={(e) => handleDeleteDraft(e, d.id)}
+                        title="Delete draft"
+                      >
+                        <Trash2 size={16} />
+                      </IconButton>
+                    )}
                     <Button
                       size="small"
                       variant="outlined"

@@ -139,7 +139,8 @@
   text-transform: uppercase;
 }
 
-.dc-input, .dc-textarea {
+.dc-input,
+.dc-textarea {
   box-sizing: border-box;
   width: 100%;
   padding: 8px 12px;
@@ -156,7 +157,8 @@
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-.dc-input::placeholder, .dc-textarea::placeholder {
+.dc-input::placeholder,
+.dc-textarea::placeholder {
   font-family: "Roboto", "Helvetica", "Arial", sans-serif;
   font-size: 14px;
   font-weight: 400;
@@ -164,7 +166,8 @@
   opacity: 1;
 }
 
-.dc-input:focus, .dc-textarea:focus {
+.dc-input:focus,
+.dc-textarea:focus {
   border-color: #2563eb;
   box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
 }
@@ -322,11 +325,10 @@
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  background-color: #f1f5f9;
-  padding: 24px 12px;
-  border-radius: 8px;
-  overflow: hidden;
-  min-height: 500px;
+  background-color: transparent;
+  padding: 0;
+  width: 100%;
+  overflow: visible;
   page: tcet-notice;
 }
 
@@ -339,8 +341,8 @@
   background-color: #ffffff;
   /* No top padding so header bleeds to the top edge like Placement notice */
   padding: 0 0 10mm 0;
-  box-shadow: 0 4px 25px rgba(0, 0, 0, 0.12);
-  border: 1px solid #cbd5e1;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.08);
+  border: 1px solid #000000;
   color: #000000;
   font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
   line-height: 1.35;
@@ -451,6 +453,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 16px;
   font-size: 10.5px;
   margin: 6px 0 8px;
   color: #000000;
@@ -746,7 +749,9 @@
     margin: 0 !important;
   }
 
+  html,
   body {
+    width: 210mm !important;
     background: transparent !important;
     color: #000000 !important;
     margin: 0 !important;
@@ -851,15 +856,15 @@
     table-layout: fixed !important;
   }
 
-  .dc-print-layout-table > thead {
+  .dc-print-layout-table>thead {
     display: table-header-group !important;
   }
 
-  .dc-print-layout-table > tfoot {
+  .dc-print-layout-table>tfoot {
     display: table-footer-group !important;
   }
 
-  .dc-print-layout-table > tbody {
+  .dc-print-layout-table>tbody {
     display: table-row-group !important;
   }
 

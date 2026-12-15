@@ -48,7 +48,8 @@ const StaffNotice = () => {
           background: "#ffffff",
           borderRadius: "16px",
           boxShadow: "0 4px 24px rgba(0,0,0,0.08)",
-          overflow: "hidden",
+          overflowX: "clip",
+          overflowY: "visible",
         }}
       >
         {/* Tab bar */}
@@ -59,6 +60,7 @@ const StaffNotice = () => {
             padding: "12px 16px 0",
             borderBottom: "1px solid #e8ecf4",
             backgroundColor: "#fafbfd",
+            borderRadius: "16px 16px 0 0",
           }}
         >
           {TABS.map((tab) => {

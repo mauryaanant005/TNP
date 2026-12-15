@@ -21,7 +21,6 @@ import {
 } from "@mui/material";
 import {
   Save,
-  Printer,
   Plus,
   Trash2,
   AlertTriangle,
@@ -29,8 +28,9 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import Notice, { NoticeData, NoticeTableRow } from "../placement_officer/components/notice";
-import { NOTICE_PRINT_PAGE_STYLE } from "../placement_officer/components/printConfig";
+import LiveInstitutionalPreview, { A4_PRINT_PAGE_STYLE } from "@/pages/staff/components/LiveInstitutionalPreview";
 import OpportunitySearchCard, { OpportunityItem } from "@/pages/staff/components/placement/OpportunitySearchCard";
+import SavedDraftsModal from "@/pages/staff/components/placement/SavedDraftsModal";
 import { getCookie } from "../../utils";
 import toast from "react-hot-toast";
 import { useReactToPrint } from "react-to-print";
@@ -82,12 +82,13 @@ const InternshipNotice: React.FC = () => {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [isSaved, setIsSaved] = useState<boolean>(false);
+  const [draftsOpen, setDraftsOpen] = useState<boolean>(false);
 
   // Printing & Live Preview Ref
   const contentRef = useRef<HTMLDivElement>(null);
   const reactPrintFn = useReactToPrint({
     contentRef,
-    pageStyle: NOTICE_PRINT_PAGE_STYLE,
+    pageStyle: A4_PRINT_PAGE_STYLE,
   });
   const csrfToken = getCookie("csrftoken");
 
@@ -116,7 +117,7 @@ const InternshipNotice: React.FC = () => {
               }));
             }
           })
-          .catch(() => {});
+          .catch(() => { });
       });
 
     // 2. Fetch companies
@@ -235,15 +236,15 @@ const InternshipNotice: React.FC = () => {
 
       const validRows: NoticeTableRow[] = auto.table_data && auto.table_data.length > 0
         ? auto.table_data.map((r: any) => ({
-            type: "Internship",
-            salary: cleanInternshipSalary(r.salary),
-            position: r.position?.includes("Intern") ? r.position : `${r.position || opp.designation || "Intern"} (Intern)`,
-          }))
+          type: "Internship",
+          salary: cleanInternshipSalary(r.salary),
+          position: r.position?.includes("Intern") ? r.position : `${r.position || opp.designation || "Intern"} (Intern)`,
+        }))
         : [{
-            type: "Internship",
-            salary: "As per company norms",
-            position: `${opp.designation || "Intern"} (Intern)`,
-          }];
+          type: "Internship",
+          salary: "As per company norms",
+          position: `${opp.designation || "Intern"} (Intern)`,
+        }];
       setTableRows(validRows);
 
       const skills = opp.skills && opp.skills.length > 0
@@ -292,6 +293,59 @@ const InternshipNotice: React.FC = () => {
   };
 
   // --- Form Submit Handler ---
+  // --- Load Saved Draft ---
+  const handleLoadDraft = async (draftId: number) => {
+    setLoading(true);
+    try {
+      const res = await api.get(`/api/staff/placement-notices/drafts/${draftId}/`, {
+        params: { type: "Internship" },
+      });
+      const d = res.data;
+      setIsSaved(true);
+      setFormData((prev) => ({
+        ...prev,
+        company_name: d.company_name || "",
+        srNo: d.sr_no || prev.srNo,
+        to: d.to || "",
+        subject: d.subject || "",
+        date: d.date || new Date().toISOString().split("T")[0],
+        intro: d.intro || "",
+        about: d.about || "",
+        eligibility_criteria: d.eligibility_criteria || "",
+        Walk_in_interview: d.walk_in_interview || "",
+        Company_registration_Link: d.company_registration_link || "",
+        Note: d.note || "",
+        From: d.from_field || "Dr. Zahir Aalam",
+        From_designation: d.from_designation || "Dean (TP&IL)",
+        location: d.location || "",
+        deadline: d.deadline || "",
+        batch: d.batch || "",
+        roles_responsibilities: d.roles_responsibilities || "",
+      }));
+      if (d.skill_required) {
+        setSkillTags(
+          d.skill_required
+            .split(",")
+            .map((s: string) => s.trim())
+            .filter(Boolean)
+        );
+      } else {
+        setSkillTags([]);
+      }
+      if (Array.isArray(d.table_data) && d.table_data.length > 0) {
+        setTableRows(d.table_data);
+      } else {
+        setTableRows([emptyInternshipRow()]);
+      }
+      toast.success("Loaded saved internship draft.");
+    } catch (err) {
+      console.error("Error loading internship draft:", err);
+      toast.error("Failed to load saved draft.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     let targetCompanyId = formData.company;
@@ -325,37 +379,33 @@ const InternshipNotice: React.FC = () => {
 
     try {
       // 1. Primary persistence: Save to official Placement/Internship Notices store
-      try {
-        await api.post(
-          "/api/staff/placement-notices/drafts/",
-          {
-            opportunity_id: selectedOpportunity?.id,
-            company_id: selectedOpportunity?.company_id,
-            batch: formData.batch || selectedOpportunity?.batch || "",
-            subject: formData.subject,
-            date: formData.date,
-            to: formData.to,
-            intro: formData.intro,
-            about: formData.about,
-            eligibility_criteria: formData.eligibility_criteria,
-            skill_required: skillTags.join(", "),
-            walk_in_interview: formData.Walk_in_interview,
-            company_registration_link: formData.Company_registration_Link,
-            note: formData.Note,
-            from_field: formData.From,
-            from_designation: formData.From_designation,
-            location: formData.location,
-            deadline: formData.deadline || null,
-            sr_no: formData.srNo || defaultSrNo(),
-            table_data: validRows,
-            roles_responsibilities: formData.roles_responsibilities || "",
-            notice_type: "Internship",
-          },
-          { headers: { "X-CSRFToken": csrfToken || "" } }
-        );
-      } catch {
-        // Fallback to legacy endpoint
-      }
+      await api.post(
+        "/api/staff/placement-notices/drafts/",
+        {
+          opportunity_id: selectedOpportunity?.id,
+          company_id: selectedOpportunity?.company_id,
+          batch: formData.batch || selectedOpportunity?.batch || "",
+          subject: formData.subject,
+          date: formData.date,
+          to: formData.to,
+          intro: formData.intro,
+          about: formData.about,
+          eligibility_criteria: formData.eligibility_criteria,
+          skill_required: skillTags.join(", "),
+          walk_in_interview: formData.Walk_in_interview,
+          company_registration_link: formData.Company_registration_Link,
+          note: formData.Note,
+          from_field: formData.From,
+          from_designation: formData.From_designation,
+          location: formData.location,
+          deadline: formData.deadline || null,
+          sr_no: formData.srNo || defaultSrNo(),
+          table_data: validRows,
+          roles_responsibilities: formData.roles_responsibilities || "",
+          notice_type: "Internship",
+        },
+        { headers: { "X-CSRFToken": csrfToken || "" } }
+      );
 
       // 2. Also save to legacy internship notice endpoint if targetCompanyId exists
       if (targetCompanyId) {
@@ -441,12 +491,13 @@ const InternshipNotice: React.FC = () => {
         onClearSelection={handleClearOpportunity}
         noticeStatus={isSaved ? "DRAFT" : "NEW"}
         isDirty={false}
+        onOpenDrafts={() => setDraftsOpen(true)}
       />
 
-      {/* Step 2: Split-screen Form + Preview */}
-      <Grid container spacing={3}>
+      {/* Step 2: Split-screen Form (45%) + Preview (55%) */}
+      <Grid container spacing={2}>
         {/* Left Column: Form Editor */}
-        <Grid item xs={12} lg={6}>
+        <Grid item xs={12} md={5.4}>
           <Paper
             elevation={0}
             sx={{
@@ -460,541 +511,478 @@ const InternshipNotice: React.FC = () => {
             }}
           >
             <form onSubmit={handleSubmit}>
-          {/* Form Section A: Communication Meta */}
-          <Typography
-            variant="subtitle1"
-            sx={{
-              fontWeight: 700,
-              color: "#1e293b",
-              mb: 2,
-              display: "flex",
-              alignItems: "center",
-              gap: 1,
-            }}
-          >
-            <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: "#2563eb" }} />
-            Communication & Institutional Meta
-          </Typography>
-
-          <Grid container spacing={2} sx={{ mb: 3 }}>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                label="Serial Number"
-                name="srNo"
-                value={formData.srNo}
-                onChange={handleChange}
-                fullWidth
-                size="small"
-                helperText="Institutional serial format: TCET/T&P/INT/{YEAR}/INT-{SEQ}"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                label="Notice Date"
-                type="date"
-                name="date"
-                value={formData.date}
-                onChange={handleChange}
-                fullWidth
-                size="small"
-                InputLabelProps={{ shrink: true }}
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                label="Company Name"
-                name="company_name"
-                value={formData.company_name}
-                onChange={handleCompanyNameChange}
-                fullWidth
-                size="small"
-                placeholder="e.g. Google India"
-                helperText="Auto-fills Subject, Intro & About"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                label="Recipient (To)"
-                name="to"
-                value={formData.to}
-                onChange={handleChange}
-                fullWidth
-                size="small"
-                placeholder="e.g. All concerned Students of 2026 Batch (COMP, IT, AI&DS)"
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <TextField
-                label="Subject"
-                name="subject"
-                value={formData.subject}
-                onChange={handleChange}
-                fullWidth
-                size="small"
-                required
-                placeholder="e.g. Campus Internship Drive - Tata Consultancy Services for 2026 Batch"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                label="Job Location"
-                name="location"
-                value={formData.location}
-                onChange={handleChange}
-                fullWidth
-                size="small"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                label="Registration Deadline"
-                type="date"
-                name="deadline"
-                value={formData.deadline}
-                onChange={handleChange}
-                fullWidth
-                size="small"
-                InputLabelProps={{ shrink: true }}
-              />
-            </Grid>
-          </Grid>
-
-          <Divider sx={{ my: 3 }} />
-
-          {/* Form Section B: Introduction & Company Overview */}
-          <Typography
-            variant="subtitle1"
-            sx={{
-              fontWeight: 700,
-              color: "#1e293b",
-              mb: 2,
-              display: "flex",
-              alignItems: "center",
-              gap: 1,
-            }}
-          >
-            <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: "#2563eb" }} />
-            Introduction & Company Overview
-          </Typography>
-
-          <Grid container spacing={2} sx={{ mb: 3 }}>
-            <Grid item xs={12}>
-              <TextField
-                label="Introduction"
-                name="intro"
-                value={formData.intro}
-                onChange={handleChange}
-                fullWidth
-                multiline
-                rows={2}
-                size="small"
-                placeholder="All eligible and interested students are hereby informed that..."
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <TextField
-                label="About Company"
-                name="about"
-                value={formData.about}
-                onChange={handleChange}
-                fullWidth
-                multiline
-                rows={2}
-                size="small"
-                placeholder="Brief overview of the hiring organisation..."
-              />
-            </Grid>
-          </Grid>
-
-          <Divider sx={{ my: 3 }} />
-
-          {/* Form Section C: Eligibility Criteria */}
-          <Typography
-            variant="subtitle1"
-            sx={{
-              fontWeight: 700,
-              color: "#1e293b",
-              mb: 2,
-              display: "flex",
-              alignItems: "center",
-              gap: 1,
-            }}
-          >
-            <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: "#2563eb" }} />
-            Eligibility Criteria
-          </Typography>
-
-          <Grid container spacing={2} sx={{ mb: 3 }}>
-            <Grid item xs={12}>
-              <TextField
-                label="Eligibility Criteria"
-                name="eligibility_criteria"
-                value={formData.eligibility_criteria}
-                onChange={handleChange}
-                fullWidth
-                multiline
-                rows={3}
-                size="small"
-                placeholder="e.g. Minimum CGPA: 6.75 | No active backlogs | 10th & 12th minimum 60%"
-              />
-            </Grid>
-          </Grid>
-
-          <Divider sx={{ my: 3 }} />
-
-          {/* Form Section D: Internship Offers & Stipend Details Table */}
-          <Typography
-            variant="subtitle1"
-            sx={{
-              fontWeight: 700,
-              color: "#1e293b",
-              mb: 2,
-              display: "flex",
-              alignItems: "center",
-              gap: 1,
-            }}
-          >
-            <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: "#2563eb" }} />
-            Internship Offers & Stipend Details
-          </Typography>
-
-          <Paper variant="outlined" sx={{ borderRadius: 2, overflow: "hidden", mb: 3 }}>
-            <Table size="small">
-              <TableHead sx={{ bgcolor: "#f8fafc" }}>
-                <TableRow>
-                  <TableCell sx={{ fontWeight: 700, width: "25%", color: "#475569" }}>Type</TableCell>
-                  <TableCell sx={{ fontWeight: 700, width: "35%", color: "#475569" }}>Stipend</TableCell>
-                  <TableCell sx={{ fontWeight: 700, width: "35%", color: "#475569" }}>Position / Role</TableCell>
-                  <TableCell sx={{ width: "5%" }} align="center"></TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {tableRows.map((row, index) => (
-                  <TableRow key={index} hover>
-                    <TableCell>
-                      <TextField
-                        size="small"
-                        fullWidth
-                        value={row.type}
-                        onChange={(e) => handleRowChange(index, "type", e.target.value)}
-                        placeholder="e.g. Internship"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <TextField
-                        size="small"
-                        fullWidth
-                        value={row.salary}
-                        onChange={(e) => handleRowChange(index, "salary", e.target.value)}
-                        placeholder="e.g. ₹20,000 / month"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <TextField
-                        size="small"
-                        fullWidth
-                        value={row.position}
-                        onChange={(e) => handleRowChange(index, "position", e.target.value)}
-                        placeholder="e.g. Software Development Intern"
-                      />
-                    </TableCell>
-                    <TableCell align="center">
-                      <IconButton
-                        size="small"
-                        color="error"
-                        disabled={tableRows.length === 1}
-                        onClick={() => removeRow(index)}
-                      >
-                        <Trash2 size={16} />
-                      </IconButton>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            <Box sx={{ p: 1.5, bgcolor: "#fafbfd", borderTop: "1px solid #e2e8f0" }}>
-              <Button
-                size="small"
-                startIcon={<Plus size={16} />}
-                onClick={addRow}
-                sx={{ textTransform: "none", fontWeight: 600 }}
+              {/* Form Section A: Communication Meta */}
+              <Typography
+                variant="subtitle1"
+                sx={{
+                  fontWeight: 700,
+                  color: "#1e293b",
+                  mb: 2,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1,
+                }}
               >
-                Add Role / Stipend Row
-              </Button>
-            </Box>
-          </Paper>
-
-          {/* Skills Chip Input */}
-          <Grid container spacing={2} sx={{ mb: 3 }}>
-            <Grid item xs={12}>
-              <Typography variant="caption" sx={{ color: "#64748b", fontWeight: 600, display: "block", mb: 1 }}>
-                Required Skills (Type and press Enter or click Add)
+                <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: "#2563eb" }} />
+                Communication & Institutional Meta
               </Typography>
-              <Box sx={{ display: "flex", gap: 1, mb: 1.5 }}>
-                <TextField
-                  size="small"
-                  placeholder="e.g. Python, React, Data Structures, Git"
-                  value={skillInput}
-                  onChange={(e) => setSkillInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleAddSkill();
-                    }
-                  }}
-                  sx={{ flex: 1 }}
-                />
+
+              <Grid container spacing={2} sx={{ mb: 3 }}>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Serial Number"
+                    name="srNo"
+                    value={formData.srNo}
+                    onChange={handleChange}
+                    fullWidth
+                    size="small"
+                    helperText="Institutional serial format: TCET/T&P/INT/{YEAR}/INT-{SEQ}"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Notice Date"
+                    type="date"
+                    name="date"
+                    value={formData.date}
+                    onChange={handleChange}
+                    fullWidth
+                    size="small"
+                    InputLabelProps={{ shrink: true }}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Company Name"
+                    name="company_name"
+                    value={formData.company_name}
+                    onChange={handleCompanyNameChange}
+                    fullWidth
+                    size="small"
+                    placeholder="e.g. Google India"
+                    helperText="Auto-fills Subject, Intro & About"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Recipient (To)"
+                    name="to"
+                    value={formData.to}
+                    onChange={handleChange}
+                    fullWidth
+                    size="small"
+                    placeholder="e.g. All concerned Students of 2026 Batch (COMP, IT, AI&DS)"
+                  />
+                </Grid>
+                <Grid item xs={12}>
+                  <TextField
+                    label="Subject"
+                    name="subject"
+                    value={formData.subject}
+                    onChange={handleChange}
+                    fullWidth
+                    size="small"
+                    required
+                    placeholder="e.g. Campus Internship Drive - Tata Consultancy Services for 2026 Batch"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Job Location"
+                    name="location"
+                    value={formData.location}
+                    onChange={handleChange}
+                    fullWidth
+                    size="small"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Registration Deadline"
+                    type="date"
+                    name="deadline"
+                    value={formData.deadline}
+                    onChange={handleChange}
+                    fullWidth
+                    size="small"
+                    InputLabelProps={{ shrink: true }}
+                  />
+                </Grid>
+              </Grid>
+
+              <Divider sx={{ my: 3 }} />
+
+              {/* Form Section B: Introduction & Company Overview */}
+              <Typography
+                variant="subtitle1"
+                sx={{
+                  fontWeight: 700,
+                  color: "#1e293b",
+                  mb: 2,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1,
+                }}
+              >
+                <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: "#2563eb" }} />
+                Introduction & Company Overview
+              </Typography>
+
+              <Grid container spacing={2} sx={{ mb: 3 }}>
+                <Grid item xs={12}>
+                  <TextField
+                    label="Introduction"
+                    name="intro"
+                    value={formData.intro}
+                    onChange={handleChange}
+                    fullWidth
+                    multiline
+                    rows={2}
+                    size="small"
+                    placeholder="All eligible and interested students are hereby informed that..."
+                  />
+                </Grid>
+                <Grid item xs={12}>
+                  <TextField
+                    label="About Company"
+                    name="about"
+                    value={formData.about}
+                    onChange={handleChange}
+                    fullWidth
+                    multiline
+                    rows={2}
+                    size="small"
+                    placeholder="Brief overview of the hiring organisation..."
+                  />
+                </Grid>
+              </Grid>
+
+              <Divider sx={{ my: 3 }} />
+
+              {/* Form Section C: Eligibility Criteria */}
+              <Typography
+                variant="subtitle1"
+                sx={{
+                  fontWeight: 700,
+                  color: "#1e293b",
+                  mb: 2,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1,
+                }}
+              >
+                <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: "#2563eb" }} />
+                Eligibility Criteria
+              </Typography>
+
+              <Grid container spacing={2} sx={{ mb: 3 }}>
+                <Grid item xs={12}>
+                  <TextField
+                    label="Eligibility Criteria"
+                    name="eligibility_criteria"
+                    value={formData.eligibility_criteria}
+                    onChange={handleChange}
+                    fullWidth
+                    multiline
+                    rows={3}
+                    size="small"
+                    placeholder="e.g. Minimum CGPA: 6.75 | No active backlogs | 10th & 12th minimum 60%"
+                  />
+                </Grid>
+              </Grid>
+
+              <Divider sx={{ my: 3 }} />
+
+              {/* Form Section D: Internship Offers & Stipend Details Table */}
+              <Typography
+                variant="subtitle1"
+                sx={{
+                  fontWeight: 700,
+                  color: "#1e293b",
+                  mb: 2,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1,
+                }}
+              >
+                <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: "#2563eb" }} />
+                Internship Offers & Stipend Details
+              </Typography>
+
+              <Paper variant="outlined" sx={{ borderRadius: 2, overflow: "hidden", mb: 3 }}>
+                <Table size="small">
+                  <TableHead sx={{ bgcolor: "#f8fafc" }}>
+                    <TableRow>
+                      <TableCell sx={{ fontWeight: 700, width: "25%", color: "#475569" }}>Type</TableCell>
+                      <TableCell sx={{ fontWeight: 700, width: "35%", color: "#475569" }}>Stipend</TableCell>
+                      <TableCell sx={{ fontWeight: 700, width: "35%", color: "#475569" }}>Position / Role</TableCell>
+                      <TableCell sx={{ width: "5%" }} align="center"></TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {tableRows.map((row, index) => (
+                      <TableRow key={index} hover>
+                        <TableCell>
+                          <TextField
+                            size="small"
+                            fullWidth
+                            value={row.type}
+                            onChange={(e) => handleRowChange(index, "type", e.target.value)}
+                            placeholder="e.g. Internship"
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <TextField
+                            size="small"
+                            fullWidth
+                            value={row.salary}
+                            onChange={(e) => handleRowChange(index, "salary", e.target.value)}
+                            placeholder="e.g. ₹20,000 / month"
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <TextField
+                            size="small"
+                            fullWidth
+                            value={row.position}
+                            onChange={(e) => handleRowChange(index, "position", e.target.value)}
+                            placeholder="e.g. Software Development Intern"
+                          />
+                        </TableCell>
+                        <TableCell align="center">
+                          <IconButton
+                            size="small"
+                            color="error"
+                            disabled={tableRows.length === 1}
+                            onClick={() => removeRow(index)}
+                          >
+                            <Trash2 size={16} />
+                          </IconButton>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                <Box sx={{ p: 1.5, bgcolor: "#fafbfd", borderTop: "1px solid #e2e8f0" }}>
+                  <Button
+                    size="small"
+                    startIcon={<Plus size={16} />}
+                    onClick={addRow}
+                    sx={{ textTransform: "none", fontWeight: 600 }}
+                  >
+                    Add Role / Stipend Row
+                  </Button>
+                </Box>
+              </Paper>
+
+              {/* Skills Chip Input */}
+              <Grid container spacing={2} sx={{ mb: 3 }}>
+                <Grid item xs={12}>
+                  <Typography variant="caption" sx={{ color: "#64748b", fontWeight: 600, display: "block", mb: 1 }}>
+                    Required Skills (Type and press Enter or click Add)
+                  </Typography>
+                  <Box sx={{ display: "flex", gap: 1, mb: 1.5 }}>
+                    <TextField
+                      size="small"
+                      placeholder="e.g. Python, React, Data Structures, Git"
+                      value={skillInput}
+                      onChange={(e) => setSkillInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddSkill();
+                        }
+                      }}
+                      sx={{ flex: 1 }}
+                    />
+                    <Button
+                      variant="outlined"
+                      onClick={handleAddSkill}
+                      disabled={!skillInput.trim()}
+                      sx={{ textTransform: "none", borderRadius: 2 }}
+                    >
+                      Add Skill
+                    </Button>
+                  </Box>
+                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.8 }}>
+                    {skillTags.map((skill, i) => (
+                      <Chip
+                        key={i}
+                        label={skill}
+                        size="small"
+                        onDelete={() => handleRemoveSkill(skill)}
+                        sx={{ bgcolor: "#eff6ff", color: "#1d4ed8", fontWeight: 600 }}
+                      />
+                    ))}
+                  </Box>
+                </Grid>
+              </Grid>
+
+              <Divider sx={{ my: 3 }} />
+
+              {/* Form Section E: Selection Process, Logistics & Links */}
+              <Typography
+                variant="subtitle1"
+                sx={{
+                  fontWeight: 700,
+                  color: "#1e293b",
+                  mb: 2,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1,
+                }}
+              >
+                <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: "#2563eb" }} />
+                Selection Process, Logistics & Links
+              </Typography>
+
+              <Grid container spacing={2} sx={{ mb: 3 }}>
+                <Grid item xs={12}>
+                  <TextField
+                    label="Selection Process"
+                    name="Walk_in_interview"
+                    value={formData.Walk_in_interview}
+                    onChange={handleChange}
+                    fullWidth
+                    multiline
+                    rows={2}
+                    size="small"
+                  />
+                </Grid>
+                <Grid item xs={12}>
+                  <TextField
+                    label="Roles & Responsibilities"
+                    name="roles_responsibilities"
+                    value={formData.roles_responsibilities}
+                    onChange={handleChange}
+                    fullWidth
+                    multiline
+                    rows={3}
+                    size="small"
+                    placeholder="Enter internship specific roles & responsibilities (leave empty if not specified)"
+                  />
+                </Grid>
+                <Grid item xs={12}>
+                  <TextField
+                    label="Company Registration Link"
+                    name="Company_registration_Link"
+                    value={formData.Company_registration_Link}
+                    onChange={handleChange}
+                    fullWidth
+                    size="small"
+                    placeholder="https://careers.company.com/internship/apply"
+                  />
+                </Grid>
+                <Grid item xs={12}>
+                  <TextField
+                    label="Important Note for Students"
+                    name="Note"
+                    value={formData.Note}
+                    onChange={handleChange}
+                    fullWidth
+                    multiline
+                    rows={2}
+                    size="small"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Signatory Name"
+                    name="From"
+                    value={formData.From}
+                    onChange={handleChange}
+                    fullWidth
+                    size="small"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Signatory Designation"
+                    name="From_designation"
+                    value={formData.From_designation}
+                    onChange={handleChange}
+                    fullWidth
+                    size="small"
+                  />
+                </Grid>
+              </Grid>
+
+              {/* Quality Alerts */}
+              {qualityChecklist.length > 0 && (
+                <Box sx={{ mb: 3 }}>
+                  {qualityChecklist.map((item, idx) => (
+                    <Alert
+                      key={idx}
+                      severity={item.critical ? "error" : "warning"}
+                      icon={<AlertTriangle size={16} />}
+                      sx={{ mb: 1, py: 0.5, borderRadius: 2, fontSize: "12px" }}
+                    >
+                      {item.label}
+                    </Alert>
+                  ))}
+                </Box>
+              )}
+
+              {/* Bottom Action Buttons */}
+              <Box
+                sx={{
+                  display: "flex",
+                  gap: 1.5,
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  pt: 2.5,
+                  borderTop: "1px solid #f1f5f9",
+                }}
+              >
                 <Button
-                  variant="outlined"
-                  onClick={handleAddSkill}
-                  disabled={!skillInput.trim()}
-                  sx={{ textTransform: "none", borderRadius: 2 }}
+                  type="submit"
+                  variant="contained"
+                  color="primary"
+                  startIcon={loading ? <CircularProgress size={16} color="inherit" /> : <Save size={16} />}
+                  disabled={loading}
+                  sx={{ textTransform: "none", borderRadius: 2, px: 3, fontWeight: 700 }}
                 >
-                  Add Skill
+                  {isSaved ? "Update Notice" : "Save / Submit Notice"}
+                </Button>
+
+                <Button
+                  variant="text"
+                  startIcon={<RotateCcw size={16} />}
+                  onClick={handleResetForm}
+                  sx={{ textTransform: "none", ml: "auto" }}
+                >
+                  Reset Form
                 </Button>
               </Box>
-              <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.8 }}>
-                {skillTags.map((skill, i) => (
-                  <Chip
-                    key={i}
-                    label={skill}
-                    size="small"
-                    onDelete={() => handleRemoveSkill(skill)}
-                    sx={{ bgcolor: "#eff6ff", color: "#1d4ed8", fontWeight: 600 }}
-                  />
-                ))}
-              </Box>
-            </Grid>
-          </Grid>
+            </form>
+          </Paper>
+        </Grid>
 
-          <Divider sx={{ my: 3 }} />
-
-          {/* Form Section E: Selection Process, Logistics & Links */}
-          <Typography
-            variant="subtitle1"
-            sx={{
-              fontWeight: 700,
-              color: "#1e293b",
-              mb: 2,
-              display: "flex",
-              alignItems: "center",
-              gap: 1,
-            }}
+        {/* Right Column: Live Institutional Preview */}
+        <Grid item xs={12} md={6.6}>
+          <LiveInstitutionalPreview
+            saving={loading}
+            onSaveDraft={() => handleSubmit({ preventDefault: () => { } } as any)}
+            onPrint={() => reactPrintFn()}
           >
-            <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: "#2563eb" }} />
-            Selection Process, Logistics & Links
-          </Typography>
+            <Notice formData={livePreviewData} ref={contentRef} isPlacement={false} />
+          </LiveInstitutionalPreview>
+        </Grid>
+      </Grid>
 
-          <Grid container spacing={2} sx={{ mb: 3 }}>
-            <Grid item xs={12}>
-              <TextField
-                label="Selection Process"
-                name="Walk_in_interview"
-                value={formData.Walk_in_interview}
-                onChange={handleChange}
-                fullWidth
-                multiline
-                rows={2}
-                size="small"
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <TextField
-                label="Roles & Responsibilities"
-                name="roles_responsibilities"
-                value={formData.roles_responsibilities}
-                onChange={handleChange}
-                fullWidth
-                multiline
-                rows={3}
-                size="small"
-                placeholder="Enter internship specific roles & responsibilities (leave empty if not specified)"
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <TextField
-                label="Company Registration Link"
-                name="Company_registration_Link"
-                value={formData.Company_registration_Link}
-                onChange={handleChange}
-                fullWidth
-                size="small"
-                placeholder="https://careers.company.com/internship/apply"
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <TextField
-                label="Important Note for Students"
-                name="Note"
-                value={formData.Note}
-                onChange={handleChange}
-                fullWidth
-                multiline
-                rows={2}
-                size="small"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                label="Signatory Name"
-                name="From"
-                value={formData.From}
-                onChange={handleChange}
-                fullWidth
-                size="small"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                label="Signatory Designation"
-                name="From_designation"
-                value={formData.From_designation}
-                onChange={handleChange}
-                fullWidth
-                size="small"
-              />
-            </Grid>
-          </Grid>
-
-          {/* Quality Alerts */}
-          {qualityChecklist.length > 0 && (
-            <Box sx={{ mb: 3 }}>
-              {qualityChecklist.map((item, idx) => (
-                <Alert
-                  key={idx}
-                  severity={item.critical ? "error" : "warning"}
-                  icon={<AlertTriangle size={16} />}
-                  sx={{ mb: 1, py: 0.5, borderRadius: 2, fontSize: "12px" }}
-                >
-                  {item.label}
-                </Alert>
-              ))}
-            </Box>
-          )}
-
-          {/* Bottom Action Buttons */}
-          <Box
-            sx={{
-              display: "flex",
-              gap: 1.5,
-              flexWrap: "wrap",
-              alignItems: "center",
-              pt: 2.5,
-              borderTop: "1px solid #f1f5f9",
-            }}
-          >
-            <Button
-              type="submit"
-              variant="contained"
-              color="primary"
-              startIcon={loading ? <CircularProgress size={16} color="inherit" /> : <Save size={16} />}
-              disabled={loading}
-              sx={{ textTransform: "none", borderRadius: 2, px: 3, fontWeight: 700 }}
-            >
-              {isSaved ? "Update Notice" : "Save / Submit Notice"}
-            </Button>
-
-            <Button
-              variant="text"
-              startIcon={<RotateCcw size={16} />}
-              onClick={handleResetForm}
-              sx={{ textTransform: "none" }}
-            >
-              Reset Form
-            </Button>
-
-            <Button
-              variant="outlined"
-              color="inherit"
-              startIcon={<Printer size={16} />}
-              onClick={() => reactPrintFn()}
-              sx={{ textTransform: "none", borderRadius: 2, ml: "auto" }}
-            >
-              Print / Save PDF
-            </Button>
-          </Box>
-        </form>
-      </Paper>
-    </Grid>
-
-    {/* Right Column: Live Institutional Preview */}
-    <Grid item xs={12} lg={6}>
-      <Box
-        sx={{
-          position: "sticky",
-          top: 24,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          bgcolor: "#525659",
-          p: 2,
-          borderRadius: 3,
-        }}
-      >
-        <Box
-          sx={{
-            width: "100%",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            mb: 1.5,
-            px: 1,
-            flexWrap: "wrap",
-            gap: 1,
-          }}
-        >
-          <Typography
-            variant="caption"
-            sx={{
-              fontWeight: 700,
-              color: "#e2e8f0",
-              textTransform: "uppercase",
-              letterSpacing: "1px",
-            }}
-          >
-            Live Institutional Preview
-          </Typography>
-          <Box sx={{ display: "flex", gap: 1 }}>
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={loading ? <CircularProgress size={14} color="inherit" /> : <Save size={14} />}
-              onClick={handleSubmit as any}
-              disabled={loading}
-              sx={{
-                bgcolor: "rgba(255,255,255,0.1)",
-                color: "#ffffff",
-                borderColor: "rgba(255,255,255,0.3)",
-                "&:hover": { bgcolor: "rgba(255,255,255,0.2)", borderColor: "#ffffff" },
-                textTransform: "none",
-                fontSize: "12px",
-                borderRadius: 1.5,
-              }}
-            >
-              Save Draft
-            </Button>
-            <Button
-              size="small"
-              variant="contained"
-              startIcon={<Printer size={14} />}
-              onClick={() => reactPrintFn()}
-              sx={{
-                bgcolor: "#2563eb",
-                "&:hover": { bgcolor: "#1d4ed8" },
-                textTransform: "none",
-                fontSize: "12px",
-                borderRadius: 1.5,
-              }}
-            >
-              Print / Save PDF
-            </Button>
-          </Box>
-        </Box>
-
-        <Notice formData={livePreviewData} ref={contentRef} isPlacement={false} />
-      </Box>
-    </Grid>
-  </Grid>
+  <SavedDraftsModal
+    open={draftsOpen}
+    onClose={() => setDraftsOpen(false)}
+    onSelectDraft={handleLoadDraft}
+    onNewNotice={() => {
+      setIsSaved(false);
+      setFormData(defaultInitialForm());
+      setTableRows([emptyInternshipRow()]);
+      setSkillTags([]);
+      setSelectedOpportunity(null);
+    }}
+    noticeType="Internship"
+  />
 </Container>
   );
 };

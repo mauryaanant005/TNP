@@ -99,10 +99,13 @@ const NoticePreview = React.forwardRef<
                   className="notice-body-content"
                   style={{ padding: "0 12mm" }}
                 >
-                  {/* Institutional Top Band: Centered Cell Title, Document Code on Left, Revision on Right */}
+                  {/* Institutional Top Band: Document Code on Left, Centered Cell Title, Revision on Right */}
                   <div
                     style={{
-                      position: "relative",
+                      display: "grid",
+                      gridTemplateColumns: "1fr auto 1fr",
+                      alignItems: "center",
+                      columnGap: "8px",
                       marginTop: "4px",
                       marginBottom: "10px",
                       minHeight: "22px",
@@ -111,18 +114,18 @@ const NoticePreview = React.forwardRef<
                   >
                     <div
                       style={{
-                        position: "absolute",
-                        left: 0,
-                        top: "2px",
+                        justifySelf: "start",
                         fontSize: "12px",
                         fontWeight: 700,
                         color: "#000000",
+                        whiteSpace: "nowrap",
                       }}
                     >
                       TCET/FRM/MP-04/11
                     </div>
                     <div
                       style={{
+                        justifySelf: "center",
                         textAlign: "center",
                         fontSize: "14px",
                         fontWeight: 700,
@@ -133,12 +136,11 @@ const NoticePreview = React.forwardRef<
                     </div>
                     <div
                       style={{
-                        position: "absolute",
-                        right: 0,
-                        top: "2px",
+                        justifySelf: "end",
                         fontSize: "12px",
                         fontWeight: 700,
                         color: "#000000",
+                        whiteSpace: "nowrap",
                       }}
                     >
                       Revision: B

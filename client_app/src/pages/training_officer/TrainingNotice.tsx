@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import React, { useRef, useState, useEffect } from "react";
+import React, { useRef, useState, useEffect, useMemo } from "react";
 import {
   Container,
   TextField,
@@ -12,8 +12,6 @@ import {
   Divider,
 } from "@mui/material";
 import {
-  Save,
-  Printer,
   Plus,
   Trash2,
   RotateCcw,
@@ -23,11 +21,17 @@ import {
   Layers,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { getCookie } from "@/utils";
 import Notice, { TrainingNoticeFormData } from "./components/notice";
-import { NOTICE_PRINT_PAGE_STYLE } from "@/pages/placement_officer/components/printConfig";
+import LiveInstitutionalPreview, {
+  A4_PRINT_PAGE_STYLE,
+  NoticeQualityAlerts,
+  QualityChecklistItem,
+} from "@/pages/staff/components/LiveInstitutionalPreview";
 import OpportunitySearchCard, {
   OpportunityItem,
 } from "@/pages/staff/components/placement/OpportunitySearchCard";
+import SavedDraftsModal from "@/pages/staff/components/placement/SavedDraftsModal";
 import { useReactToPrint } from "react-to-print";
 import toast from "react-hot-toast";
 
@@ -59,12 +63,14 @@ const TrainingNotice: React.FC = () => {
   const [selectedOpportunity, setSelectedOpportunity] = useState<OpportunityItem | null>(null);
   const [isSaved, setIsSaved] = useState<boolean>(false);
   const [isDirty, setIsDirty] = useState<boolean>(false);
+  const [saving, setSaving] = useState<boolean>(false);
+  const [draftsOpen, setDraftsOpen] = useState<boolean>(false);
 
   // Printing ref
   const contentRef = useRef<HTMLDivElement>(null);
   const reactPrintFn = useReactToPrint({
     contentRef,
-    pageStyle: NOTICE_PRINT_PAGE_STYLE,
+    pageStyle: A4_PRINT_PAGE_STYLE,
   });
 
   // Initial next serial number on mount
@@ -217,8 +223,47 @@ const TrainingNotice: React.FC = () => {
     }
   };
 
-  const handleSaveDraft = async () => {
+  const handleLoadDraft = async (draftId: number) => {
     try {
+      const res = await api.get(`/api/staff/placement-notices/drafts/${draftId}/`, {
+        params: { type: "Training" },
+      });
+      const d = res.data;
+      setIsSaved(true);
+      setIsDirty(false);
+      setFormData((prev) => ({
+        ...prev,
+        srNo: d.sr_no || prev.srNo,
+        date: d.date || new Date().toISOString().split("T")[0],
+        to: d.to || "",
+        subject: d.subject || "",
+        intro: d.intro || "",
+        eligibility_criteria: d.eligibility_criteria || "",
+        organiser: d.organiser || "",
+        topic: d.topic || "",
+        session_date: d.session_date || "",
+        session_time: d.session_time || "",
+        mode: d.mode || "",
+        reasons_to_attend: Array.isArray(d.reasons_to_attend) ? d.reasons_to_attend : [],
+        registration_callout: d.registration_callout || "",
+        company_registration_link: d.company_registration_link || "",
+        college_registration_link: d.college_registration_link || "",
+        registration_note: d.registration_note || "",
+        From: d.from_field || "(Dr. Zahir Aalam)",
+        From_designation: d.from_designation || "Dean (TP&IL)",
+      }));
+      toast.success("Loaded saved training draft.");
+    } catch (err) {
+      console.error("Error loading training draft:", err);
+      toast.error("Failed to load saved draft.");
+    }
+  };
+
+  const handleSaveDraft = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const csrfToken = getCookie("csrftoken");
       const payload = {
         notice_type: "Training",
         sr_no: formData.srNo,
@@ -241,21 +286,44 @@ const TrainingNotice: React.FC = () => {
         from_designation: formData.From_designation,
       };
 
-      await api.post("/api/staff/placement-notices/drafts/", payload);
+      await api.post("/api/staff/placement-notices/drafts/", payload, {
+        headers: { "X-CSRFToken": csrfToken || "" },
+      });
       setIsSaved(true);
       setIsDirty(false);
       toast.success("Training notice draft saved successfully!");
-    } catch {
-      // Still mark saved locally if offline
-      setIsSaved(true);
-      setIsDirty(false);
-      toast.success("Notice draft saved locally.");
+    } catch (err: any) {
+      console.error("Error saving training draft:", err);
+      toast.error(
+        err?.response?.data?.error ||
+          err?.response?.data?.detail ||
+          "Failed to save training notice draft."
+      );
+    } finally {
+      setSaving(false);
     }
   };
 
   const reasons = Array.isArray(formData.reasons_to_attend)
     ? formData.reasons_to_attend
     : [];
+
+  // Missing Information Quality Indicators (matches Placement)
+  const qualityChecklist = useMemo<QualityChecklistItem[]>(() => {
+    const items: QualityChecklistItem[] = [];
+    if (!formData.subject?.trim()) items.push({ label: "Notice Subject is missing", critical: true });
+    if (!formData.to?.trim()) items.push({ label: "Recipient (To) is missing", critical: true });
+    if (!formData.date?.trim()) items.push({ label: "Notice Date is missing", critical: true });
+    if (!formData.topic?.trim()) items.push({ label: "Topic / Program Title is missing", critical: true });
+    if (!formData.eligibility_criteria?.trim()) items.push({ label: "Eligibility criteria is missing", critical: false });
+    if (!formData.session_date?.trim() && !formData.session_time?.trim()) {
+      items.push({ label: "Session date & time not specified", critical: false });
+    }
+    if (!formData.company_registration_link?.trim() && !formData.college_registration_link?.trim()) {
+      items.push({ label: "Registration link is empty", critical: false });
+    }
+    return items;
+  }, [formData]);
 
   return (
     <Container maxWidth="xl" sx={{ py: 2, px: { xs: 1, md: 3 } }}>
@@ -268,15 +336,16 @@ const TrainingNotice: React.FC = () => {
           noticeType="Training"
           noticeStatus={isSaved ? "DRAFT" : "NEW"}
           isDirty={isDirty}
+          onOpenDrafts={() => setDraftsOpen(true)}
           title="Search Training Opportunity / Company Master Data"
           searchPlaceholder="Search company, training partner, topic (e.g. TCS iON, AWS, AI Agents, 2026)..."
         />
       </Box>
 
-      {/* ── Form Editor & Live Preview ── */}
-      <Grid container spacing={3}>
+      {/* ── Form Editor (45%) & Live Preview (55%) ── */}
+      <Grid container spacing={2}>
         {/* Left Column: Form Editor */}
-        <Grid item xs={12} lg={6}>
+        <Grid item xs={12} md={5.4}>
           <Paper
             elevation={0}
             sx={{
@@ -561,125 +630,50 @@ const TrainingNotice: React.FC = () => {
               </Grid>
             </Grid>
 
-            {/* Form Footer Action Buttons */}
-            <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", alignItems: "center", pt: 2.5, mt: 3, borderTop: "1px solid #f1f5f9" }}>
-              <Button
-                variant="outlined"
-                startIcon={<Save size={16} />}
-                onClick={handleSaveDraft}
-                sx={{
-                  borderColor: "#93c5fd",
-                  color: "#1d4ed8",
-                  bgcolor: "#f0f7ff",
-                  "&:hover": { bgcolor: "#dbeafe", borderColor: "#60a5fa" },
-                  fontWeight: 600,
-                  textTransform: "none",
-                  borderRadius: 2,
-                }}
-              >
-                Save Draft
-              </Button>
+            {/* Quality / Missing Info Alerts */}
+            <Box sx={{ mt: 3 }}>
+              <NoticeQualityAlerts items={qualityChecklist} />
+            </Box>
 
+            {/* Form Footer Action Buttons */}
+            <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", alignItems: "center", pt: 2.5, borderTop: "1px solid #f1f5f9" }}>
               <Button
                 variant="text"
                 startIcon={<RotateCcw size={16} />}
                 onClick={handleResetForm}
-                sx={{ textTransform: "none", color: "#64748b" }}
+                sx={{ textTransform: "none", color: "#64748b", ml: "auto" }}
               >
                 Reset Form
-              </Button>
-
-              <Button
-                variant="outlined"
-                color="inherit"
-                startIcon={<Printer size={16} />}
-                onClick={() => reactPrintFn()}
-                sx={{ textTransform: "none", borderRadius: 2, ml: "auto" }}
-              >
-                Print / Save PDF
               </Button>
             </Box>
           </Paper>
         </Grid>
 
         {/* Right Column: Live Official Notice Preview */}
-        <Grid item xs={12} lg={6}>
-          <Box
-            sx={{
-              position: "sticky",
-              top: 24,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              bgcolor: "#525659",
-              p: 2,
-              borderRadius: 3,
-            }}
+        <Grid item xs={12} md={6.6}>
+          <LiveInstitutionalPreview
+            saving={saving}
+            onSaveDraft={handleSaveDraft}
+            onPrint={() => reactPrintFn()}
           >
-            <Box
-              sx={{
-                width: "100%",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                mb: 1.5,
-                px: 1,
-                flexWrap: "wrap",
-                gap: 1,
-              }}
-            >
-              <Typography
-                variant="caption"
-                sx={{
-                  fontWeight: 700,
-                  color: "#e2e8f0",
-                  textTransform: "uppercase",
-                  letterSpacing: "1px",
-                }}
-              >
-                Live Notice Preview (A4 Letterhead)
-              </Typography>
-              <Box sx={{ display: "flex", gap: 1 }}>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  startIcon={<Save size={14} />}
-                  onClick={handleSaveDraft}
-                  sx={{
-                    bgcolor: "rgba(255,255,255,0.1)",
-                    color: "#ffffff",
-                    borderColor: "rgba(255,255,255,0.3)",
-                    "&:hover": { bgcolor: "rgba(255,255,255,0.2)", borderColor: "#ffffff" },
-                    textTransform: "none",
-                    fontSize: "12px",
-                    borderRadius: 1.5,
-                  }}
-                >
-                  Save Draft
-                </Button>
-                <Button
-                  size="small"
-                  variant="contained"
-                  startIcon={<Printer size={14} />}
-                  onClick={() => reactPrintFn()}
-                  sx={{
-                    bgcolor: "#2563eb",
-                    "&:hover": { bgcolor: "#1d4ed8" },
-                    textTransform: "none",
-                    fontSize: "12px",
-                    borderRadius: 1.5,
-                  }}
-                >
-                  Print / Save PDF
-                </Button>
-              </Box>
-            </Box>
-
             {/* Notice Component Render */}
             <Notice formData={formData} ref={contentRef} />
-          </Box>
+          </LiveInstitutionalPreview>
         </Grid>
       </Grid>
+
+      <SavedDraftsModal
+        open={draftsOpen}
+        onClose={() => setDraftsOpen(false)}
+        onSelectDraft={handleLoadDraft}
+        onNewNotice={() => {
+          setFormData(defaultInitialForm());
+          setSelectedOpportunity(null);
+          setIsDirty(false);
+          setIsSaved(false);
+        }}
+        noticeType="Training"
+      />
     </Container>
   );
 };

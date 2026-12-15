@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { getCookie } from "@/utils";
 import toast from "react-hot-toast";
 import Notice from "../staff/components/placement/notice_preview";
+import A4Preview from "../staff/components/A4Preview";
 import { FormDataType, NoticeType } from "../staff/placement_company";
 
 const PlacementRegistration = () => {
@@ -164,8 +165,10 @@ const PlacementRegistration = () => {
             Company Notice
           </CardTitle>
         </CardHeader>
-        <CardContent className="p-4">
-          <Notice formData={data as any} isPlacement />
+        <CardContent className="p-3">
+          <A4Preview>
+            <Notice formData={data as any} isPlacement />
+          </A4Preview>
         </CardContent>
       </Card>
       <Card className="w-full md:w-1/2 shadow-lg border border-gray-200">

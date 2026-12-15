@@ -20,12 +20,10 @@ import {
   CircularProgress,
 } from "@mui/material";
 import {
-  Save,
   Send,
   Copy,
   History,
   ShieldCheck,
-  Printer,
   Plus,
   Trash2,
   AlertTriangle,
@@ -34,11 +32,11 @@ import {
 import { api } from "@/lib/api";
 import { getCookie } from "../../../utils";
 import Notice, { NoticeData, NoticeTableRow } from "../../placement_officer/components/notice";
-import { NOTICE_PRINT_PAGE_STYLE } from "../../placement_officer/components/printConfig";
 import toast from "react-hot-toast";
 import { useReactToPrint } from "react-to-print";
 
 // Modals & Subcomponents
+import LiveInstitutionalPreview, { A4_PRINT_PAGE_STYLE } from "./LiveInstitutionalPreview";
 import OpportunitySearchCard, { OpportunityItem } from "./placement/OpportunitySearchCard";
 import NoticeVersionHistoryModal from "./placement/NoticeVersionHistoryModal";
 import NoticeAuditLogsModal from "./placement/NoticeAuditLogsModal";
@@ -93,7 +91,7 @@ const PlacementNotice: React.FC = () => {
   const contentRef = useRef<HTMLDivElement>(null);
   const reactPrintFn = useReactToPrint({
     contentRef,
-    pageStyle: NOTICE_PRINT_PAGE_STYLE,
+    pageStyle: A4_PRINT_PAGE_STYLE,
   });
 
   // Initial next serial number on mount
@@ -339,7 +337,6 @@ const PlacementNotice: React.FC = () => {
     const validRows = tableRows.filter((r) => r.type.trim() || r.salary.trim() || r.position.trim());
 
     const payload = {
-      id: noticeId || undefined,
       opportunity_id: selectedOpportunity?.id || undefined,
       company_id: selectedOpportunity?.company_id || undefined,
       batch: formData.batch || selectedOpportunity?.batch || "",
@@ -405,8 +402,9 @@ const PlacementNotice: React.FC = () => {
     const csrfToken = getCookie("csrftoken");
     const validRows = tableRows.filter((r) => r.type.trim() || r.salary.trim() || r.position.trim());
 
-    // If notice does not exist in backend yet, save draft first to obtain ID
-    let currentId = noticeId;
+    // Create a fresh notice record when publishing a new notice or from a saved draft
+    // so the original saved draft remains preserved in Saved Drafts.
+    let currentId = noticeStatus === "PUBLISHED" ? noticeId : null;
     if (!currentId) {
       try {
         const draftRes = await api.post(
@@ -569,10 +567,10 @@ const PlacementNotice: React.FC = () => {
         noticeType="Placement"
       />
 
-      {/* Step 2: Split-screen Form + Preview */}
-      <Grid container spacing={3}>
+      {/* Step 2: Split-screen Form (45%) + Preview (55%) */}
+      <Grid container spacing={2}>
         {/* Left Column: Form Editor */}
-        <Grid item xs={12} lg={6}>
+        <Grid item xs={12} md={5.4}>
           <Paper elevation={0} sx={{ p: { xs: 2, sm: 3, md: 3.5 }, mb: 4, borderRadius: 3, border: "1px solid #e2e8f0", bgcolor: "#fafbfc", width: "100%", boxSizing: "border-box" }}>
             {/* Form Section A: Communication Meta */}
             <Typography variant="subtitle2" sx={{ fontWeight: 700, color: "#1e293b", mb: 2, display: "flex", alignItems: "center", gap: 1 }}>
@@ -943,17 +941,6 @@ const PlacementNotice: React.FC = () => {
                 {noticeStatus === "PUBLISHED" ? `Update Notice (Create v${versionCount + 1})` : "Publish Notice (v1)"}
               </Button>
 
-              <Button
-                variant="outlined"
-                color="primary"
-                startIcon={loading ? <CircularProgress size={16} /> : <Save size={16} />}
-                onClick={handleSaveDraft}
-                disabled={loading}
-                sx={{ textTransform: "none", borderRadius: 2, px: 2.5, fontWeight: 600 }}
-              >
-                Save Draft
-              </Button>
-
               {noticeId && (
                 <>
                   <Button
@@ -992,93 +979,23 @@ const PlacementNotice: React.FC = () => {
                 variant="text"
                 startIcon={<RotateCcw size={16} />}
                 onClick={handleResetNewNotice}
-                sx={{ textTransform: "none" }}
+                sx={{ textTransform: "none", ml: "auto" }}
               >
                 Reset Form
-              </Button>
-
-              <Button
-                variant="outlined"
-                color="inherit"
-                startIcon={<Printer size={16} />}
-                onClick={() => reactPrintFn()}
-                sx={{ textTransform: "none", borderRadius: 2, ml: "auto" }}
-              >
-                Print / Save PDF
               </Button>
             </Box>
           </Paper>
         </Grid>
 
         {/* Right Column: Live Preview (sticky) */}
-        <Grid item xs={12} lg={6}>
-          <Box
-            sx={{
-              position: "sticky",
-              top: 24,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              bgcolor: "#525659",
-              p: 2,
-              borderRadius: 3,
-            }}
+        <Grid item xs={12} md={6.6}>
+          <LiveInstitutionalPreview
+            saving={loading}
+            onSaveDraft={handleSaveDraft}
+            onPrint={() => reactPrintFn()}
           >
-            <Box
-              sx={{
-                width: "100%",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                mb: 1.5,
-                px: 1,
-                flexWrap: "wrap",
-                gap: 1,
-              }}
-            >
-              <Typography variant="caption" sx={{ fontWeight: 700, color: "#e2e8f0", textTransform: "uppercase", letterSpacing: "1px" }}>
-                Live Institutional Preview
-              </Typography>
-              <Box sx={{ display: "flex", gap: 1 }}>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  startIcon={loading ? <CircularProgress size={14} color="inherit" /> : <Save size={14} />}
-                  onClick={handleSaveDraft}
-                  disabled={loading}
-                  sx={{
-                    bgcolor: "rgba(255,255,255,0.1)",
-                    color: "#ffffff",
-                    borderColor: "rgba(255,255,255,0.3)",
-                    "&:hover": { bgcolor: "rgba(255,255,255,0.2)", borderColor: "#ffffff" },
-                    textTransform: "none",
-                    fontSize: "12px",
-                    borderRadius: 1.5,
-                  }}
-                >
-                  Save Draft
-                </Button>
-                <Button
-                  size="small"
-                  variant="contained"
-                  startIcon={<Printer size={14} />}
-                  onClick={() => reactPrintFn()}
-                  sx={{
-                    bgcolor: "#2563eb",
-                    "&:hover": { bgcolor: "#1d4ed8" },
-                    textTransform: "none",
-                    fontSize: "12px",
-                    borderRadius: 1.5,
-                  }}
-                >
-                  Print / Save PDF
-                </Button>
-              </Box>
-            </Box>
-            <Box sx={{ width: "100%" }}>
-              <Notice formData={livePreviewData} ref={contentRef} isPlacement={true} />
-            </Box>
-          </Box>
+            <Notice formData={livePreviewData} ref={contentRef} isPlacement={true} />
+          </LiveInstitutionalPreview>
         </Grid>
       </Grid>
 

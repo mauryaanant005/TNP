@@ -8,8 +8,7 @@
   display: flex;
   justify-content: center;
   width: 100%;
-  overflow: hidden;
-  padding: 10px 0;
+  padding: 0;
   background-color: transparent;
   font-family: Arial, Helvetica, sans-serif !important;
   page: tcet-notice;
@@ -51,8 +50,9 @@
   flex-direction: column;
 
   /* Screen chrome */
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.12);
-  border-radius: 4px;
+  border: 1px solid #000000;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.08);
+  border-radius: 2px;
   margin: 0 auto;
   line-height: 1.5;
   overflow: hidden;
@@ -236,6 +236,7 @@
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  gap: 16px;
   font-size: 13.5px;
   border-bottom: none;
   padding-bottom: 6px;
@@ -303,7 +304,7 @@
 
 .placement-details-table th,
 .placement-details-table td {
-  border: 1px solid #94a3b8;
+  border: 1px solid #000000;
   padding: 7px 12px;
   text-align: left;
 }
@@ -607,6 +608,7 @@
     min-width: 0 !important;
     max-width: 210mm !important;
     min-height: auto !important;
+    border: none !important;
     box-shadow: none !important;
     border-radius: 0 !important;
     margin: 0 auto !important;

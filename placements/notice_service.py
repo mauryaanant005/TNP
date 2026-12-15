@@ -840,6 +840,8 @@ def save_notice_draft(user, draft_id: Optional[int], data: Dict[str, Any], ip_ad
             initial_ntype = "Internship"
         elif req_clean in ("training", "trg"):
             initial_ntype = "Training"
+        elif req_clean in ("infrastructure", "infra"):
+            initial_ntype = "Infrastructure"
         else:
             initial_ntype = "Placement"
         notice = Notice(
@@ -884,6 +886,8 @@ def save_notice_draft(user, draft_id: Optional[int], data: Dict[str, Any], ip_ad
             notice.notice_type = "Internship"
         elif req_clean in ("training", "trg"):
             notice.notice_type = "Training"
+        elif req_clean in ("infrastructure", "infra"):
+            notice.notice_type = "Infrastructure"
         else:
             notice.notice_type = "Placement"
 

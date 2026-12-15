@@ -36,7 +36,9 @@ const StaffLayout = () => {
         className="app"
         style={{
           marginLeft: sidebarMargin,
-          width: isSidebarCollapsed ? "calc(100vw - 110px)" : "auto",
+          width: isSidebarCollapsed ? "calc(100% - 95px)" : "calc(100% - 22%)",
+          maxWidth: "100%",
+          boxSizing: "border-box",
           transition: "margin-left 0.25s ease, width 0.25s ease",
         }}
       >
@@ -47,9 +49,11 @@ const StaffLayout = () => {
         <main
           className="main-content1"
           style={{
-            width: isSidebarCollapsed ? "100%" : "70dvw",
-            maxWidth: isSidebarCollapsed ? "100%" : undefined,
-            margin: isSidebarCollapsed ? "20px 10px 20px 0" : "20px",
+            width: "100%",
+            maxWidth: "100%",
+            minWidth: 0,
+            boxSizing: "border-box",
+            margin: isSidebarCollapsed ? "16px 12px 16px 0" : "16px 12px 16px 0",
             transition: "all 0.25s ease",
           }}
         >

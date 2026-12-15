@@ -2,7 +2,8 @@
 import { useRef } from "react";
 import { Container, TextField, Button, Grid, Stack } from "@mui/material";
 import Notice from "./notice_preview";
-import { NOTICE_PRINT_PAGE_STYLE } from "../../../placement_officer/components/printConfig";
+import A4Preview from "../A4Preview";
+import { A4_PRINT_PAGE_STYLE } from "../LiveInstitutionalPreview";
 import { useReactToPrint } from "react-to-print";
 import { FormDataType } from "../../placement_company";
 interface Props {
@@ -15,7 +16,7 @@ const CompanyNotice = ({ formData, setFormData }: Props) => {
 
   const reactToPrintFn = useReactToPrint({
     contentRef,
-    pageStyle: NOTICE_PRINT_PAGE_STYLE,
+    pageStyle: A4_PRINT_PAGE_STYLE,
   });
 
   const handleChange = (
@@ -124,7 +125,9 @@ const CompanyNotice = ({ formData, setFormData }: Props) => {
       </Grid>
       {formData.notice && (
         <div>
-          <Notice formData={formData as any} ref={contentRef} isPlacement />
+          <A4Preview>
+            <Notice formData={formData as any} ref={contentRef} isPlacement />
+          </A4Preview>
           <Stack
             direction="row"
             spacing={2}
