@@ -70,6 +70,16 @@ urlpatterns = [
         views.StudentDetailUpdateView.as_view(),
         name="student-detail-update",
     ),
+    path(
+        "update/student/<str:uid>/placements/",
+        views.StudentPlacementRecordManageView.as_view(),
+        name="student-placement-record-create",
+    ),
+    path(
+        "update/student/<str:uid>/placements/<str:offer_id>/",
+        views.StudentPlacementRecordManageView.as_view(),
+        name="student-placement-record-detail",
+    ),
     path("category_update/", views.UpdateStudentCategoryView.as_view(), name="bulk-category-update"),
     # ---------------------------------------------------------------------------
     # Placement Notice Automation endpoints (Staff Workflow)

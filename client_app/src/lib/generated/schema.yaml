@@ -3353,7 +3353,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Student'
+                $ref: '#/components/schemas/StaffStudentDetail'
           description: ''
     put:
       operationId: staff_update_student_update
@@ -3369,13 +3369,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/StudentRequest'
+              $ref: '#/components/schemas/StaffStudentDetailRequest'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/StudentRequest'
+              $ref: '#/components/schemas/StaffStudentDetailRequest'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/StudentRequest'
+              $ref: '#/components/schemas/StaffStudentDetailRequest'
         required: true
       security:
       - cookieAuth: []
@@ -3384,7 +3384,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Student'
+                $ref: '#/components/schemas/StaffStudentDetail'
           description: ''
     patch:
       operationId: staff_update_student_partial_update
@@ -3400,13 +3400,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PatchedStudentRequest'
+              $ref: '#/components/schemas/PatchedStaffStudentDetailRequest'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/PatchedStudentRequest'
+              $ref: '#/components/schemas/PatchedStaffStudentDetailRequest'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/PatchedStudentRequest'
+              $ref: '#/components/schemas/PatchedStaffStudentDetailRequest'
       security:
       - cookieAuth: []
       responses:
@@ -3414,8 +3414,127 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Student'
+                $ref: '#/components/schemas/StaffStudentDetail'
           description: ''
+  /api/staff/update/student/{uid}/placements/:
+    post:
+      operationId: staff_update_student_placements_create
+      description: Create, update, or remove a student's placement company record
+        in real time.
+      parameters:
+      - in: path
+        name: uid
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    patch:
+      operationId: staff_update_student_placements_partial_update
+      description: Create, update, or remove a student's placement company record
+        in real time.
+      parameters:
+      - in: path
+        name: uid
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    delete:
+      operationId: staff_update_student_placements_destroy
+      description: Create, update, or remove a student's placement company record
+        in real time.
+      parameters:
+      - in: path
+        name: uid
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/staff/update/student/{uid}/placements/{offer_id}/:
+    post:
+      operationId: staff_update_student_placements_create_2
+      description: Create, update, or remove a student's placement company record
+        in real time.
+      parameters:
+      - in: path
+        name: offer_id
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: uid
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    patch:
+      operationId: staff_update_student_placements_partial_update_2
+      description: Create, update, or remove a student's placement company record
+        in real time.
+      parameters:
+      - in: path
+        name: offer_id
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: uid
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    delete:
+      operationId: staff_update_student_placements_destroy_2
+      description: Create, update, or remove a student's placement company record
+        in real time.
+      parameters:
+      - in: path
+        name: offer_id
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: uid
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/student/attendance-data/:
     get:
       operationId: student_attendance_data_retrieve
@@ -5371,8 +5490,10 @@ components:
         extra_metadata: {}
         is_draft:
           type: boolean
-    PatchedStudentRequest:
+    PatchedStaffStudentDetailRequest:
       type: object
+      description: Extends StudentSerializer with user display metadata and live StudentOffer
+        placements.
       properties:
         uid:
           type: string
@@ -6022,6 +6143,191 @@ components:
         * `Semester 6` - Semester 6
         * `Semester 7` - Semester 8
         * `Semester 8` - Semester 8
+    StaffStudentDetail:
+      type: object
+      description: Extends StudentSerializer with user display metadata and live StudentOffer
+        placements.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        academic_performance:
+          type: array
+          items:
+            $ref: '#/components/schemas/AcademicPerformanceSemester'
+          readOnly: true
+        academic_attendance:
+          type: array
+          items:
+            $ref: '#/components/schemas/AcademicAttendanceSemester'
+          readOnly: true
+        user:
+          allOf:
+          - $ref: '#/components/schemas/User'
+          readOnly: true
+        full_name:
+          type: string
+          readOnly: true
+        email:
+          type: string
+          readOnly: true
+        student_offers:
+          type: string
+          readOnly: true
+        uid:
+          type: string
+          maxLength: 100
+        department:
+          type: string
+          maxLength: 100
+        academic_year:
+          type: string
+          maxLength: 30
+        current_category:
+          $ref: '#/components/schemas/CurrentCategoryEnum'
+        is_dse_student:
+          type: boolean
+        division:
+          type: string
+          maxLength: 10
+        gender:
+          type: string
+          maxLength: 10
+        dob:
+          type: string
+          nullable: true
+          maxLength: 20
+        contact:
+          type: string
+          maxLength: 15
+        personal_email:
+          type: string
+          format: email
+          nullable: true
+          maxLength: 254
+        tenth_grade:
+          type: number
+          format: double
+        higher_secondary_grade:
+          type: number
+          format: double
+        card:
+          $ref: '#/components/schemas/CardEnum'
+        consent:
+          $ref: '#/components/schemas/ConsentEnum'
+        batch:
+          type: string
+          maxLength: 100
+        cgpa:
+          type: number
+          format: double
+          nullable: true
+        attendance:
+          type: number
+          format: double
+          nullable: true
+        is_kt:
+          type: boolean
+        is_blacklisted:
+          type: boolean
+        joined_company:
+          type: boolean
+        resume_file:
+          type: string
+          format: uri
+          nullable: true
+          pattern: (?:pdf|doc|docx)$
+      required:
+      - academic_attendance
+      - academic_performance
+      - academic_year
+      - department
+      - email
+      - full_name
+      - id
+      - student_offers
+      - uid
+      - user
+    StaffStudentDetailRequest:
+      type: object
+      description: Extends StudentSerializer with user display metadata and live StudentOffer
+        placements.
+      properties:
+        uid:
+          type: string
+          minLength: 1
+          maxLength: 100
+        department:
+          type: string
+          minLength: 1
+          maxLength: 100
+        academic_year:
+          type: string
+          minLength: 1
+          maxLength: 30
+        current_category:
+          $ref: '#/components/schemas/CurrentCategoryEnum'
+        is_dse_student:
+          type: boolean
+        division:
+          type: string
+          minLength: 1
+          maxLength: 10
+        gender:
+          type: string
+          minLength: 1
+          maxLength: 10
+        dob:
+          type: string
+          nullable: true
+          maxLength: 20
+        contact:
+          type: string
+          minLength: 1
+          maxLength: 15
+        personal_email:
+          type: string
+          format: email
+          nullable: true
+          maxLength: 254
+        tenth_grade:
+          type: number
+          format: double
+        higher_secondary_grade:
+          type: number
+          format: double
+        card:
+          $ref: '#/components/schemas/CardEnum'
+        consent:
+          $ref: '#/components/schemas/ConsentEnum'
+        batch:
+          type: string
+          minLength: 1
+          maxLength: 100
+        cgpa:
+          type: number
+          format: double
+          nullable: true
+        attendance:
+          type: number
+          format: double
+          nullable: true
+        is_kt:
+          type: boolean
+        is_blacklisted:
+          type: boolean
+        joined_company:
+          type: boolean
+        resume_file:
+          type: string
+          format: binary
+          nullable: true
+          pattern: (?:pdf|doc|docx)$
+      required:
+      - academic_year
+      - department
+      - uid
     Student:
       type: object
       properties:
@@ -6212,83 +6518,6 @@ components:
       - job_offer_info
       - not_interested_reason
       - progress
-    StudentRequest:
-      type: object
-      properties:
-        uid:
-          type: string
-          minLength: 1
-          maxLength: 100
-        department:
-          type: string
-          minLength: 1
-          maxLength: 100
-        academic_year:
-          type: string
-          minLength: 1
-          maxLength: 30
-        current_category:
-          $ref: '#/components/schemas/CurrentCategoryEnum'
-        is_dse_student:
-          type: boolean
-        division:
-          type: string
-          minLength: 1
-          maxLength: 10
-        gender:
-          type: string
-          minLength: 1
-          maxLength: 10
-        dob:
-          type: string
-          nullable: true
-          maxLength: 20
-        contact:
-          type: string
-          minLength: 1
-          maxLength: 15
-        personal_email:
-          type: string
-          format: email
-          nullable: true
-          maxLength: 254
-        tenth_grade:
-          type: number
-          format: double
-        higher_secondary_grade:
-          type: number
-          format: double
-        card:
-          $ref: '#/components/schemas/CardEnum'
-        consent:
-          $ref: '#/components/schemas/ConsentEnum'
-        batch:
-          type: string
-          minLength: 1
-          maxLength: 100
-        cgpa:
-          type: number
-          format: double
-          nullable: true
-        attendance:
-          type: number
-          format: double
-          nullable: true
-        is_kt:
-          type: boolean
-        is_blacklisted:
-          type: boolean
-        joined_company:
-          type: boolean
-        resume_file:
-          type: string
-          format: binary
-          nullable: true
-          pattern: (?:pdf|doc|docx)$
-      required:
-      - academic_year
-      - department
-      - uid
     TargetAudienceEnum:
       enum:
       - all_students

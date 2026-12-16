@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import datetime as dt
 import io
+import logging
 import re
 from collections import defaultdict
 from typing import Any
 
 import openpyxl
 from django.db import transaction
+from django.db.models import Q
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from rest_framework import serializers as drf_serializers
@@ -946,3 +948,141 @@ def export_mastersheet_xlsx(batch: str, program: str, rows: list[dict[str, Any]]
     wb.save(buf)
     buf.seek(0)
     return buf
+
+
+logger = logging.getLogger(__name__)
+
+
+def sync_student_offers_to_reports(student) -> None:
+    """Sync a student's live StudentOffer placements into any existing cohort PlacementReports."""
+    from student.models import StudentOffer
+
+    if not student or not student.batch:
+        return
+
+    stu_dept, stu_div = normalize_department_and_division(student.department, student.division)
+    program_q = Q(program__iexact="ALL")
+    if stu_dept:
+        program_q |= Q(program__iexact=stu_dept)
+
+    reports = list(
+        PlacementReport.objects.filter(batch=str(student.batch).strip()).filter(program_q)
+    )
+    if not reports:
+        return
+
+    active_offers = list(
+        StudentOffer.objects.filter(
+            student=student,
+            status__in=("offered", "accepted", "joined"),
+        )
+        .select_related("company")
+        .order_by("offer_date", "id")
+    )
+
+    uid_norm = (student.uid or "").strip().lower()
+    display_branch = format_branch_display(stu_dept, stu_div) or student.department or ""
+    full_name = student.user.full_name if student.user else ""
+
+    for report in reports:
+        try:
+            existing_rows = hydrate_master_rows_from_report(report)
+            other_rows = [
+                r
+                for r in existing_rows
+                if (str(r.get("uid") or "").strip().lower() != uid_norm)
+            ]
+            student_prev_rows = [
+                r
+                for r in existing_rows
+                if (str(r.get("uid") or "").strip().lower() == uid_norm)
+            ]
+            template = dict(student_prev_rows[0]) if student_prev_rows else {}
+
+            if not student_prev_rows and not active_offers:
+                continue
+
+            replacement_rows: list[dict[str, Any]] = []
+            if active_offers:
+                seen_keys: set[tuple[str, str]] = set()
+                for off in active_offers:
+                    emp_name = (off.company.name if off.company else "").strip()
+                    if not emp_name:
+                        continue
+                    if off.is_aedp_pli or off.offer_type == "AEDP_PLI":
+                        p_type = "PLI"
+                    elif off.is_aedp_ojt or off.offer_type == "AEDP_OJT":
+                        p_type = "OJT"
+                    else:
+                        p_type = "Regular"
+                    key = (emp_name.lower(), p_type)
+                    if key in seen_keys:
+                        continue
+                    seen_keys.add(key)
+
+                    sal_val = float(off.salary or 0) if off.salary is not None else None
+                    row_dict = {
+                        **template,
+                        "uid": student.uid,
+                        "roll_no": template.get("roll_no") or "",
+                        "student_name": full_name or template.get("student_name") or student.uid,
+                        "branch": display_branch or template.get("branch") or "",
+                        "division": stu_div or template.get("division") or "",
+                        "batch": str(student.batch),
+                        "academic_year": student.academic_year or template.get("academic_year") or "",
+                        "consent": student.consent or template.get("consent") or "Placement",
+                        "is_kt": bool(student.is_kt),
+                        "is_blacklisted": bool(student.is_blacklisted),
+                        "cgpa": student.cgpa,
+                        "employer_name": emp_name,
+                        "employer_category": classify_salary_category(sal_val),
+                        "placement_type": p_type,
+                        "placement_status": "Selected",
+                        "selected": True,
+                        "salary_lpa": sal_val,
+                        "date_of_joining": (
+                            off.offer_date.isoformat()
+                            if (off.status == "joined" and off.offer_date)
+                            else None
+                        ),
+                    }
+                    replacement_rows.append(row_dict)
+            else:
+                replacement_rows.append(
+                    {
+                        **template,
+                        "uid": student.uid,
+                        "student_name": full_name or template.get("student_name") or student.uid,
+                        "branch": display_branch or template.get("branch") or "",
+                        "division": stu_div or template.get("division") or "",
+                        "batch": str(student.batch),
+                        "employer_name": "",
+                        "employer_category": "",
+                        "placement_type": "",
+                        "placement_status": "",
+                        "selected": False,
+                        "salary_lpa": None,
+                        "date_of_joining": None,
+                    }
+                )
+
+            extra = report.extra_metadata or {}
+            count_mode = "manual" if extra.get("master_count_mode") == "manual" else "auto"
+            cohort_counts = {
+                "admitted_final_year": report.admitted_final_year,
+                "opt_out": report.opt_out,
+                "eligible": report.eligible,
+            }
+            save_mastersheet_and_sync_report(
+                batch=report.batch,
+                program=report.program,
+                rows_data=other_rows + replacement_rows,
+                cohort_counts=cohort_counts,
+                count_mode=count_mode,
+            )
+        except Exception:
+            logger.exception(
+                "Failed to sync StudentOffer updates for %s into report %s",
+                student.uid,
+                report.id,
+            )

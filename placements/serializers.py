@@ -13,8 +13,10 @@ from placements.services import is_student_eligible
 from student.models import (
     PlacementCompanyProgress,
     Student,
+    StudentOffer,
     StudentPlacementAppliedCompany,
 )
+from student.serializers import StudentSerializer as BaseStudentSerializer
 
 
 class NoticeSerializer(serializers.ModelSerializer):
@@ -275,3 +277,36 @@ class StudentDetailReportSerializer(serializers.ModelSerializer):
             data[f"{key}_selected"] = offer is not None
 
         return data
+
+
+class StaffStudentDetailSerializer(BaseStudentSerializer):
+    """Extends StudentSerializer with user display metadata and live StudentOffer placements."""
+
+    full_name = serializers.SerializerMethodField()
+    email = serializers.SerializerMethodField()
+    student_offers = serializers.SerializerMethodField()
+
+    def get_full_name(self, obj):
+        return obj.user.full_name if obj.user else ""
+
+    def get_email(self, obj):
+        return obj.user.email if obj.user else ""
+
+    def get_student_offers(self, obj):
+        offers = obj.student_offers.select_related("company", "job_offer").order_by("-offer_date", "company__name")
+        return [
+            {
+                "id": str(o.id),
+                "company_id": str(o.company_id),
+                "company_name": o.company.name if o.company else "",
+                "job_offer_id": str(o.job_offer_id) if o.job_offer_id else None,
+                "role": o.role,
+                "salary": o.salary,
+                "offer_type": o.offer_type,
+                "status": o.status,
+                "offer_date": o.offer_date.isoformat() if o.offer_date else "",
+                "is_aedp_pli": o.is_aedp_pli,
+                "is_aedp_ojt": o.is_aedp_ojt,
+            }
+            for o in offers
+        ]

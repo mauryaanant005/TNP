@@ -2383,6 +2383,44 @@ export interface paths {
         patch: operations["staff_update_student_partial_update"];
         trace?: never;
     };
+    "/api/staff/update/student/{uid}/placements/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Create, update, or remove a student's placement company record in real time. */
+        post: operations["staff_update_student_placements_create"];
+        /** @description Create, update, or remove a student's placement company record in real time. */
+        delete: operations["staff_update_student_placements_destroy"];
+        options?: never;
+        head?: never;
+        /** @description Create, update, or remove a student's placement company record in real time. */
+        patch: operations["staff_update_student_placements_partial_update"];
+        trace?: never;
+    };
+    "/api/staff/update/student/{uid}/placements/{offer_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Create, update, or remove a student's placement company record in real time. */
+        post: operations["staff_update_student_placements_create_2"];
+        /** @description Create, update, or remove a student's placement company record in real time. */
+        delete: operations["staff_update_student_placements_destroy_2"];
+        options?: never;
+        head?: never;
+        /** @description Create, update, or remove a student's placement company record in real time. */
+        patch: operations["staff_update_student_placements_partial_update_2"];
+        trace?: never;
+    };
     "/api/student/attendance-data/": {
         parameters: {
             query?: never;
@@ -3529,7 +3567,8 @@ export interface components {
             extra_metadata?: unknown;
             is_draft?: boolean;
         };
-        PatchedStudentRequest: {
+        /** @description Extends StudentSerializer with user display metadata and live StudentOffer placements. */
+        PatchedStaffStudentDetailRequest: {
             uid?: string;
             department?: string;
             academic_year?: string;
@@ -3810,6 +3849,74 @@ export interface components {
          * @enum {string}
          */
         SemesterEnum: "Semester 1" | "Semester 2" | "Semester 3" | "Semester 4" | "Semester 5" | "Semester 6" | "Semester 7" | "Semester 8";
+        /** @description Extends StudentSerializer with user display metadata and live StudentOffer placements. */
+        StaffStudentDetail: {
+            /** Format: uuid */
+            readonly id: string;
+            readonly academic_performance: components["schemas"]["AcademicPerformanceSemester"][];
+            readonly academic_attendance: components["schemas"]["AcademicAttendanceSemester"][];
+            readonly user: components["schemas"]["User"];
+            readonly full_name: string;
+            readonly email: string;
+            readonly student_offers: string;
+            uid: string;
+            department: string;
+            academic_year: string;
+            current_category?: components["schemas"]["CurrentCategoryEnum"];
+            is_dse_student?: boolean;
+            division?: string;
+            gender?: string;
+            dob?: string | null;
+            contact?: string;
+            /** Format: email */
+            personal_email?: string | null;
+            /** Format: double */
+            tenth_grade?: number;
+            /** Format: double */
+            higher_secondary_grade?: number;
+            card?: components["schemas"]["CardEnum"];
+            consent?: components["schemas"]["ConsentEnum"];
+            batch?: string;
+            /** Format: double */
+            cgpa?: number | null;
+            /** Format: double */
+            attendance?: number | null;
+            is_kt?: boolean;
+            is_blacklisted?: boolean;
+            joined_company?: boolean;
+            /** Format: uri */
+            resume_file?: string | null;
+        };
+        /** @description Extends StudentSerializer with user display metadata and live StudentOffer placements. */
+        StaffStudentDetailRequest: {
+            uid: string;
+            department: string;
+            academic_year: string;
+            current_category?: components["schemas"]["CurrentCategoryEnum"];
+            is_dse_student?: boolean;
+            division?: string;
+            gender?: string;
+            dob?: string | null;
+            contact?: string;
+            /** Format: email */
+            personal_email?: string | null;
+            /** Format: double */
+            tenth_grade?: number;
+            /** Format: double */
+            higher_secondary_grade?: number;
+            card?: components["schemas"]["CardEnum"];
+            consent?: components["schemas"]["ConsentEnum"];
+            batch?: string;
+            /** Format: double */
+            cgpa?: number | null;
+            /** Format: double */
+            attendance?: number | null;
+            is_kt?: boolean;
+            is_blacklisted?: boolean;
+            joined_company?: boolean;
+            /** Format: binary */
+            resume_file?: string | null;
+        };
         Student: {
             /** Format: uuid */
             readonly id: string;
@@ -3880,35 +3987,6 @@ export interface components {
             /** Format: date */
             readonly application_date: string;
             readonly progress: components["schemas"]["PlacementCompanyProgress"];
-        };
-        StudentRequest: {
-            uid: string;
-            department: string;
-            academic_year: string;
-            current_category?: components["schemas"]["CurrentCategoryEnum"];
-            is_dse_student?: boolean;
-            division?: string;
-            gender?: string;
-            dob?: string | null;
-            contact?: string;
-            /** Format: email */
-            personal_email?: string | null;
-            /** Format: double */
-            tenth_grade?: number;
-            /** Format: double */
-            higher_secondary_grade?: number;
-            card?: components["schemas"]["CardEnum"];
-            consent?: components["schemas"]["ConsentEnum"];
-            batch?: string;
-            /** Format: double */
-            cgpa?: number | null;
-            /** Format: double */
-            attendance?: number | null;
-            is_kt?: boolean;
-            is_blacklisted?: boolean;
-            joined_company?: boolean;
-            /** Format: binary */
-            resume_file?: string | null;
         };
         /**
          * @description * `all_students` - All Students
@@ -7415,7 +7493,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Student"];
+                    "application/json": components["schemas"]["StaffStudentDetail"];
                 };
             };
         };
@@ -7431,9 +7509,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StudentRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["StudentRequest"];
-                "multipart/form-data": components["schemas"]["StudentRequest"];
+                "application/json": components["schemas"]["StaffStudentDetailRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["StaffStudentDetailRequest"];
+                "multipart/form-data": components["schemas"]["StaffStudentDetailRequest"];
             };
         };
         responses: {
@@ -7442,7 +7520,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Student"];
+                    "application/json": components["schemas"]["StaffStudentDetail"];
                 };
             };
         };
@@ -7458,9 +7536,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["PatchedStudentRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedStudentRequest"];
-                "multipart/form-data": components["schemas"]["PatchedStudentRequest"];
+                "application/json": components["schemas"]["PatchedStaffStudentDetailRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedStaffStudentDetailRequest"];
+                "multipart/form-data": components["schemas"]["PatchedStaffStudentDetailRequest"];
             };
         };
         responses: {
@@ -7469,8 +7547,131 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Student"];
+                    "application/json": components["schemas"]["StaffStudentDetail"];
                 };
+            };
+        };
+    };
+    staff_update_student_placements_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    staff_update_student_placements_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    staff_update_student_placements_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    staff_update_student_placements_create_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offer_id: string;
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    staff_update_student_placements_destroy_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offer_id: string;
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    staff_update_student_placements_partial_update_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offer_id: string;
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

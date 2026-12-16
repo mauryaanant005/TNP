@@ -6,6 +6,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from internship_api.models import InternshipRegistration, Offers
 from notifications.targeting import visible_to
 from placements.models import CompanyRegistration
+from reports.models import MasterSheetRow, PlacementRegisterEntry, PlacementReport
+from student.models import Student, StudentOffer
 from tests import factories
 
 pytestmark = pytest.mark.django_db
@@ -281,3 +283,82 @@ def test_student_personal_resume_upload_and_size_limit(api_client, make_user):
 
     del_resp = api_client.delete("/api/student/personal-resume/")
     assert del_resp.status_code == 200
+
+
+def test_staff_student_management_updates_placement_record_realtime(api_client, make_user):
+    stu_user = make_user("student")
+    student = factories.StudentFactory(
+        user=stu_user,
+        uid="0099-INFT099-27",
+        department="IT",
+        joined_company=False,
+    )
+    report = PlacementReport.objects.create(
+        batch="2027",
+        program="IT",
+        ref_no="TCET/TNP/FRM/IP-06/09",
+        report_no="TCET/T&P/REP 99 of 2027",
+        revision="B",
+    )
+    MasterSheetRow.objects.create(
+        report=report,
+        sr_no=1,
+        uid="0099-INFT099-27",
+        student_name=stu_user.full_name,
+        branch="IT",
+        batch="2027",
+        selected=False,
+    )
+
+    api_client.force_login(make_user("staff"))
+
+    # Add placed company by typing company name directly
+    add_resp = api_client.post(
+        f"/api/staff/update/student/{student.uid}/placements/",
+        {
+            "company_name": "Zepto Systems",
+            "role": "Backend Engineer",
+            "salary": 12.5,
+            "offer_type": "PLACEMENT",
+            "status": "joined",
+            "offer_date": "2027-01-15",
+        },
+        format="json",
+    )
+    assert add_resp.status_code == 201, add_resp.content[:300]
+    assert add_resp.data["joined_company"] is True
+    assert len(add_resp.data["student_offers"]) == 1
+    offer_id = add_resp.data["student_offers"][0]["id"]
+    assert add_resp.data["student_offers"][0]["company_name"] == "Zepto Systems"
+
+    student.refresh_from_db()
+    assert student.joined_company is True
+    assert StudentOffer.objects.filter(id=offer_id, company__name="Zepto Systems").exists()
+
+    # Linked report registers Zepto Systems in real time
+    assert PlacementRegisterEntry.objects.filter(
+        report=report, tnp_uid="0099-INFT099-27", employer_name="Zepto Systems"
+    ).exists()
+
+    # Update placed company & salary in real time
+    patch_resp = api_client.patch(
+        f"/api/staff/update/student/{student.uid}/placements/{offer_id}/",
+        {"company_name": "Flipkart", "salary": 18.0, "status": "joined"},
+        format="json",
+    )
+    assert patch_resp.status_code == 200, patch_resp.content[:300]
+    assert patch_resp.data["student_offers"][0]["company_name"] == "Flipkart"
+    assert PlacementRegisterEntry.objects.filter(
+        report=report, tnp_uid="0099-INFT099-27", employer_name="Flipkart"
+    ).exists()
+
+    # Delete placement record resets joined_company and removes from register
+    del_resp = api_client.delete(
+        f"/api/staff/update/student/{student.uid}/placements/{offer_id}/"
+    )
+    assert del_resp.status_code == 200
+    student.refresh_from_db()
+    assert student.joined_company is False
+    assert not PlacementRegisterEntry.objects.filter(
+        report=report, tnp_uid="0099-INFT099-27"
+    ).exists()

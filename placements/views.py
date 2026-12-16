@@ -18,7 +18,9 @@ from pathlib import Path
 
 from celery.result import AsyncResult
 from django.conf import settings
-from django.db import transaction
+from django.core.cache import cache
+from django.db import IntegrityError, transaction
+from django.utils import timezone
 from django.db.models import Avg
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
@@ -39,7 +41,7 @@ from placements import services
 from placements import notice_views
 from placements import duty_chart_views
 from placements.bulk_import import views as bulk_views
-from placements.models import CategoryRule, CompanyRegistration, Notice
+from placements.models import CategoryRule, CompanyRegistration, JobOffer, Notice
 from placements.pagination import StandardResultsSetPagination as ReportPagination
 from placements.serializers import (
     BasicStudentSerializer,
@@ -47,6 +49,7 @@ from placements.serializers import (
     InterestedStudentApplicationSerializer,
     NotInterestedStudentApplicationSerializer,
     NoticeSerializer,
+    StaffStudentDetailSerializer,
     StudentDetailReportSerializer,
 )
 from placements.tasks import (
@@ -582,9 +585,240 @@ class HistoricalImportStatusView(APIView):
 
 class StudentDetailUpdateView(generics.RetrieveUpdateAPIView):
     permission_classes = [DRIVE]
-    queryset = Student.objects.all()
-    serializer_class = StudentSerializer
+    queryset = (
+        Student.objects.select_related("user")
+        .prefetch_related("student_offers__company", "academic_performance", "academic_attendance")
+        .all()
+    )
+    serializer_class = StaffStudentDetailSerializer
     lookup_field = "uid"
+
+    def perform_update(self, serializer):
+        student = serializer.save()
+        if student.user_id:
+            cache.delete(f"student_profile_{student.user_id}")
+        from reports.mastersheet import sync_student_offers_to_reports
+
+        sync_student_offers_to_reports(student)
+
+
+class StudentPlacementRecordManageView(APIView):
+    """Create, update, or remove a student's placement company record in real time."""
+
+    permission_classes = [DRIVE]
+
+    def _get_student(self, uid):
+        return get_object_or_404(
+            Student.objects.select_related("user").prefetch_related(
+                "student_offers__company", "academic_performance", "academic_attendance"
+            ),
+            uid=uid,
+        )
+
+    def _resolve_company(self, company_id, company_name, batch):
+        if company_id:
+            company = CompanyRegistration.objects.filter(id=company_id).first()
+            if company:
+                return company
+
+        clean_name = str(company_name or "").strip()
+        if not clean_name:
+            return None
+
+        clean_batch = str(batch or timezone.localdate().year).strip()
+        existing = (
+            CompanyRegistration.objects.filter(name__iexact=clean_name, batch=clean_batch).first()
+            or CompanyRegistration.objects.filter(name__iexact=clean_name).first()
+        )
+        if existing:
+            return existing
+
+        notice = Notice.objects.create(
+            subject=f"Campus Recruitment Drive - {clean_name}",
+            date=timezone.localdate(),
+            intro="",
+            about="",
+            company_registration_link="",
+            location="",
+            notice_type="Placement",
+            batch=clean_batch,
+        )
+        return CompanyRegistration.objects.create(
+            name=clean_name,
+            batch=clean_batch,
+            min_tenth_marks="0",
+            min_higher_secondary_marks="0",
+            min_cgpa="0",
+            accepted_kt=False,
+            domain="IT",
+            departments="all",
+            selected_departments=[],
+            notice=notice,
+        )
+
+    def _sync_after_change(self, student):
+        has_active_offer = student.student_offers.filter(
+            status__in=("offered", "accepted", "joined")
+        ).exists()
+        if student.joined_company != has_active_offer:
+            student.joined_company = has_active_offer
+            student.save(update_fields=["joined_company"])
+        if student.user_id:
+            cache.delete(f"student_profile_{student.user_id}")
+        from reports.mastersheet import sync_student_offers_to_reports
+
+        sync_student_offers_to_reports(student)
+        return self._get_student(student.uid)
+
+    def _parse_salary(self, raw_val):
+        if raw_val in (None, ""):
+            return 0.0
+        try:
+            return max(0.0, float(raw_val))
+        except (TypeError, ValueError):
+            return None
+
+    def _parse_date(self, raw_val):
+        if not raw_val:
+            return timezone.localdate()
+        from datetime import date
+
+        try:
+            return date.fromisoformat(str(raw_val)[:10])
+        except ValueError:
+            return None
+
+    def post(self, request, uid):
+        student = self._get_student(uid)
+        data = request.data or {}
+
+        company = self._resolve_company(
+            data.get("company_id"), data.get("company_name"), student.batch
+        )
+        if not company:
+            return Response(
+                {"error": "Company name or selected placement company is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        role = str(data.get("role") or "Placed").strip() or "Placed"
+        salary = self._parse_salary(data.get("salary"))
+        if salary is None:
+            return Response(
+                {"error": "Salary (LPA) must be a valid number."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        offer_type = str(data.get("offer_type") or "PLACEMENT").strip()
+        if offer_type not in dict(StudentOffer.OFFER_TYPE_CHOICES):
+            return Response(
+                {"error": "Invalid offer type."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        offer_status = str(data.get("status") or "joined").strip()
+        if offer_status not in dict(StudentOffer.OFFER_STATUS_CHOICES):
+            return Response(
+                {"error": "Invalid placement status."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        offer_date = self._parse_date(data.get("offer_date"))
+        if offer_date is None:
+            return Response(
+                {"error": "Offer date must be YYYY-MM-DD."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        matching_job_offer = company.job_offers.filter(role__iexact=role).first()
+
+        with transaction.atomic():
+            StudentOffer.objects.update_or_create(
+                student=student,
+                company=company,
+                role=role,
+                defaults={
+                    "job_offer": matching_job_offer,
+                    "offer_type": offer_type,
+                    "status": offer_status,
+                    "salary": salary,
+                    "offer_date": offer_date,
+                    "is_aedp_pli": offer_type == "AEDP_PLI",
+                    "is_aedp_ojt": offer_type == "AEDP_OJT",
+                },
+            )
+            refreshed = self._sync_after_change(student)
+
+        return Response(
+            StaffStudentDetailSerializer(refreshed).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    def patch(self, request, uid, offer_id=None):
+        student = self._get_student(uid)
+        offer = get_object_or_404(StudentOffer, id=offer_id, student=student)
+        data = request.data or {}
+
+        if data.get("company_id") or data.get("company_name"):
+            new_company = self._resolve_company(
+                data.get("company_id"), data.get("company_name"), student.batch
+            )
+            if not new_company:
+                return Response(
+                    {"error": "Valid company name is required."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            offer.company = new_company
+
+        if "role" in data:
+            offer.role = str(data.get("role") or "Placed").strip() or "Placed"
+        if "salary" in data:
+            sal = self._parse_salary(data.get("salary"))
+            if sal is None:
+                return Response(
+                    {"error": "Salary (LPA) must be a valid number."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            offer.salary = sal
+        if "offer_type" in data:
+            o_type = str(data.get("offer_type") or "PLACEMENT").strip()
+            if o_type not in dict(StudentOffer.OFFER_TYPE_CHOICES):
+                return Response({"error": "Invalid offer type."}, status=status.HTTP_400_BAD_REQUEST)
+            offer.offer_type = o_type
+            offer.is_aedp_pli = o_type == "AEDP_PLI"
+            offer.is_aedp_ojt = o_type == "AEDP_OJT"
+        if "status" in data:
+            o_status = str(data.get("status") or "joined").strip()
+            if o_status not in dict(StudentOffer.OFFER_STATUS_CHOICES):
+                return Response({"error": "Invalid placement status."}, status=status.HTTP_400_BAD_REQUEST)
+            offer.status = o_status
+        if "offer_date" in data and data.get("offer_date"):
+            parsed_date = self._parse_date(data.get("offer_date"))
+            if parsed_date is None:
+                return Response({"error": "Offer date must be YYYY-MM-DD."}, status=status.HTTP_400_BAD_REQUEST)
+            offer.offer_date = parsed_date
+
+        offer.job_offer = offer.company.job_offers.filter(role__iexact=offer.role).first()
+
+        try:
+            with transaction.atomic():
+                offer.save()
+                refreshed = self._sync_after_change(student)
+        except IntegrityError:
+            return Response(
+                {"error": "A placement record with this student, company, and role already exists."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(StaffStudentDetailSerializer(refreshed).data, status=status.HTTP_200_OK)
+
+    def delete(self, request, uid, offer_id=None):
+        student = self._get_student(uid)
+        offer = get_object_or_404(StudentOffer, id=offer_id, student=student)
+        with transaction.atomic():
+            offer.delete()
+            refreshed = self._sync_after_change(student)
+        return Response(StaffStudentDetailSerializer(refreshed).data, status=status.HTTP_200_OK)
 
 
 class UpdateStudentCategoryView(APIView):
