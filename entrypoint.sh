@@ -75,8 +75,9 @@ if users_to_fix:
     print(f"Repaired passwords for {len(users_to_fix)} user accounts.")
 PYEOF
 
-  echo "Ensuring 2027 MCA report and live portal cohort reports exist in database..."
+  echo "Ensuring 2027 MCA and 2025 B.E. reports and live portal cohort reports exist in database..."
   python manage.py seed_report_2027
+  python manage.py seed_report_2025
   python manage.py shell <<'PYEOF'
 from student.models import Student
 from reports.models import PlacementReport

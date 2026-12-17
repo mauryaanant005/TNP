@@ -680,7 +680,7 @@ export const MasterSheetTab: React.FC<Props> = ({
                 }}
                 className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
-                <Plus className="h-3.5 w-3.5 text-[#0059b3]" />
+                <Plus className="h-3.5 w-3.5 text-slate-600" />
                 Add Row
               </button>
               {addMenuOpen && (
@@ -722,7 +722,7 @@ export const MasterSheetTab: React.FC<Props> = ({
                     onClick={handleExportMasterXlsx}
                     className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-50"
                   >
-                    <Download className="h-3.5 w-3.5 text-emerald-700" />
+                    <Download className="h-3.5 w-3.5 text-slate-600" />
                     Download as .xlsx
                   </button>
                   {isDirty && (
@@ -1158,13 +1158,7 @@ export const MasterSheetTab: React.FC<Props> = ({
                               onChange={(e) =>
                                 updateRowCell(idx, "placement_status", e.target.value)
                               }
-                              className={`h-7 w-full rounded border px-1 text-xs font-medium focus:border-[#0059b3] focus:outline-none ${
-                                row.placement_status === "Selected"
-                                  ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                                  : row.placement_status === "In Process"
-                                  ? "border-amber-300 bg-amber-50 text-amber-800"
-                                  : "border-slate-200 bg-white text-slate-700"
-                              }`}
+                              className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs font-medium text-slate-800 focus:border-[#153f74] focus:outline-none"
                             >
                               {!STATUS_OPTIONS.includes(row.placement_status) &&
                                 row.placement_status && (
@@ -1322,7 +1316,7 @@ export const MasterSheetTab: React.FC<Props> = ({
 
                           <td className="border-r border-slate-200 px-1.5 py-1 text-center">
                             {row.dual_offer ? (
-                              <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-800">
+                              <span className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-800">
                                 Dual
                               </span>
                             ) : (

@@ -1,231 +1,170 @@
 import React, { useMemo, useState } from "react";
-import {
-  Building2,
-  Plus,
-  Search,
-  Edit2,
-  Trash2,
-  RefreshCw,
-  AlertCircle,
-  X,
-} from "lucide-react";
+import { Plus, Trash2, Edit3, Check, X, Search } from "lucide-react";
 import toast from "react-hot-toast";
-import { CompanyRecord, PlacementReport } from "./types";
+import { TcetFormFooter, TcetFormHeader } from "./TcetReportChrome";
+import {
+  CompanyRecord,
+  getReportExtraMeta,
+  PlacementReport,
+} from "./types";
 
 interface Props {
   report?: PlacementReport;
   companies: CompanyRecord[];
   onUpdateCompanies: (companies: CompanyRecord[]) => void;
-  onCompaniesChangedAndSync?: (companies: CompanyRecord[]) => Promise<void> | void;
+  onCompaniesChangedAndSync?: (
+    companies: CompanyRecord[]
+  ) => Promise<void> | void;
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
   forceShowAll?: boolean;
 }
 
-const DEFAULT_BASE_YEARS = ["2019", "2020", "2021", "2022", "2023", "2024"];
-
 export const ListOfCompanyTab: React.FC<Props> = ({
   report,
   companies,
   onUpdateCompanies,
   onCompaniesChangedAndSync,
-  loading,
-  error,
+  loading = false,
+  error = null,
   onRetry,
   forceShowAll = false,
 }) => {
-  const activeBatch = report?.batch || "2027";
-  const activeProgram = report?.program || "All";
+  const extra = report ? getReportExtraMeta(report) : {};
+  const sheetMeta = extra.sheet_refs?.company_list;
+  const activeBatch = report?.batch || "2025";
 
-  const batchYears = useMemo(() => {
-    const yearSet = new Set<string>(DEFAULT_BASE_YEARS);
-    yearSet.add(activeBatch);
-    for (const c of companies) {
-      for (const k of Object.keys(c.batch_data || {})) {
-        if (/^\d{4}$/.test(k.trim())) {
-          yearSet.add(k.trim());
-        }
-      }
-    }
-    return Array.from(yearSet).sort((a, b) => Number(a) - Number(b));
-  }, [companies, activeBatch]);
-
-  const [searchQuery, setSearchQuery] = useState("");
-  const [mncFilter, setMncFilter] = useState<"ALL" | "MNCs" | "Indian Company">(
-    "ALL"
-  );
-  const [onlyCurrentBatch, setOnlyCurrentBatch] = useState(false);
-  const [page, setPage] = useState(1);
-  const [showAllRows, setShowAllRows] = useState(false);
-
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingIndex, setEditingIndex] = useState<number | null>(null);
-  const [formData, setFormData] = useState<CompanyRecord>(() => ({
+  const [searchTerm, setSearchTerm] = useState("");
+  const [filterMode, setFilterMode] = useState<"all" | "visited" | "nv">("all");
+  const [showMetaCols, setShowMetaCols] = useState(false);
+  const [showAllYears, setShowAllYears] = useState(false);
+  const [editMode, setEditMode] = useState(false);
+  const [editingIdx, setEditingIdx] = useState<number | null>(null);
+  const [draftCo, setDraftCo] = useState<CompanyRecord | null>(null);
+  const [addingNew, setAddingNew] = useState(false);
+  const [newCo, setNewCo] = useState<CompanyRecord>({
     company_name: "",
     first_visit_year: activeBatch,
-    mnc_status: "Indian Company",
+    mnc_status: "",
     criteria_yes_no: "Yes",
     technical_yes_no: "Yes",
     batch_data: { [activeBatch]: "0" },
-    notes: "",
     is_current_batch: true,
-  }));
+  });
 
-  const filtered = useMemo(() => {
+  const displayYears = useMemo(() => {
+    const discovered = new Set<string>();
+    companies.forEach((c) => {
+      Object.keys(c.batch_data || {}).forEach((y) => {
+        if (/^\d{4}$/.test(y)) discovered.add(y);
+      });
+    });
+    if (activeBatch) discovered.add(activeBatch);
+    const allSorted = Array.from(discovered).sort();
+
+    if (showAllYears || allSorted.length <= 5) {
+      return allSorted;
+    }
+    // Official compact Print-2025 years (2021..2025, or last 5 years up to activeBatch)
+    if (activeBatch === "2025" && allSorted.includes("2021")) {
+      return ["2021", "2022", "2023", "2024", "2025"];
+    }
+    return allSorted.slice(-5);
+  }, [companies, activeBatch, showAllYears]);
+
+  const filteredCompanies = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
     return companies.filter((c) => {
-      if (
-        searchQuery.trim() &&
-        !c.company_name.toLowerCase().includes(searchQuery.trim().toLowerCase())
-      ) {
-        return false;
+      const val = String((c.batch_data || {})[activeBatch] ?? "—").trim();
+      const isVisited =
+        c.is_current_batch || !["", "—", "-", "NV"].includes(val.toUpperCase());
+
+      if (!forceShowAll) {
+        if (filterMode === "visited" && !isVisited) return false;
+        if (filterMode === "nv" && isVisited) return false;
       }
-      if (mncFilter !== "ALL" && c.mnc_status !== mncFilter) {
-        return false;
-      }
-      if (onlyCurrentBatch) {
-        const val = String(c.batch_data?.[activeBatch] ?? "").trim();
-        const up = val.toUpperCase();
-        if (
-          !c.is_current_batch &&
-          (!val || up === "—" || up === "-" || up === "0" || up === "NV" || up === "NA")
-        ) {
-          return false;
-        }
-      }
-      return true;
+      if (!q) return true;
+      return (
+        c.company_name.toLowerCase().includes(q) ||
+        (c.mnc_status || "").toLowerCase().includes(q) ||
+        (c.first_visit_year || "").toLowerCase().includes(q)
+      );
     });
-  }, [companies, searchQuery, mncFilter, onlyCurrentBatch, activeBatch]);
+  }, [companies, searchTerm, filterMode, activeBatch, forceShowAll]);
 
-  const pageSize = 50;
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const visibleRows =
-    forceShowAll || showAllRows || filtered.length <= pageSize
-      ? filtered
-      : filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
-
-  // Batch summary totals matching Excel footer
-  const batchTotals = useMemo(() => {
-    const visitedCounts: Record<string, number> = {};
-    const placementSums: Record<string, number> = {};
-    for (const y of batchYears) {
-      visitedCounts[y] = 0;
-      placementSums[y] = 0;
+  const commitCompanies = async (next: CompanyRecord[]) => {
+    onUpdateCompanies(next);
+    if (onCompaniesChangedAndSync) {
+      await onCompaniesChangedAndSync(next);
     }
-    let visitedCurrentBatch = 0;
-    let visitedTwiceCurrent = 0;
-
-    for (const c of companies) {
-      for (const y of batchYears) {
-        const raw = String(c.batch_data?.[y] ?? "").trim();
-        const up = raw.toUpperCase();
-        if (raw && up !== "—" && up !== "-" && up !== "0" && up !== "NV" && up !== "NA") {
-          visitedCounts[y] += 1;
-          const num = Number(raw);
-          if (!Number.isNaN(num)) {
-            placementSums[y] += num;
-          }
-          if (y === activeBatch) {
-            visitedCurrentBatch += 1;
-            const prevVisited = batchYears.some((py) => {
-              if (py === activeBatch) return false;
-              const pv = String(c.batch_data?.[py] ?? "").trim().toUpperCase();
-              return pv !== "" && pv !== "—" && pv !== "-" && pv !== "0" && pv !== "NV" && pv !== "NA";
-            });
-            if (prevVisited) {
-              visitedTwiceCurrent += 1;
-            }
-          }
-        }
-      }
-    }
-    return { visitedCounts, placementSums, visitedCurrentBatch, visitedTwiceCurrent };
-  }, [companies, batchYears, activeBatch]);
-
-  const openAddModal = () => {
-    setEditingIndex(null);
-    const defaultBatchData: Record<string, string> = {};
-    for (const y of batchYears) {
-      defaultBatchData[y] = y === activeBatch ? "1" : "—";
-    }
-    setFormData({
-      report: report?.id ?? null,
-      company_name: "",
-      first_visit_year: activeBatch,
-      mnc_status: "Indian Company",
-      criteria_yes_no: "Yes",
-      technical_yes_no: "Yes",
-      batch_data: defaultBatchData,
-      notes: "",
-      is_current_batch: true,
-    });
-    setIsModalOpen(true);
   };
 
-  const openEditModal = (company: CompanyRecord) => {
-    const idx = companies.indexOf(company);
-    setEditingIndex(idx);
-    setFormData({
-      ...company,
-      batch_data: { ...(company.batch_data || {}) },
-    });
-    setIsModalOpen(true);
-  };
-
-  const handleSaveCompany = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formData.company_name.trim()) {
-      toast.error("Company name is required.");
+  const handleSaveEdit = async (origName: string, idxInAll: number) => {
+    if (!draftCo || !draftCo.company_name.trim()) {
+      toast.error("Company Name is required.");
       return;
     }
-    const curVal = String(formData.batch_data?.[activeBatch] ?? "").trim();
-    const cleaned: CompanyRecord = {
-      ...formData,
-      report: report?.id ?? formData.report ?? null,
-      company_name: formData.company_name.trim(),
-      notes: (formData.notes || "").trim(),
-      is_current_batch:
-        Boolean(curVal && curVal !== "—" && curVal !== "0") ||
-        formData.is_current_batch,
-    };
-
-    const next =
-      editingIndex !== null && editingIndex >= 0
-        ? companies.map((item, i) => (i === editingIndex ? cleaned : item))
-        : [cleaned, ...companies];
-
-    onUpdateCompanies(next);
-    if (onCompaniesChangedAndSync) {
-      await onCompaniesChangedAndSync(next);
-    }
-    toast.success(
-      editingIndex !== null ? "Company details updated." : "Company & details added."
+    const next = companies.map((c, idx) =>
+      idx === idxInAll && c.company_name === origName ? draftCo : c
     );
-    setIsModalOpen(false);
+    setEditingIdx(null);
+    setDraftCo(null);
+    await commitCompanies(next);
+    toast.success("Company record updated.");
   };
 
-  const handleDeleteCompany = async (company: CompanyRecord) => {
-    const next = companies.filter((c) => c !== company);
-    onUpdateCompanies(next);
-    if (onCompaniesChangedAndSync) {
-      await onCompaniesChangedAndSync(next);
-    }
-    toast.success(`Removed "${company.company_name}".`);
+  const handleDelete = async (idxInAll: number) => {
+    const next = companies.filter((_, idx) => idx !== idxInAll);
+    await commitCompanies(next);
+    toast.success("Company record removed.");
   };
+
+  const handleAddCompany = async () => {
+    if (!newCo.company_name.trim()) {
+      toast.error("Please enter a company name.");
+      return;
+    }
+    const bVal = String((newCo.batch_data || {})[activeBatch] ?? "0").trim();
+    const record: CompanyRecord = {
+      ...newCo,
+      company_name: newCo.company_name.trim(),
+      is_current_batch: !["", "—", "-", "NV"].includes(bVal.toUpperCase()),
+    };
+    const next = [...companies, record];
+    setAddingNew(false);
+    setNewCo({
+      company_name: "",
+      first_visit_year: activeBatch,
+      mnc_status: "",
+      criteria_yes_no: "Yes",
+      technical_yes_no: "Yes",
+      batch_data: { [activeBatch]: "0" },
+      is_current_batch: true,
+    });
+    await commitCompanies(next);
+    toast.success("Added company record.");
+  };
+
+  if (loading) {
+    return (
+      <div className="bg-white border border-slate-300 p-10 text-center text-xs text-slate-500">
+        Loading company placement records...
+      </div>
+    );
+  }
 
   if (error) {
     return (
-      <div className="rounded-xl border border-red-200 bg-white p-8 text-center">
-        <AlertCircle className="mx-auto mb-2 h-8 w-8 text-red-500" />
-        <p className="text-sm font-semibold text-slate-800">{error}</p>
+      <div className="bg-white border border-red-200 p-6 text-center text-xs text-red-700 space-y-2">
+        <div>{error}</div>
         {onRetry && (
           <button
             type="button"
             onClick={onRetry}
-            className="mt-3 inline-flex items-center gap-1.5 rounded bg-[#0059b3] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#153f74]"
+            className="px-3 py-1 rounded border border-red-300 bg-white text-red-800 hover:bg-red-50"
           >
-            <RefreshCw className="h-3.5 w-3.5" /> Retry
+            Retry
           </button>
         )}
       </div>
@@ -233,511 +172,414 @@ export const ListOfCompanyTab: React.FC<Props> = ({
   }
 
   return (
-    <div className="space-y-4">
-      {/* Official Sheet 3 Document Card */}
-      <div className="official-doc-card rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-        {/* Official TCET Header Block */}
-        <div className="border border-slate-300 rounded-md overflow-hidden">
-          <div className="bg-slate-50 px-4 py-2 text-center border-b border-slate-300">
-            <h2 className="text-base font-extrabold tracking-wider text-slate-900">
-              TCET — Training &amp; Placement Cell
-            </h2>
-            <p className="text-xs font-bold text-[#153f74] mt-0.5">
-              List of Company &amp; Batch-wise Placement Record ({activeProgram} — {activeBatch} Batch)
-            </p>
+    <div className="bg-white border border-slate-300 shadow-sm p-4 sm:p-6 print:border-0 print:shadow-none print:p-0">
+      {/* Screen Controls */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 no-print">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-2" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search company..."
+              className="pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-md w-52 focus:outline-none focus:border-slate-600"
+            />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-[11px] font-semibold text-slate-700 bg-white">
-            <span>Doc Code: TCET/T&amp;P/FRM/IP-06/11</span>
-            <span>Revision: {report?.revision || "B"}</span>
-            <span>
-              Total Companies Visited ({activeBatch}):{" "}
-              <strong className="text-[#0059b3]">
-                {batchTotals.visitedCurrentBatch}
-              </strong>
-            </span>
-          </div>
+
+          <select
+            value={filterMode}
+            onChange={(e) =>
+              setFilterMode(e.target.value as "all" | "visited" | "nv")
+            }
+            className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white text-slate-800"
+          >
+            <option value="all">All Visible ({companies.length})</option>
+            <option value="visited">Visited in {activeBatch}</option>
+            <option value="nv">Not Visited in {activeBatch} (NV)</option>
+          </select>
+
+          <span className="text-xs text-slate-500 ml-1">
+            Showing {filteredCompanies.length} companies
+          </span>
         </div>
 
-        {/* Search, Filters & Single Company Manual Add */}
-        <div className="flex flex-wrap items-center justify-between gap-3 no-print">
-          <div className="flex flex-wrap items-center gap-2.5 flex-1">
-            <div className="relative min-w-[220px] max-w-xs flex-1">
-              <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setPage(1);
-                }}
-                placeholder="Search company name..."
-                className="w-full rounded-md border border-slate-300 pl-8 pr-3 py-1.5 text-xs focus:border-[#0059b3] focus:outline-none"
-              />
-            </div>
-
-            <select
-              value={mncFilter}
-              onChange={(e) => {
-                setMncFilter(e.target.value as any);
-                setPage(1);
-              }}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-[#0059b3] focus:outline-none"
-            >
-              <option value="ALL">All Types (MNC &amp; Indian)</option>
-              <option value="MNCs">MNCs Only</option>
-              <option value="Indian Company">Indian Companies Only</option>
-            </select>
-
-            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={onlyCurrentBatch}
-                onChange={(e) => {
-                  setOnlyCurrentBatch(e.target.checked);
-                  setPage(1);
-                }}
-                className="rounded border-slate-300 text-[#0059b3] focus:ring-[#0059b3]"
-              />
-              Visited in {activeBatch} only
-            </label>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAllYears((v) => !v)}
+            className={`px-2.5 py-1.5 text-xs font-medium rounded-md border ${
+              showAllYears
+                ? "border-slate-800 bg-slate-800 text-white"
+                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            {showAllYears ? "Official 5 Years" : "All Batch Years"}
+          </button>
 
           <button
             type="button"
-            onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0059b3] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#153f74] shadow-sm"
+            onClick={() => setShowMetaCols((v) => !v)}
+            className={`px-2.5 py-1.5 text-xs font-medium rounded-md border ${
+              showMetaCols
+                ? "border-slate-800 bg-slate-800 text-white"
+                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
           >
-            <Plus className="h-3.5 w-3.5" /> Add Company &amp; Details
+            {showMetaCols ? "Hide Company Meta" : "Show Meta Cols"}
           </button>
-        </div>
 
-        {/* Company Table */}
-        {loading ? (
-          <div className="rounded-md border border-slate-300 bg-slate-50/50 py-10 px-4 text-center text-xs text-slate-500">
-            <RefreshCw className="mx-auto mb-1.5 h-5 w-5 animate-spin text-[#0059b3]" />
-            Loading company records...
-          </div>
-        ) : visibleRows.length === 0 ? (
-          <div className="rounded-md border border-slate-300 bg-slate-50/50 py-10 px-4 text-center text-xs text-slate-500">
-            <Building2 className="mx-auto mb-1.5 h-6 w-6 text-slate-300" />
-            No company records found for {activeProgram} ({activeBatch}). Click{" "}
-            <strong>Add Single Company</strong> or upload the Master Database.
-          </div>
-        ) : (
-        <div className="overflow-x-auto rounded-md border border-slate-300">
-          <table className="w-full text-[11px] official-excel-table">
-            <thead>
-              <tr className="bg-[#e8f0fe] text-slate-900">
-                <th rowSpan={2} className="w-10 text-center">
-                  Sr. No.
-                </th>
-                <th rowSpan={2} className="text-left min-w-[200px]">
-                  Name of the Company
-                </th>
-                <th rowSpan={2} className="w-20 text-center">
-                  First Visit Year
-                </th>
-                <th rowSpan={2} className="w-28 text-center">
-                  MNCs / Indian Company
-                </th>
-                <th colSpan={2} className="text-center">
-                  Placement Criteria
-                </th>
-                <th colSpan={batchYears.length} className="text-center">
-                  Placement Statistics — Year-wise Selections
-                </th>
-                <th rowSpan={2} className="text-left min-w-[140px]">
-                  Details / Notes
-                </th>
-                <th rowSpan={2} className="w-16 text-center no-print">
-                  Actions
-                </th>
-              </tr>
-              <tr className="bg-slate-100 text-slate-700">
-                <th className="w-16 text-center">Criteria (Y/N)</th>
-                <th className="w-16 text-center">Tech (Y/N)</th>
-                {batchYears.map((y) => (
-                  <th
-                    key={y}
-                    className={`w-16 text-center ${
-                      y === activeBatch ? "bg-blue-100 text-[#153f74]" : ""
-                    }`}
-                  >
-                    {y}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {visibleRows.map((c, idx) => {
-                  const displayIndex =
-                    forceShowAll || showAllRows
-                      ? idx + 1
-                      : (safePage - 1) * pageSize + idx + 1;
-                  return (
-                    <tr
-                      key={c.id ?? `${c.company_name}-${idx}`}
-                      className="hover:bg-blue-50/40"
-                    >
-                      <td className="text-center font-medium text-slate-600">
-                        {displayIndex}
-                      </td>
-                      <td className="font-semibold text-slate-900">
-                        {c.company_name}
-                      </td>
-                      <td className="text-center text-slate-700">
-                        {c.first_visit_year || "—"}
-                      </td>
-                      <td className="text-center">
-                        {c.mnc_status ? (
-                          <span
-                            className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                              c.mnc_status === "MNCs"
-                                ? "bg-blue-50 text-[#153f74]"
-                                : "bg-slate-100 text-slate-700"
-                            }`}
-                          >
-                            {c.mnc_status}
-                          </span>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                      <td className="text-center">{c.criteria_yes_no || "—"}</td>
-                      <td className="text-center">{c.technical_yes_no || "—"}</td>
-                      {batchYears.map((y) => {
-                        const rawVal = c.batch_data?.[y] || "—";
-                        const upVal = rawVal.toUpperCase();
-                        const hasPlacement =
-                          rawVal !== "—" &&
-                          rawVal !== "-" &&
-                          rawVal !== "0" &&
-                          rawVal !== "" &&
-                          upVal !== "NV" &&
-                          upVal !== "NA";
-                        return (
-                          <td
-                            key={y}
-                            className={`text-center ${
-                              y === activeBatch
-                                ? hasPlacement
-                                  ? "bg-emerald-50 font-bold text-emerald-800"
-                                  : "bg-blue-50/30 font-medium text-slate-500"
-                                : hasPlacement
-                                ? "font-semibold text-slate-800"
-                                : "text-slate-400"
-                            }`}
-                          >
-                            {rawVal}
-                          </td>
-                        );
-                      })}
-                      <td className="text-slate-600 text-[10px] max-w-[180px] truncate" title={c.notes || ""}>
-                        {c.notes || "—"}
-                      </td>
-                      <td className="text-center no-print">
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(c)}
-                            className="rounded bg-transparent p-1 text-slate-500 hover:bg-blue-50 hover:text-[#0059b3]"
-                            title="Edit company"
-                          >
-                            <Edit2 className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteCompany(c)}
-                            className="rounded bg-transparent p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
-                            title="Delete company"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-            </tbody>
-            {companies.length > 0 && (
-              <tfoot>
-                <tr className="bg-slate-100 font-bold text-slate-900">
-                  <td colSpan={6} className="text-right pr-3">
-                    No of Company Visited (per Batch)
-                  </td>
-                  {batchYears.map((y) => (
-                    <td key={y} className="text-center text-[#153f74]">
-                      {batchTotals.visitedCounts[y] || 0}
-                    </td>
-                  ))}
-                  <td className="no-print" />
-                </tr>
-                <tr className="bg-slate-50 font-bold text-slate-800">
-                  <td colSpan={6} className="text-right pr-3">
-                    Total Offers / Students Placed
-                  </td>
-                  {batchYears.map((y) => (
-                    <td key={y} className="text-center text-emerald-800">
-                      {batchTotals.placementSums[y] || 0}
-                    </td>
-                  ))}
-                  <td className="no-print" />
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-        )}
+          <button
+            type="button"
+            onClick={() => {
+              setEditMode((v) => !v);
+              setEditingIdx(null);
+              setDraftCo(null);
+            }}
+            className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border ${
+              editMode
+                ? "border-slate-800 bg-slate-800 text-white"
+                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            <Edit3 className="h-3.5 w-3.5" />
+            {editMode ? "Done Editing" : "Edit Rows"}
+          </button>
 
-        {/* Pagination Controls on Screen */}
-        {!forceShowAll && filtered.length > pageSize && (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 no-print">
-            <span>
-              Showing {visibleRows.length} of {filtered.length} companies
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setShowAllRows((prev) => !prev)}
-                className="rounded border border-slate-300 bg-white px-2.5 py-1 hover:bg-slate-50"
-              >
-                {showAllRows ? "Paginate (50/page)" : "Show All Rows"}
-              </button>
-              {!showAllRows && (
-                <>
-                  <button
-                    type="button"
-                    disabled={safePage <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="rounded border border-slate-300 bg-white px-2.5 py-1 disabled:opacity-40"
-                  >
-                    Prev
-                  </button>
-                  <span className="font-semibold">
-                    Page {safePage} / {totalPages}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={safePage >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="rounded border border-slate-300 bg-white px-2.5 py-1 disabled:opacity-40"
-                  >
-                    Next
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Excel Footer Note + Signatories */}
-        <div className="grid grid-cols-1 gap-3 border-t border-slate-200 pt-3 text-xs sm:grid-cols-4">
-          <div className="rounded border border-slate-200 bg-slate-50 p-2.5">
-            <p className="text-[11px] font-semibold text-slate-500">
-              Companies Visited ({activeBatch})
-            </p>
-            <p className="text-base font-bold text-[#153f74]">
-              {batchTotals.visitedCurrentBatch}
-            </p>
-          </div>
-          <div className="rounded border border-slate-200 bg-slate-50 p-2.5">
-            <p className="text-[11px] font-semibold text-slate-500">
-              Visited Twice / Repeat Partners
-            </p>
-            <p className="text-base font-bold text-[#0059b3]">
-              {batchTotals.visitedTwiceCurrent}
-            </p>
-          </div>
-          <div className="rounded border border-slate-200 bg-slate-50 p-2.5 sm:col-span-2 flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500">Prepared By</p>
-              <p className="font-bold text-slate-800">
-                {report?.signatories?.clerk?.name || "Rajesh Singh"} (
-                {report?.signatories?.clerk?.designation || "Sr.Clerk"})
-              </p>
-            </div>
-            <div className="text-right">
-              <p className="text-[11px] font-semibold text-slate-500">Approved By</p>
-              <p className="font-bold text-slate-800">
-                {report?.signatories?.dean?.name || "Dr. Zahir Aalam"} (
-                {report?.signatories?.dean?.designation || "Dean(TP&IL)"})
-              </p>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => setAddingNew(true)}
+            className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md border border-slate-800 bg-white text-slate-900 hover:bg-slate-100"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add Company
+          </button>
         </div>
       </div>
 
-      {/* Add / Edit Single Company Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-[1100] flex items-center justify-center bg-slate-900/50 p-4 no-print">
-          <div className="w-full max-w-xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
-            <div className="flex items-center justify-between bg-[#153f74] px-4 py-3 text-white">
-              <h3 className="text-sm font-bold">
-                {editingIndex !== null ? "Edit Company Record" : "Add Single Company Record"}
-              </h3>
+      {/* Add Company Inline Box */}
+      {addingNew && (
+        <div className="mb-4 p-3 border border-slate-300 bg-slate-50 rounded-md no-print">
+          <div className="text-xs font-semibold text-slate-800 mb-2">
+            Add Company to List ({activeBatch} Batch)
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs">
+            <input
+              type="text"
+              placeholder="Name of the Company *"
+              value={newCo.company_name}
+              onChange={(e) =>
+                setNewCo({ ...newCo, company_name: e.target.value })
+              }
+              className="border border-slate-300 rounded px-2 py-1 bg-white sm:col-span-2"
+            />
+            <input
+              type="text"
+              placeholder="First Visit Year (e.g. 2025)"
+              value={newCo.first_visit_year}
+              onChange={(e) =>
+                setNewCo({ ...newCo, first_visit_year: e.target.value })
+              }
+              className="border border-slate-300 rounded px-2 py-1 bg-white"
+            />
+            <select
+              value={newCo.mnc_status}
+              onChange={(e) =>
+                setNewCo({
+                  ...newCo,
+                  mnc_status: e.target.value as CompanyRecord["mnc_status"],
+                })
+              }
+              className="border border-slate-300 rounded px-2 py-1 bg-white"
+            >
+              <option value="">MNC / Indian</option>
+              <option value="MNCs">MNCs</option>
+              <option value="Indian Company">Indian Company</option>
+            </select>
+            <input
+              type="text"
+              placeholder={`${activeBatch} Count / Status`}
+              value={(newCo.batch_data || {})[activeBatch] ?? ""}
+              onChange={(e) =>
+                setNewCo({
+                  ...newCo,
+                  batch_data: {
+                    ...newCo.batch_data,
+                    [activeBatch]: e.target.value,
+                  },
+                })
+              }
+              className="border border-slate-300 rounded px-2 py-1 bg-white"
+            />
+            <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="rounded bg-transparent p-1 text-white hover:bg-white/15"
-                aria-label="Close company modal"
+                onClick={handleAddCompany}
+                className="px-3 py-1 bg-slate-900 text-white font-semibold rounded hover:bg-slate-800"
               >
-                <X className="h-4 w-4" />
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => setAddingNew(false)}
+                className="px-2.5 py-1 border border-slate-300 bg-white rounded hover:bg-slate-50"
+              >
+                Cancel
               </button>
             </div>
-
-            <form onSubmit={handleSaveCompany} className="p-4 space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Company Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formData.company_name}
-                  onChange={(e) =>
-                    setFormData((p) => ({ ...p, company_name: e.target.value }))
-                  }
-                  placeholder="e.g. Infosys Limited"
-                  className="w-full rounded border border-slate-300 px-2.5 py-1.5 focus:border-[#0059b3] focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    First Visit Year
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.first_visit_year}
-                    onChange={(e) =>
-                      setFormData((p) => ({
-                        ...p,
-                        first_visit_year: e.target.value,
-                      }))
-                    }
-                    className="w-full rounded border border-slate-300 px-2 py-1.5"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Company Type
-                  </label>
-                  <select
-                    value={formData.mnc_status}
-                    onChange={(e) =>
-                      setFormData((p) => ({ ...p, mnc_status: e.target.value }))
-                    }
-                    className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
-                  >
-                    <option value="MNCs">MNCs</option>
-                    <option value="Indian Company">Indian Company</option>
-                    <option value="">Unspecified</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Criteria
-                  </label>
-                  <select
-                    value={formData.criteria_yes_no}
-                    onChange={(e) =>
-                      setFormData((p) => ({
-                        ...p,
-                        criteria_yes_no: e.target.value,
-                      }))
-                    }
-                    className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
-                  >
-                    <option value="Yes">Yes</option>
-                    <option value="No">No</option>
-                    <option value="">—</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Technical Test
-                  </label>
-                  <select
-                    value={formData.technical_yes_no}
-                    onChange={(e) =>
-                      setFormData((p) => ({
-                        ...p,
-                        technical_yes_no: e.target.value,
-                      }))
-                    }
-                    className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
-                  >
-                    <option value="Yes">Yes</option>
-                    <option value="No">No</option>
-                    <option value="">—</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1.5">
-                  Selections by Batch Year (enter count or &ldquo;In Process&rdquo; / &ldquo;—&rdquo;)
-                </label>
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                  {batchYears.map((y) => (
-                    <div key={y}>
-                      <span className="block text-[10px] font-bold text-slate-500">
-                        {y}
-                      </span>
-                      <input
-                        type="text"
-                        value={formData.batch_data?.[y] ?? ""}
-                        onChange={(e) =>
-                          setFormData((p) => ({
-                            ...p,
-                            batch_data: {
-                              ...(p.batch_data || {}),
-                              [y]: e.target.value,
-                            },
-                          }))
-                        }
-                        placeholder="0 or —"
-                        className="w-full rounded border border-slate-300 px-2 py-1"
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Company Details / Notes (Role, Package LPA, Drive Info)
-                </label>
-                <textarea
-                  rows={2}
-                  value={formData.notes || ""}
-                  onChange={(e) =>
-                    setFormData((p) => ({ ...p, notes: e.target.value }))
-                  }
-                  placeholder="e.g. Software Engineer — 6.5 LPA, On-Campus Pool Drive"
-                  className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-slate-900 bg-white focus:border-[#0059b3] focus:outline-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="rounded border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="rounded bg-[#0059b3] px-4 py-1.5 font-semibold text-white hover:bg-[#153f74]"
-                >
-                  {editingIndex !== null ? "Update Company" : "Add Company"}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
+      )}
+
+      {/* Official Header matching TCET/T&P/FRM/IP-06/11 */}
+      <TcetFormHeader
+        formCode={sheetMeta?.code || "TCET/T&P/FRM/IP-06/11"}
+        refNo={sheetMeta?.ref || report?.report_no || ""}
+        title={sheetMeta?.title || "(Batch-wise & Company-wise Placement Record)"}
+        revision={sheetMeta?.revision || report?.revision || "A"}
+        dateStr={sheetMeta?.date || report?.report_date || ""}
+      />
+
+      <div className="overflow-x-auto print:overflow-visible">
+        <table className="tcet-official-table w-full text-[11px] text-slate-900">
+          <thead>
+            <tr className="bg-slate-100 font-bold text-center">
+              <th rowSpan={2} className="border border-slate-800 px-2 py-1 w-12">
+                Sr. No.
+              </th>
+              <th
+                rowSpan={2}
+                className="border border-slate-800 px-2 py-1 text-left min-w-[240px]"
+              >
+                Name of the Company
+              </th>
+              {showMetaCols && (
+                <>
+                  <th rowSpan={2} className="border border-slate-800 px-1.5 py-1">
+                    First Visit
+                  </th>
+                  <th rowSpan={2} className="border border-slate-800 px-1.5 py-1">
+                    MNC / Indian
+                  </th>
+                  <th rowSpan={2} className="border border-slate-800 px-1.5 py-1">
+                    Criteria
+                  </th>
+                  <th rowSpan={2} className="border border-slate-800 px-1.5 py-1">
+                    Technical
+                  </th>
+                </>
+              )}
+              <th
+                colSpan={displayYears.length}
+                className="border border-slate-800 px-2 py-1 text-center"
+              >
+                Batch
+              </th>
+              {editMode && (
+                <th
+                  rowSpan={2}
+                  className="border border-slate-800 px-1.5 py-1 w-16 no-print"
+                >
+                  Actions
+                </th>
+              )}
+            </tr>
+            <tr className="bg-slate-50 font-bold text-center">
+              {displayYears.map((yr) => (
+                <th
+                  key={yr}
+                  className="border border-slate-800 px-2 py-1 min-w-[64px]"
+                >
+                  {yr}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {filteredCompanies.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={
+                    2 +
+                    displayYears.length +
+                    (showMetaCols ? 4 : 0) +
+                    (editMode ? 1 : 0)
+                  }
+                  className="border border-slate-800 px-4 py-6 text-center text-slate-500"
+                >
+                  No company records found.
+                </td>
+              </tr>
+            ) : (
+              filteredCompanies.map((c, idx) => {
+                const origIdx = companies.indexOf(c);
+                const isEditing = editingIdx === origIdx && draftCo;
+                return (
+                  <tr
+                    key={`${c.company_name}-${idx}`}
+                    className="hover:bg-slate-50"
+                  >
+                    <td className="border border-slate-800 px-2 py-1 text-center">
+                      {idx + 1}
+                    </td>
+                    <td className="border border-slate-800 px-2 py-1 text-left">
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          value={draftCo.company_name}
+                          onChange={(e) =>
+                            setDraftCo({
+                              ...draftCo,
+                              company_name: e.target.value,
+                            })
+                          }
+                          className="w-full border border-slate-400 px-1 py-0.5 text-[11px]"
+                        />
+                      ) : (
+                        c.company_name
+                      )}
+                    </td>
+                    {showMetaCols && (
+                      <>
+                        <td className="border border-slate-800 px-1.5 py-1 text-center">
+                          {c.first_visit_year || "—"}
+                        </td>
+                        <td className="border border-slate-800 px-1.5 py-1 text-center">
+                          {c.mnc_status || "—"}
+                        </td>
+                        <td className="border border-slate-800 px-1.5 py-1 text-center">
+                          {c.criteria_yes_no || "—"}
+                        </td>
+                        <td className="border border-slate-800 px-1.5 py-1 text-center">
+                          {c.technical_yes_no || "—"}
+                        </td>
+                      </>
+                    )}
+                    {displayYears.map((yr) => {
+                      const val = (c.batch_data || {})[yr] ?? "—";
+                      return (
+                        <td
+                          key={`${c.company_name}-${yr}`}
+                          className="border border-slate-800 px-2 py-1 text-center"
+                        >
+                          {isEditing ? (
+                            <input
+                              type="text"
+                              value={(draftCo.batch_data || {})[yr] ?? "—"}
+                              onChange={(e) =>
+                                setDraftCo({
+                                  ...draftCo,
+                                  batch_data: {
+                                    ...draftCo.batch_data,
+                                    [yr]: e.target.value,
+                                  },
+                                })
+                              }
+                              className="w-16 border border-slate-400 px-1 py-0.5 text-center text-[11px]"
+                            />
+                          ) : (
+                            val
+                          )}
+                        </td>
+                      );
+                    })}
+                    {editMode && (
+                      <td className="border border-slate-800 px-1.5 py-1 text-center no-print whitespace-nowrap">
+                        {isEditing ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleSaveEdit(c.company_name, origIdx)
+                              }
+                              className="p-0.5 text-emerald-700 hover:text-emerald-900"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingIdx(null);
+                                setDraftCo(null);
+                              }}
+                              className="p-0.5 text-slate-600 hover:text-slate-900"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingIdx(origIdx);
+                                setDraftCo({
+                                  ...c,
+                                  batch_data: { ...(c.batch_data || {}) },
+                                });
+                              }}
+                              className="p-0.5 text-slate-700 hover:text-slate-900"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(origIdx)}
+                              className="p-0.5 text-red-700 hover:text-red-900"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })
+            )}
+
+            {/* Official Summary Totals Footer matching Print-2025 rows 875..880 */}
+            {extra.company_list_summary?.map((row) => (
+              <tr key={row.label} className="bg-slate-100 font-bold">
+                <td className="border border-slate-800 px-2 py-1" />
+                <td className="border border-slate-800 px-2 py-1 text-left">
+                  {row.label}
+                </td>
+                {showMetaCols && (
+                  <td
+                    colSpan={4}
+                    className="border border-slate-800 px-2 py-1"
+                  />
+                )}
+                {displayYears.map((yr) => (
+                  <td
+                    key={`${row.label}-${yr}`}
+                    className="border border-slate-800 px-2 py-1 text-center"
+                  >
+                    {row.values[yr] ?? ""}
+                  </td>
+                ))}
+                {editMode && (
+                  <td className="border border-slate-800 px-1.5 py-1 no-print" />
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Institutional Signatories & Completion Footer */}
+      {report && (
+        <TcetFormFooter
+          signatories={report.signatories}
+          dueDate={sheetMeta?.due_date || report.due_date || ""}
+          completionDate={
+            sheetMeta?.completion_date || report.completion_date || ""
+          }
+          reasonIfLate={report.reason_if_late}
+          showPrincipal={true}
+          showVicePrincipal={true}
+          showPlacementCoordinator={true}
+        />
       )}
     </div>
   );

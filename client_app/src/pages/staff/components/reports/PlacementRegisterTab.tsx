@@ -1,19 +1,12 @@
 import React, { useMemo, useState } from "react";
-import {
-  Plus,
-  Search,
-  Edit2,
-  Trash2,
-  X,
-  UserCheck,
-  AlertCircle,
-} from "lucide-react";
+import { Plus, Trash2, Edit3, Check, X, Search } from "lucide-react";
 import toast from "react-hot-toast";
+import { TcetFormFooter, TcetFormHeader } from "./TcetReportChrome";
 import {
-  PlacementReport,
-  PlacementRegisterEntry,
   calculateStats,
-  normalizeEntriesWithDualOffers,
+  getReportExtraMeta,
+  PlacementRegisterEntry,
+  PlacementReport,
 } from "./types";
 
 interface Props {
@@ -27,10 +20,34 @@ interface Props {
   ) => Promise<void> | void;
 }
 
-const createEmptyEntry = (
-  defaultBranch: string
-): Omit<PlacementRegisterEntry, "sr_no"> => ({
-  branch: defaultBranch || "MCA",
+const formatCatDisplay = (cat?: string) => {
+  const up = (cat || "CAT-3").toUpperCase();
+  if (up.includes("1")) return "Cat-1";
+  if (up.includes("2")) return "Cat-2";
+  return "Cat-3";
+};
+
+const formatSalaryCell = (e: PlacementRegisterEntry) => {
+  if (e.salary_lpa !== null && e.salary_lpa !== undefined && !Number.isNaN(Number(e.salary_lpa))) {
+    const n = Number(e.salary_lpa);
+    return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, "");
+  }
+  const rem = (e.remark || "").trim();
+  if (
+    rem.toLowerCase().includes("industry") ||
+    rem.toLowerCase().includes("performance")
+  ) {
+    return rem;
+  }
+  return "";
+};
+
+const BLANK_NEW_ENTRY = (
+  report: PlacementReport,
+  nextSr: number
+): PlacementRegisterEntry => ({
+  sr_no: nextSr,
+  branch: report.program === "ALL" ? "COMP-A" : report.program,
   division: "",
   tnp_uid: "",
   student_name: "",
@@ -47,12 +64,6 @@ const createEmptyEntry = (
   date_of_joining: null,
 });
 
-function inferCategory(salaryLpa: number | null): "CAT-1" | "CAT-2" | "CAT-3" {
-  if (salaryLpa != null && salaryLpa >= 10) return "CAT-1";
-  if (salaryLpa != null && salaryLpa >= 5) return "CAT-2";
-  return "CAT-3";
-}
-
 export const PlacementRegisterTab: React.FC<Props> = ({
   report,
   entries,
@@ -60,741 +71,783 @@ export const PlacementRegisterTab: React.FC<Props> = ({
   onUpdateEntries,
   onEntriesChangedAndSync,
 }) => {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
-  const [campusFilter, setCampusFilter] = useState<string>("ALL");
-  const [dualOnly, setDualOnly] = useState(false);
+  const extra = getReportExtraMeta(report);
+  const sheetMeta = extra.sheet_refs?.register;
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingIndex, setEditingIndex] = useState<number | null>(null);
-  const [formData, setFormData] = useState<Omit<PlacementRegisterEntry, "sr_no">>(
-    () => createEmptyEntry(report.program)
+  const [searchTerm, setSearchTerm] = useState("");
+  const [branchFilter, setBranchFilter] = useState("ALL");
+  const [editMode, setEditMode] = useState(false);
+  const [showExtendedCols, setShowExtendedCols] = useState(false);
+  const [editingIdx, setEditingIdx] = useState<number | null>(null);
+  const [draftRow, setDraftRow] = useState<PlacementRegisterEntry | null>(null);
+  const [addingRow, setAddingRow] = useState(false);
+  const [newRow, setNewRow] = useState<PlacementRegisterEntry>(() =>
+    BLANK_NEW_ENTRY(report, entries.length + 1)
   );
-  const [savingEntry, setSavingEntry] = useState(false);
 
-  const filtered = useMemo(() => {
-    return entries.filter((e) => {
-      if (searchQuery.trim()) {
-        const q = searchQuery.trim().toLowerCase();
-        const hay = `${e.student_name} ${e.tnp_uid} ${e.employer_name} ${e.branch}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      if (categoryFilter !== "ALL" && e.employer_category !== categoryFilter) {
-        return false;
-      }
-      if (campusFilter !== "ALL" && e.campus_on_off !== campusFilter) {
-        return false;
-      }
-      if (dualOnly && !e.dual_offer) {
-        return false;
-      }
-      return true;
+  const uniqueBranches = useMemo(() => {
+    const set = new Set<string>();
+    entries.forEach((e) => {
+      if (e.branch) set.add(e.branch);
     });
-  }, [entries, searchQuery, categoryFilter, campusFilter, dualOnly]);
-
-  const { uniqueStudents, dualStudents } = useMemo(
-    () => normalizeEntriesWithDualOffers(entries),
-    [entries]
-  );
-
-  const salaryStats = useMemo(() => {
-    const vals = entries
-      .map((e) => e.salary_lpa)
-      .filter((v): v is number => v !== null && v > 0);
-    return calculateStats(vals);
+    return Array.from(set).sort();
   }, [entries]);
 
-  const stipendStats = useMemo(() => {
-    const vals = entries
-      .map((e) => Number(String(e.stipend_offered || "").replace(/[^\d.]/g, "")))
-      .filter((v) => Number.isFinite(v) && v > 0);
-    return calculateStats(vals);
-  }, [entries]);
+  const filteredEntries = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return entries.filter((e) => {
+      if (branchFilter !== "ALL" && e.branch !== branchFilter) return false;
+      if (!q) return true;
+      return (
+        (e.student_name || "").toLowerCase().includes(q) ||
+        (e.tnp_uid || "").toLowerCase().includes(q) ||
+        (e.employer_name || "").toLowerCase().includes(q) ||
+        (e.branch || "").toLowerCase().includes(q)
+      );
+    });
+  }, [entries, searchTerm, branchFilter]);
 
-  const uidAlreadyExists = useMemo(() => {
-    const uid = formData.tnp_uid.trim().toUpperCase();
-    if (!uid) return false;
-    return entries.some(
-      (e, i) => i !== editingIndex && e.tnp_uid.trim().toUpperCase() === uid
+  const computedSummary = useMemo(() => {
+    const nonRejected = entries.filter(
+      (e) =>
+        e.placement_type !== "Offer Rejected" &&
+        !(e.remark || "").toLowerCase().includes("reject")
     );
-  }, [entries, formData.tnp_uid, editingIndex]);
+    const seen = new Set<string>();
+    let dualCount = 0;
+    const uidCounts = new Map<string, number>();
+    nonRejected.forEach((e) => {
+      const k = (e.tnp_uid || e.student_name || String(e.sr_no))
+        .trim()
+        .toUpperCase();
+      uidCounts.set(k, (uidCounts.get(k) || 0) + 1);
+      seen.add(k);
+    });
+    uidCounts.forEach((cnt) => {
+      if (cnt > 1) dualCount += 1;
+    });
 
-  const openAddModal = () => {
-    setEditingIndex(null);
-    setFormData(createEmptyEntry(report.program));
-    setIsModalOpen(true);
-  };
+    const salaries = nonRejected
+      .map((e) => Number(e.salary_lpa))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    const stipends = nonRejected
+      .map((e) => {
+        const m = String(e.stipend_offered || "")
+          .replace(/,/g, "")
+          .match(/\d+(?:\.\d+)?/);
+        return m ? Number(m[0]) : NaN;
+      })
+      .filter((n) => Number.isFinite(n) && n > 0);
 
-  const openEditModal = (entry: PlacementRegisterEntry) => {
-    const idx = entries.indexOf(entry);
-    setEditingIndex(idx);
-    const { sr_no: _omit, ...rest } = entry;
-    setFormData({ ...rest });
-    setIsModalOpen(true);
-  };
+    const liveSalary = calculateStats(salaries);
+    const liveStipend = calculateStats(stipends);
+    const officialStats = report.statistics;
+    const useOfficial =
+      extra.seed_version === "2025_v1" && !extra.recalculated_from_edits;
 
-  const commitUpdatedEntries = async (nextRaw: PlacementRegisterEntry[]) => {
-    const { entries: normalized } = normalizeEntriesWithDualOffers(nextRaw);
+    return {
+      dualCount: useOfficial && officialStats
+        ? officialStats.dual_offer_students
+        : dualCount,
+      stipend: useOfficial && officialStats?.stipend
+        ? officialStats.stipend
+        : liveStipend,
+      salary: useOfficial && officialStats?.salary
+        ? officialStats.salary
+        : liveSalary,
+    };
+  }, [entries, report.statistics, extra]);
+
+  const commitEntries = async (next: PlacementRegisterEntry[]) => {
+    const normalized = next.map((e, i) => ({ ...e, sr_no: i + 1 }));
     onUpdateEntries(normalized);
     if (onEntriesChangedAndSync) {
-      setSavingEntry(true);
-      try {
-        await onEntriesChangedAndSync(normalized);
-      } finally {
-        setSavingEntry(false);
-      }
+      await onEntriesChangedAndSync(normalized);
     }
   };
 
-  const handleSaveEntry = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formData.student_name.trim() || !formData.employer_name.trim()) {
+  const handleSaveEdit = async (origSrNo: number) => {
+    if (!draftRow) return;
+    if (!draftRow.student_name.trim() || !draftRow.employer_name.trim()) {
       toast.error("Student Name and Employer Name are required.");
       return;
     }
+    const next = entries.map((e) => (e.sr_no === origSrNo ? draftRow : e));
+    setEditingIdx(null);
+    setDraftRow(null);
+    await commitEntries(next);
+    toast.success("Register row updated.");
+  };
 
-    const newRow: PlacementRegisterEntry = {
-      ...formData,
-      sr_no: editingIndex !== null && editingIndex >= 0 ? editingIndex + 1 : entries.length + 1,
-      branch: formData.branch.trim() || report.program,
-      tnp_uid: formData.tnp_uid.trim(),
-      student_name: formData.student_name.trim(),
-      employer_name: formData.employer_name.trim(),
-      dual_offer: Boolean(formData.dual_offer || uidAlreadyExists),
-    };
+  const handleDeleteRow = async (origSrNo: number) => {
+    const next = entries.filter((e) => e.sr_no !== origSrNo);
+    await commitEntries(next);
+    toast.success("Register row removed.");
+  };
 
-    const next = [...entries];
-    if (editingIndex !== null && editingIndex >= 0) {
-      next[editingIndex] = { ...next[editingIndex], ...newRow };
-    } else {
-      next.push(newRow);
+  const handleCreateNewRow = async () => {
+    if (!newRow.student_name.trim() || !newRow.employer_name.trim()) {
+      toast.error("Student Name and Employer Name are required.");
+      return;
     }
-
-    await commitUpdatedEntries(next);
-    setIsModalOpen(false);
-    toast.success(
-      editingIndex !== null
-        ? "Entry updated & statistics recalculated."
-        : "Single entry added & report metrics recalculated."
-    );
+    const next = [...entries, newRow];
+    setAddingRow(false);
+    setNewRow(BLANK_NEW_ENTRY(report, next.length + 1));
+    await commitEntries(next);
+    toast.success("Added student placement entry.");
   };
-
-  const handleDeleteEntry = async (entry: PlacementRegisterEntry) => {
-    const next = entries.filter((item) => item !== entry);
-    await commitUpdatedEntries(next);
-    toast.success(`Removed entry for ${entry.student_name}.`);
-  };
-
-  const fmt = (n: number | null) =>
-    n != null ? n.toFixed(2) : "—";
 
   return (
-    <div className="space-y-4">
-      <div className="official-doc-card rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-        {/* Official Register Header */}
-        <div className="border border-slate-300 rounded-md overflow-hidden">
-          <div className="bg-slate-50 px-4 py-2 text-center border-b border-slate-300">
-            <h2 className="text-base font-extrabold tracking-wider text-slate-900">
-              THAKUR COLLEGE OF ENGINEERING &amp; TECHNOLOGY — T&amp;P CELL
-            </h2>
-            <p className="text-xs font-bold text-[#153f74] mt-0.5">
-              Student Placement Register — {report.program} ({report.batch} Batch)
-            </p>
+    <div className="bg-white border border-slate-300 shadow-sm p-4 sm:p-6 print:border-0 print:shadow-none print:p-0">
+      {/* Screen Toolbar */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 no-print">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-2" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search UID, student, company..."
+              className="pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-md w-56 focus:outline-none focus:border-slate-600"
+            />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-[11px] font-semibold text-slate-700 bg-white">
-            <span>Doc Code: TCET/TNP/FRM/IP-06/02</span>
-            <span>Revision: {report.revision || "B"}</span>
-            <span>
-              Total Offer Entries: <strong className="text-[#153f74]">{entries.length}</strong> &bull; Unique Placed:{" "}
-              <strong className="text-emerald-700">{uniqueStudents}</strong> &bull; Dual Offer Students:{" "}
-              <strong className="text-[#0059b3]">{dualStudents}</strong>
-            </span>
-          </div>
+
+          {uniqueBranches.length > 1 && (
+            <select
+              value={branchFilter}
+              onChange={(e) => setBranchFilter(e.target.value)}
+              className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white text-slate-800"
+            >
+              <option value="ALL">All Divisions ({entries.length})</option>
+              {uniqueBranches.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <span className="text-xs text-slate-500 ml-1">
+            Showing {filteredEntries.length} of {entries.length} entries
+          </span>
         </div>
 
-        {/* Filter Bar + Manual Single Data Add Button */}
-        <div className="flex flex-wrap items-center justify-between gap-3 no-print">
-          <div className="flex flex-wrap items-center gap-2 flex-1">
-            <div className="relative min-w-[220px] max-w-xs flex-1">
-              <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search student, UID, branch or company..."
-                className="w-full rounded-md border border-slate-300 pl-8 pr-3 py-1.5 text-xs focus:border-[#0059b3] focus:outline-none"
-              />
-            </div>
-
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700"
-            >
-              <option value="ALL">All Categories</option>
-              <option value="CAT-1">CAT-1 (Super Dream)</option>
-              <option value="CAT-2">CAT-2 (Dream)</option>
-              <option value="CAT-3">CAT-3 (Normal)</option>
-            </select>
-
-            <select
-              value={campusFilter}
-              onChange={(e) => setCampusFilter(e.target.value)}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700"
-            >
-              <option value="ALL">All Campus Modes</option>
-              <option value="ON">ON Campus</option>
-              <option value="OFF">OFF Campus</option>
-            </select>
-
-            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={dualOnly}
-                onChange={(e) => setDualOnly(e.target.checked)}
-                className="rounded border-slate-300 text-[#0059b3]"
-              />
-              Dual Offers Only
-            </label>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowExtendedCols((v) => !v)}
+            className={`px-2.5 py-1.5 text-xs font-medium rounded-md border ${
+              showExtendedCols
+                ? "border-slate-800 bg-slate-800 text-white"
+                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            {showExtendedCols ? "Official 11 Cols" : "Extended Cols"}
+          </button>
 
           <button
             type="button"
-            disabled={savingEntry}
-            onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0059b3] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#153f74] shadow-sm disabled:opacity-50"
+            onClick={() => {
+              setEditMode((v) => !v);
+              setEditingIdx(null);
+              setDraftRow(null);
+            }}
+            className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border ${
+              editMode
+                ? "border-slate-800 bg-slate-800 text-white"
+                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
           >
-            <Plus className="h-3.5 w-3.5" /> Add Single Student Entry
+            <Edit3 className="h-3.5 w-3.5" />
+            {editMode ? "Done Editing" : "Edit Rows"}
           </button>
-        </div>
 
-        {/* All 15 Official Excel Register Columns */}
-        <div className="overflow-x-auto rounded-md border border-slate-300">
-          <table className="w-full text-[11px] official-excel-table">
-            <thead>
-              <tr className="bg-[#e8f0fe] text-slate-900">
-                <th className="text-center w-10">Sr.</th>
-                <th className="text-left">Branch / Div</th>
-                <th className="text-left">UID</th>
-                <th className="text-left min-w-[150px]">Name of Student</th>
-                <th className="text-center">Employer Visit Date</th>
-                <th className="text-center">Category</th>
-                <th className="text-center">Type</th>
-                <th className="text-left min-w-[150px]">Name of Employer</th>
-                <th className="text-right">Stipend (PLI)</th>
-                <th className="text-right">Salary (LPA)</th>
-                <th className="text-center">Offers</th>
-                <th className="text-left min-w-[110px]">Remark</th>
-                <th className="text-center">Dual Offer</th>
-                <th className="text-center">ON / OFF</th>
-                <th className="text-center">Date of Joining</th>
-                <th className="text-center w-16 no-print">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={16} className="py-10 text-center text-slate-500">
-                    <UserCheck className="mx-auto mb-1.5 h-6 w-6 text-slate-300" />
-                    No placement register entries recorded for {report.program} ({report.batch}).
-                    Click <strong>Add Single Student Entry</strong> or upload the Master Database.
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((e, idx) => (
-                  <tr
-                    key={e.id ?? `${e.tnp_uid}-${e.employer_name}-${idx}`}
-                    className={`hover:bg-blue-50/40 ${
-                      e.dual_offer ? "bg-amber-50/35" : ""
-                    }`}
-                  >
-                    <td className="text-center font-medium text-slate-600">
-                      {e.sr_no || idx + 1}
-                    </td>
-                    <td className="font-semibold text-slate-800 whitespace-nowrap">
-                      {e.branch}
-                      {e.division && !e.branch.includes("-") ? `-${e.division}` : ""}
-                    </td>
-                    <td className="font-mono text-[10px] text-slate-700 whitespace-nowrap">
-                      {e.tnp_uid || "—"}
-                    </td>
-                    <td className="font-semibold text-slate-900">{e.student_name}</td>
-                    <td className="text-center whitespace-nowrap text-slate-600">
-                      {e.employer_visit_date || "—"}
-                    </td>
-                    <td className="text-center">
-                      <span
-                        className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                          e.employer_category === "CAT-1"
-                            ? "bg-indigo-100 text-indigo-800"
-                            : e.employer_category === "CAT-2"
-                            ? "bg-blue-100 text-[#153f74]"
-                            : "bg-slate-100 text-slate-700"
-                        }`}
-                      >
-                        {e.employer_category}
-                      </span>
-                    </td>
-                    <td className="text-center whitespace-nowrap">{e.placement_type}</td>
-                    <td className="font-medium text-slate-900">{e.employer_name}</td>
-                    <td className="text-right font-mono">
-                      {e.stipend_offered || "—"}
-                    </td>
-                    <td className="text-right font-bold text-[#153f74]">
-                      {e.salary_lpa != null ? Number(e.salary_lpa).toFixed(2) : "—"}
-                    </td>
-                    <td className="text-center">{e.num_offers ?? 1}</td>
-                    <td className="text-slate-600">{e.remark || "—"}</td>
-                    <td className="text-center">
-                      {e.dual_offer ? (
-                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                          DUAL
-                        </span>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="text-center font-semibold">
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] ${
-                          e.campus_on_off === "OFF"
-                            ? "bg-purple-100 text-purple-800"
-                            : "bg-emerald-100 text-emerald-800"
-                        }`}
-                      >
-                        {e.campus_on_off}
-                      </span>
-                    </td>
-                    <td className="text-center whitespace-nowrap text-slate-600">
-                      {e.date_of_joining || "—"}
-                    </td>
-                    <td className="text-center no-print">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(e)}
-                          className="rounded bg-transparent p-1 text-slate-500 hover:bg-blue-50 hover:text-[#0059b3]"
-                          title="Edit entry"
-                        >
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteEntry(e)}
-                          className="rounded bg-transparent p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
-                          title="Delete entry"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Excel Dual Offer Note */}
-        <div className="rounded border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-xs font-semibold text-amber-900">
-          Note: {dualStudents} Student{dualStudents === 1 ? " is" : "s are"} placed with Dual Offer &bull; {uniqueStudents} Unique Placed Student{uniqueStudents === 1 ? "" : "s"} across {entries.length} total offer record{entries.length === 1 ? "" : "s"}.
-        </div>
-
-        {/* Excel Side-by-Side Stipend & Salary Summary Stats */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 print-avoid-break">
-          <div className="overflow-hidden rounded-md border border-slate-300">
-            <div className="bg-[#e8f0fe] px-3 py-1.5 text-xs font-bold text-[#153f74] border-b border-slate-300">
-              Stipend Offered During PLI (INR / Month)
-            </div>
-            <table className="w-full text-xs official-excel-table">
-              <tbody>
-                <tr>
-                  <td className="font-semibold text-slate-700">Maximum</td>
-                  <td className="text-right font-bold">{fmt(stipendStats.max)}</td>
-                </tr>
-                <tr>
-                  <td className="font-semibold text-slate-700">Minimum</td>
-                  <td className="text-right font-bold">{fmt(stipendStats.min)}</td>
-                </tr>
-                <tr>
-                  <td className="font-semibold text-slate-700">Average</td>
-                  <td className="text-right font-bold">{fmt(stipendStats.avg)}</td>
-                </tr>
-                <tr>
-                  <td className="font-semibold text-slate-700">Median</td>
-                  <td className="text-right font-bold">{fmt(stipendStats.median)}</td>
-                </tr>
-                <tr>
-                  <td className="font-semibold text-slate-700">Mode</td>
-                  <td className="text-right font-bold">{fmt(stipendStats.mode)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div className="overflow-hidden rounded-md border border-slate-300">
-            <div className="bg-[#e8f0fe] px-3 py-1.5 text-xs font-bold text-[#153f74] border-b border-slate-300">
-              Salary Offered for Placement (INR - LPA)
-            </div>
-            <table className="w-full text-xs official-excel-table">
-              <tbody>
-                <tr>
-                  <td className="font-semibold text-slate-700">Maximum</td>
-                  <td className="text-right font-bold text-[#153f74]">{fmt(salaryStats.max)}</td>
-                </tr>
-                <tr>
-                  <td className="font-semibold text-slate-700">Minimum</td>
-                  <td className="text-right font-bold">{fmt(salaryStats.min)}</td>
-                </tr>
-                <tr>
-                  <td className="font-semibold text-slate-700">Average</td>
-                  <td className="text-right font-bold text-[#0059b3]">{fmt(salaryStats.avg)}</td>
-                </tr>
-                <tr>
-                  <td className="font-semibold text-slate-700">Median</td>
-                  <td className="text-right font-bold">{fmt(salaryStats.median)}</td>
-                </tr>
-                <tr>
-                  <td className="font-semibold text-slate-700">Mode</td>
-                  <td className="text-right font-bold">{fmt(salaryStats.mode)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Excel Register Signatories Footer */}
-        <div className="grid grid-cols-1 gap-4 border-t border-slate-200 pt-4 text-xs sm:grid-cols-3 text-center print-avoid-break">
-          <div className="rounded border border-slate-200 bg-slate-50/70 p-3">
-            <div className="font-bold text-slate-900">
-              {report.signatories?.clerk?.name || "(Rajesh Singh)"}
-            </div>
-            <div className="text-slate-600">
-              {report.signatories?.clerk?.designation || "Sr.Clerk"}
-            </div>
-            <div className="text-[11px] text-slate-500 mt-1">
-              Date: {report.signatories?.clerk?.date || report.report_date || "—"}
-            </div>
-          </div>
-          <div className="rounded border border-slate-200 bg-slate-50/70 p-3">
-            <div className="font-bold text-slate-900">
-              {report.signatories?.placement_officer?.name || "(Ms. Rupali Mane)"}
-            </div>
-            <div className="text-slate-600">
-              {report.signatories?.placement_officer?.designation || "Dy.(Placement Officer)"}
-            </div>
-            <div className="text-[11px] text-slate-500 mt-1">
-              Date: {report.signatories?.placement_officer?.date || report.report_date || "—"}
-            </div>
-          </div>
-          <div className="rounded border border-slate-200 bg-slate-50/70 p-3">
-            <div className="font-bold text-slate-900">
-              {report.signatories?.dean?.name || "(Dr. Zahir Aalam)"}
-            </div>
-            <div className="text-slate-600">
-              {report.signatories?.dean?.designation || "Dean(TP&IL)"}
-            </div>
-            <div className="text-[11px] text-slate-500 mt-1">
-              Date: {report.signatories?.dean?.date || report.report_date || "—"}
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setNewRow(BLANK_NEW_ENTRY(report, entries.length + 1));
+              setAddingRow(true);
+            }}
+            className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md border border-slate-800 bg-white text-slate-900 hover:bg-slate-100"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add Row
+          </button>
         </div>
       </div>
 
-      {/* Add / Edit Single Student Entry Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-[1100] flex items-center justify-center bg-slate-900/50 p-4 no-print">
-          <div className="w-full max-w-2xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
-            <div className="flex items-center justify-between bg-[#153f74] px-4 py-3 text-white">
-              <h3 className="text-sm font-bold">
-                {editingIndex !== null
-                  ? "Edit Student Placement Entry"
-                  : `Add Single Entry — ${report.program} (${report.batch} Batch)`}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="rounded bg-transparent p-1 text-white hover:bg-white/15"
-                aria-label="Close entry modal"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveEntry} className="max-h-[78vh] overflow-y-auto p-4 space-y-3 text-xs">
-              {uidAlreadyExists && (
-                <div className="flex items-center gap-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
-                  <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
-                  <span>
-                    UID <strong>{formData.tnp_uid}</strong> already appears in this register. Saving will automatically mark this offer as a <strong>Dual Offer</strong>.
-                  </span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Branch / Div *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.branch}
-                    onChange={(e) =>
-                      setFormData((p) => ({ ...p, branch: e.target.value }))
-                    }
-                    placeholder={`e.g. ${report.program}-A`}
-                    className="w-full rounded border border-slate-300 px-2.5 py-1.5"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    T&amp;P UID
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.tnp_uid}
-                    onChange={(e) =>
-                      setFormData((p) => ({ ...p, tnp_uid: e.target.value }))
-                    }
-                    placeholder="e.g. 25-COMP01-27"
-                    className="w-full rounded border border-slate-300 px-2.5 py-1.5"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Student Full Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.student_name}
-                    onChange={(e) =>
-                      setFormData((p) => ({ ...p, student_name: e.target.value }))
-                    }
-                    className="w-full rounded border border-slate-300 px-2.5 py-1.5"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Name of Employer *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    list="register-company-suggestions"
-                    value={formData.employer_name}
-                    onChange={(e) =>
-                      setFormData((p) => ({ ...p, employer_name: e.target.value }))
-                    }
-                    placeholder="Select or type company name"
-                    className="w-full rounded border border-slate-300 px-2.5 py-1.5"
-                  />
-                  <datalist id="register-company-suggestions">
-                    {companyNames.map((name) => (
-                      <option key={name} value={name} />
-                    ))}
-                  </datalist>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Employer Visit Date
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.employer_visit_date}
-                    onChange={(e) =>
-                      setFormData((p) => ({
-                        ...p,
-                        employer_visit_date: e.target.value,
-                      }))
-                    }
-                    placeholder="DD/MM/YYYY"
-                    className="w-full rounded border border-slate-300 px-2.5 py-1.5"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Salary (LPA)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={formData.salary_lpa ?? ""}
-                    onChange={(e) => {
-                      const val =
-                        e.target.value === "" ? null : Number(e.target.value);
-                      setFormData((p) => ({
-                        ...p,
-                        salary_lpa: val,
-                        employer_category:
-                          editingIndex === null ? inferCategory(val) : p.employer_category,
-                      }));
-                    }}
-                    placeholder="e.g. 7.50"
-                    className="w-full rounded border border-slate-300 px-2.5 py-1.5"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Stipend (PLI)
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.stipend_offered}
-                    onChange={(e) =>
-                      setFormData((p) => ({
-                        ...p,
-                        stipend_offered: e.target.value,
-                      }))
-                    }
-                    placeholder="e.g. 25000"
-                    className="w-full rounded border border-slate-300 px-2.5 py-1.5"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Category
-                  </label>
-                  <select
-                    value={formData.employer_category}
-                    onChange={(e) =>
-                      setFormData((p) => ({
-                        ...p,
-                        employer_category: e.target.value as any,
-                      }))
-                    }
-                    className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
-                  >
-                    <option value="CAT-1">CAT-1 (&ge;10 LPA)</option>
-                    <option value="CAT-2">CAT-2 (5–9.99 LPA)</option>
-                    <option value="CAT-3">CAT-3 (&lt;5 LPA)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Placement Type
-                  </label>
-                  <select
-                    value={formData.placement_type}
-                    onChange={(e) =>
-                      setFormData((p) => ({
-                        ...p,
-                        placement_type: e.target.value as any,
-                        campus_on_off:
-                          e.target.value === "Off-Campus" ? "OFF" : p.campus_on_off,
-                      }))
-                    }
-                    className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
-                  >
-                    <option value="Regular">Regular</option>
-                    <option value="HackwithInfy">HackwithInfy</option>
-                    <option value="AEDP">AEDP</option>
-                    <option value="PLI">PLI</option>
-                    <option value="OJT">OJT</option>
-                    <option value="Off-Campus">Off-Campus</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Campus Mode
-                  </label>
-                  <select
-                    value={formData.campus_on_off}
-                    onChange={(e) =>
-                      setFormData((p) => ({
-                        ...p,
-                        campus_on_off: e.target.value === "OFF" ? "OFF" : "ON",
-                      }))
-                    }
-                    className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
-                  >
-                    <option value="ON">ON Campus</option>
-                    <option value="OFF">OFF Campus</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Date of Joining
-                  </label>
-                  <input
-                    type="date"
-                    value={formData.date_of_joining || ""}
-                    onChange={(e) =>
-                      setFormData((p) => ({
-                        ...p,
-                        date_of_joining: e.target.value || null,
-                      }))
-                    }
-                    className="w-full rounded border border-slate-300 px-2 py-1.5"
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Remark
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.remark}
-                    onChange={(e) =>
-                      setFormData((p) => ({ ...p, remark: e.target.value }))
-                    }
-                    placeholder="e.g. Dual offer / PPO / Selected"
-                    className="w-full rounded border border-slate-300 px-2.5 py-1.5"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-slate-200">
-                <label className="inline-flex items-center gap-2 font-medium text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(formData.dual_offer || uidAlreadyExists)}
-                    onChange={(e) =>
-                      setFormData((p) => ({ ...p, dual_offer: e.target.checked }))
-                    }
-                    className="rounded border-slate-300 text-[#0059b3]"
-                  />
-                  Mark as Dual Offer
-                </label>
-
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsModalOpen(false)}
-                    className="rounded border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={savingEntry}
-                    className="rounded bg-[#0059b3] px-4 py-1.5 font-semibold text-white hover:bg-[#153f74] disabled:opacity-50"
-                  >
-                    {editingIndex !== null ? "Save Changes" : "Add Entry & Recalculate"}
-                  </button>
-                </div>
-              </div>
-            </form>
+      {/* Add Row Inline Form */}
+      {addingRow && (
+        <div className="mb-4 p-3 border border-slate-300 bg-slate-50 rounded-md no-print">
+          <div className="text-xs font-semibold text-slate-800 mb-2">
+            Add Placement Register Entry
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2 text-xs">
+            <input
+              type="text"
+              placeholder="Branch Div (e.g. COMP-A)"
+              value={newRow.branch}
+              onChange={(e) => setNewRow({ ...newRow, branch: e.target.value })}
+              className="border border-slate-300 rounded px-2 py-1 bg-white"
+            />
+            <input
+              type="text"
+              placeholder="T&P UID"
+              value={newRow.tnp_uid}
+              onChange={(e) =>
+                setNewRow({ ...newRow, tnp_uid: e.target.value })
+              }
+              className="border border-slate-300 rounded px-2 py-1 bg-white"
+            />
+            <input
+              type="text"
+              placeholder="Student Name *"
+              value={newRow.student_name}
+              onChange={(e) =>
+                setNewRow({ ...newRow, student_name: e.target.value })
+              }
+              className="border border-slate-300 rounded px-2 py-1 bg-white sm:col-span-2"
+            />
+            <input
+              type="text"
+              placeholder="Visit/Result Date"
+              value={newRow.employer_visit_date}
+              onChange={(e) =>
+                setNewRow({ ...newRow, employer_visit_date: e.target.value })
+              }
+              className="border border-slate-300 rounded px-2 py-1 bg-white"
+            />
+            <select
+              value={newRow.employer_category}
+              onChange={(e) =>
+                setNewRow({
+                  ...newRow,
+                  employer_category: e.target.value as PlacementRegisterEntry["employer_category"],
+                })
+              }
+              className="border border-slate-300 rounded px-2 py-1 bg-white"
+            >
+              <option value="CAT-1">Cat-1 (Super Dream)</option>
+              <option value="CAT-2">Cat-2 (Dream)</option>
+              <option value="CAT-3">Cat-3 (Normal)</option>
+            </select>
+            <select
+              value={newRow.placement_type}
+              onChange={(e) =>
+                setNewRow({
+                  ...newRow,
+                  placement_type: e.target.value as PlacementRegisterEntry["placement_type"],
+                })
+              }
+              className="border border-slate-300 rounded px-2 py-1 bg-white"
+            >
+              <option value="Regular">Regular</option>
+              <option value="PLI">PLI</option>
+              <option value="AEDP">AEDP</option>
+              <option value="OJT">OJT</option>
+              <option value="HackwithInfy">HackwithInfy</option>
+              <option value="Off-Campus">Off-Campus</option>
+              <option value="Offer Rejected">Offer Rejected</option>
+            </select>
+            <input
+              type="text"
+              list="tcet-reg-company-list"
+              placeholder="Employer Name *"
+              value={newRow.employer_name}
+              onChange={(e) =>
+                setNewRow({ ...newRow, employer_name: e.target.value })
+              }
+              className="border border-slate-300 rounded px-2 py-1 bg-white sm:col-span-2"
+            />
+            <input
+              type="text"
+              placeholder="Stipend"
+              value={newRow.stipend_offered}
+              onChange={(e) =>
+                setNewRow({ ...newRow, stipend_offered: e.target.value })
+              }
+              className="border border-slate-300 rounded px-2 py-1 bg-white"
+            />
+            <input
+              type="number"
+              step="0.01"
+              placeholder="Salary (LPA)"
+              value={newRow.salary_lpa ?? ""}
+              onChange={(e) =>
+                setNewRow({
+                  ...newRow,
+                  salary_lpa: e.target.value ? Number(e.target.value) : null,
+                })
+              }
+              className="border border-slate-300 rounded px-2 py-1 bg-white"
+            />
+            <input
+              type="number"
+              placeholder="No. of Offers"
+              value={newRow.num_offers ?? ""}
+              onChange={(e) =>
+                setNewRow({
+                  ...newRow,
+                  num_offers: e.target.value ? Number(e.target.value) : null,
+                })
+              }
+              className="border border-slate-300 rounded px-2 py-1 bg-white"
+            />
+            <select
+              value={newRow.campus_on_off}
+              onChange={(e) =>
+                setNewRow({
+                  ...newRow,
+                  campus_on_off: e.target.value as "ON" | "OFF",
+                })
+              }
+              className="border border-slate-300 rounded px-2 py-1 bg-white"
+            >
+              <option value="ON">ON Campus</option>
+              <option value="OFF">OFF Campus</option>
+            </select>
+          </div>
+          <datalist id="tcet-reg-company-list">
+            {companyNames.map((cn) => (
+              <option key={cn} value={cn} />
+            ))}
+          </datalist>
+          <div className="mt-2 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCreateNewRow}
+              className="px-3 py-1 text-xs font-semibold bg-slate-900 text-white rounded hover:bg-slate-800"
+            >
+              Save Entry
+            </button>
+            <button
+              type="button"
+              onClick={() => setAddingRow(false)}
+              className="px-3 py-1 text-xs font-medium border border-slate-300 bg-white rounded hover:bg-slate-50"
+            >
+              Cancel
+            </button>
           </div>
         </div>
       )}
+
+      {/* Official Document Header (Image 1) */}
+      <TcetFormHeader
+        formCode={sheetMeta?.code || "TCET/T&P/FRM/IP-06/02"}
+        refNo={sheetMeta?.ref || report.report_no || ""}
+        title={
+          sheetMeta?.title ||
+          `Students Placement Register of ${report.batch} Batch${
+            report.program !== "ALL" ? ` (${report.program})` : ""
+          }`
+        }
+        revision={sheetMeta?.revision || report.revision || "B"}
+        dateStr={sheetMeta?.date || report.report_date || ""}
+        legend="Employer Category: Cat-1 represents Super Dream Companies, Cat-2 represents Dream Companies, and Cat-3 represents Normal Companies."
+      />
+
+      {/* Official 11-Column Register Table matching Image 1 */}
+      <div className="overflow-x-auto print:overflow-visible">
+        <table className="tcet-official-table w-full text-[11px] text-slate-900">
+          <thead>
+            <tr className="bg-slate-100 text-center font-bold text-slate-900">
+              <th className="border border-slate-800 px-1.5 py-1.5 w-10">
+                Sr. No.
+              </th>
+              <th className="border border-slate-800 px-2 py-1.5 w-20">
+                Branch Div
+              </th>
+              <th className="border border-slate-800 px-2 py-1.5 w-28">
+                T&amp;P (UID)
+              </th>
+              <th className="border border-slate-800 px-2 py-1.5 min-w-[180px]">
+                Student Name
+              </th>
+              <th className="border border-slate-800 px-2 py-1.5 w-28">
+                Employer Visit and Result Announcement Date
+              </th>
+              <th className="border border-slate-800 px-1.5 py-1.5 w-24">
+                Employer Category Cat-1/Cat-2/Cat-3
+              </th>
+              <th className="border border-slate-800 px-1.5 py-1.5 w-20">
+                Type of Placement
+              </th>
+              <th className="border border-slate-800 px-2 py-1.5 min-w-[160px]">
+                Employer Name
+              </th>
+              <th className="border border-slate-800 px-1.5 py-1.5 w-16">
+                Stipend Offered
+              </th>
+              <th className="border border-slate-800 px-1.5 py-1.5 w-20">
+                Salary offered for Placement (INR-LPA.)
+              </th>
+              <th className="border border-slate-800 px-1.5 py-1.5 w-14">
+                No. of Offers
+              </th>
+              {showExtendedCols && (
+                <>
+                  <th className="border border-slate-800 px-1.5 py-1.5 no-print">
+                    Dual
+                  </th>
+                  <th className="border border-slate-800 px-1.5 py-1.5 no-print">
+                    ON/OFF
+                  </th>
+                  <th className="border border-slate-800 px-2 py-1.5 no-print">
+                    Remark
+                  </th>
+                </>
+              )}
+              {editMode && (
+                <th className="border border-slate-800 px-1.5 py-1.5 w-16 no-print">
+                  Actions
+                </th>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {filteredEntries.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={11 + (showExtendedCols ? 3 : 0) + (editMode ? 1 : 0)}
+                  className="border border-slate-800 px-4 py-6 text-center text-slate-500"
+                >
+                  No placement register records found for {report.batch}{" "}
+                  {report.program}.
+                </td>
+              </tr>
+            ) : (
+              filteredEntries.map((entry, idx) => {
+                const isEditing = editingIdx === entry.sr_no && draftRow;
+                const branchLabel =
+                  entry.division &&
+                  !entry.branch.toUpperCase().endsWith(`-${entry.division.toUpperCase()}`)
+                    ? `${entry.branch}-${entry.division}`
+                    : entry.branch;
+
+                return (
+                  <tr
+                    key={`${entry.sr_no}-${entry.tnp_uid}-${idx}`}
+                    className="hover:bg-slate-50"
+                  >
+                    <td className="border border-slate-800 px-1.5 py-1 text-center">
+                      {entry.sr_no}
+                    </td>
+                    <td className="border border-slate-800 px-1.5 py-1 text-center whitespace-nowrap">
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          value={draftRow.branch}
+                          onChange={(ev) =>
+                            setDraftRow({ ...draftRow, branch: ev.target.value })
+                          }
+                          className="w-20 border border-slate-400 px-1 py-0.5 text-[11px]"
+                        />
+                      ) : (
+                        branchLabel
+                      )}
+                    </td>
+                    <td className="border border-slate-800 px-1.5 py-1 text-center whitespace-nowrap">
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          value={draftRow.tnp_uid}
+                          onChange={(ev) =>
+                            setDraftRow({ ...draftRow, tnp_uid: ev.target.value })
+                          }
+                          className="w-24 border border-slate-400 px-1 py-0.5 text-[11px]"
+                        />
+                      ) : (
+                        entry.tnp_uid
+                      )}
+                    </td>
+                    <td className="border border-slate-800 px-2 py-1 text-left">
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          value={draftRow.student_name}
+                          onChange={(ev) =>
+                            setDraftRow({
+                              ...draftRow,
+                              student_name: ev.target.value,
+                            })
+                          }
+                          className="w-full border border-slate-400 px-1 py-0.5 text-[11px]"
+                        />
+                      ) : (
+                        entry.student_name
+                      )}
+                    </td>
+                    <td className="border border-slate-800 px-1.5 py-1 text-center">
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          value={draftRow.employer_visit_date}
+                          onChange={(ev) =>
+                            setDraftRow({
+                              ...draftRow,
+                              employer_visit_date: ev.target.value,
+                            })
+                          }
+                          className="w-24 border border-slate-400 px-1 py-0.5 text-[11px]"
+                        />
+                      ) : (
+                        entry.employer_visit_date || ""
+                      )}
+                    </td>
+                    <td className="border border-slate-800 px-1.5 py-1 text-center whitespace-nowrap">
+                      {isEditing ? (
+                        <select
+                          value={draftRow.employer_category}
+                          onChange={(ev) =>
+                            setDraftRow({
+                              ...draftRow,
+                              employer_category: ev.target.value as PlacementRegisterEntry["employer_category"],
+                            })
+                          }
+                          className="border border-slate-400 px-1 py-0.5 text-[11px]"
+                        >
+                          <option value="CAT-1">Cat-1</option>
+                          <option value="CAT-2">Cat-2</option>
+                          <option value="CAT-3">Cat-3</option>
+                        </select>
+                      ) : (
+                        formatCatDisplay(entry.employer_category)
+                      )}
+                    </td>
+                    <td className="border border-slate-800 px-1.5 py-1 text-center whitespace-nowrap">
+                      {isEditing ? (
+                        <select
+                          value={draftRow.placement_type}
+                          onChange={(ev) =>
+                            setDraftRow({
+                              ...draftRow,
+                              placement_type: ev.target.value as PlacementRegisterEntry["placement_type"],
+                            })
+                          }
+                          className="border border-slate-400 px-1 py-0.5 text-[11px]"
+                        >
+                          <option value="Regular">Regular</option>
+                          <option value="PLI">PLI</option>
+                          <option value="AEDP">AEDP</option>
+                          <option value="OJT">OJT</option>
+                          <option value="HackwithInfy">HackwithInfy</option>
+                          <option value="Off-Campus">Off-Campus</option>
+                          <option value="Offer Rejected">Offer Rejected</option>
+                        </select>
+                      ) : (
+                        entry.placement_type
+                      )}
+                    </td>
+                    <td className="border border-slate-800 px-2 py-1 text-left">
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          value={draftRow.employer_name}
+                          onChange={(ev) =>
+                            setDraftRow({
+                              ...draftRow,
+                              employer_name: ev.target.value,
+                            })
+                          }
+                          className="w-full border border-slate-400 px-1 py-0.5 text-[11px]"
+                        />
+                      ) : (
+                        entry.employer_name
+                      )}
+                    </td>
+                    <td className="border border-slate-800 px-1.5 py-1 text-center">
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          value={draftRow.stipend_offered}
+                          onChange={(ev) =>
+                            setDraftRow({
+                              ...draftRow,
+                              stipend_offered: ev.target.value,
+                            })
+                          }
+                          className="w-16 border border-slate-400 px-1 py-0.5 text-[11px]"
+                        />
+                      ) : (
+                        entry.stipend_offered || ""
+                      )}
+                    </td>
+                    <td className="border border-slate-800 px-1.5 py-1 text-center">
+                      {isEditing ? (
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={draftRow.salary_lpa ?? ""}
+                          onChange={(ev) =>
+                            setDraftRow({
+                              ...draftRow,
+                              salary_lpa: ev.target.value
+                                ? Number(ev.target.value)
+                                : null,
+                            })
+                          }
+                          className="w-16 border border-slate-400 px-1 py-0.5 text-[11px]"
+                        />
+                      ) : (
+                        formatSalaryCell(entry)
+                      )}
+                    </td>
+                    <td className="border border-slate-800 px-1.5 py-1 text-center">
+                      {isEditing ? (
+                        <input
+                          type="number"
+                          value={draftRow.num_offers ?? ""}
+                          onChange={(ev) =>
+                            setDraftRow({
+                              ...draftRow,
+                              num_offers: ev.target.value
+                                ? Number(ev.target.value)
+                                : null,
+                            })
+                          }
+                          className="w-12 border border-slate-400 px-1 py-0.5 text-[11px]"
+                        />
+                      ) : entry.num_offers != null && entry.num_offers > 0 ? (
+                        entry.num_offers
+                      ) : (
+                        ""
+                      )}
+                    </td>
+
+                    {showExtendedCols && (
+                      <>
+                        <td className="border border-slate-800 px-1.5 py-1 text-center no-print">
+                          {entry.dual_offer ? "1" : "—"}
+                        </td>
+                        <td className="border border-slate-800 px-1.5 py-1 text-center no-print">
+                          {entry.campus_on_off}
+                        </td>
+                        <td className="border border-slate-800 px-1.5 py-1 text-left no-print">
+                          {entry.remark || "—"}
+                        </td>
+                      </>
+                    )}
+
+                    {editMode && (
+                      <td className="border border-slate-800 px-1.5 py-1 text-center no-print whitespace-nowrap">
+                        {isEditing ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleSaveEdit(entry.sr_no)}
+                              className="p-0.5 text-emerald-700 hover:text-emerald-900"
+                              title="Save"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingIdx(null);
+                                setDraftRow(null);
+                              }}
+                              className="p-0.5 text-slate-600 hover:text-slate-900"
+                              title="Cancel"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingIdx(entry.sr_no);
+                                setDraftRow({ ...entry });
+                              }}
+                              className="p-0.5 text-slate-700 hover:text-slate-900"
+                              title="Edit Row"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteRow(entry.sr_no)}
+                              className="p-0.5 text-red-700 hover:text-red-900"
+                              title="Delete Row"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Dual Offer Note & Salary/Stipend Statistical Summary */}
+      <div className="mt-4 space-y-3 print-break-avoid">
+        <div className="text-xs font-bold text-slate-900">
+          {computedSummary.dualCount} students are placed in two companies
+        </div>
+
+        <div className="max-w-md overflow-x-auto">
+          <table className="tcet-official-table w-full text-[11px]">
+            <thead>
+              <tr className="bg-slate-100 font-bold text-center">
+                <th className="border border-slate-800 px-2 py-1 text-left">
+                  Metric
+                </th>
+                <th className="border border-slate-800 px-2 py-1">
+                  Stipend offered during PLI
+                </th>
+                <th className="border border-slate-800 px-2 py-1">
+                  Salary offered for Placement (INR-LPA.)
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {(
+                [
+                  ["Maximum", "max"],
+                  ["Minimum", "min"],
+                  ["Average", "avg"],
+                  ["Median", "median"],
+                  ["Mode", "mode"],
+                ] as const
+              ).map(([label, key]) => {
+                const stVal = computedSummary.stipend[key];
+                const salVal = computedSummary.salary[key];
+                return (
+                  <tr key={key}>
+                    <td className="border border-slate-800 px-2 py-1 font-semibold">
+                      {label}
+                    </td>
+                    <td className="border border-slate-800 px-2 py-1 text-center">
+                      {stVal != null ? Number(stVal).toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "—"}
+                    </td>
+                    <td className="border border-slate-800 px-2 py-1 text-center">
+                      {salVal != null ? Number(salVal).toFixed(2) : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Institutional Signatories & Completion Footer */}
+      <TcetFormFooter
+        signatories={report.signatories}
+        dueDate={sheetMeta?.due_date || report.due_date || ""}
+        completionDate={
+          sheetMeta?.completion_date || report.completion_date || ""
+        }
+        reasonIfLate={report.reason_if_late}
+        showVicePrincipal={false}
+        compact={true}
+      />
     </div>
   );
 };

@@ -820,8 +820,8 @@ def save_mastersheet_and_sync_report(
     report.phase1_processes = phase1_processes
     report.save()
 
-    # 4. Rebuild PhaseWiseReport I/II/III monthly & denominator figures
-    rebuild_report_from_register(report, overwrite_phase1=False)
+    # 4. Rebuild PhaseWiseReport I/II/III monthly & denominator figures, Phase II/III drives, & sibling reports
+    rebuild_report_from_register(report, overwrite_phase1=True, _sync_siblings=True, _sync_master=False)
 
     # 5. Sync CompanyRecord entries scoped to this report (preserving historical batch_data)
     existing_companies = list(CompanyRecord.objects.filter(report=report))

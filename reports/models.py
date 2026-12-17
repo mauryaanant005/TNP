@@ -81,6 +81,7 @@ class PlacementRegisterEntry(models.Model):
         ("PLI", "PLI"),
         ("OJT", "OJT"),
         ("Off-Campus", "Off-Campus"),
+        ("Offer Rejected", "Offer Rejected"),
     ]
     CAMPUS_CHOICES = [
         ("ON", "On Campus"),

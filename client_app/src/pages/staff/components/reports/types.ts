@@ -22,7 +22,14 @@ export interface PlacementRegisterEntry {
   student_name: string;
   employer_visit_date: string;
   employer_category: "CAT-1" | "CAT-2" | "CAT-3";
-  placement_type: "Regular" | "HackwithInfy" | "AEDP" | "PLI" | "OJT" | "Off-Campus";
+  placement_type:
+    | "Regular"
+    | "HackwithInfy"
+    | "AEDP"
+    | "PLI"
+    | "OJT"
+    | "Off-Campus"
+    | "Offer Rejected";
   employer_name: string;
   stipend_offered: string;
   salary_lpa: number | null;
@@ -194,9 +201,138 @@ export const DEFAULT_SIGNATORIES: SignatoriesMap = {
 
 export const PHASE_MONTHS_MAP: Record<"I" | "II" | "III", string[]> = {
   I: ["JUNE", "JULY", "AUG", "SEPT", "OCT", "NOV", "DEC"],
-  II: ["JAN", "FEB", "MAR"],
-  III: ["APR", "MAY"],
+  II: ["JAN", "FEB", "MAR", "APR", "MAY"],
+  III: ["JUNE", "JULY", "AUG", "SEPT", "OCT", "NOV", "DEC"],
 };
+
+export interface BranchProcessMetric {
+  selected: number | string | null;
+  appeared: number | string | null;
+}
+
+export interface MultiBranchPhaseProcess extends Phase1Process {
+  phase?: "I" | "II" | "III";
+  branches?: Record<string, BranchProcessMetric>;
+}
+
+export interface PhaseSubtotalRow {
+  label: string;
+  branches: Record<string, number>;
+  total: number;
+}
+
+export interface Section02_03Data {
+  section_02: {
+    admitted: number;
+    higher_studies: number;
+    interested: number;
+    eligible: number;
+    not_eligible: number;
+  };
+  section_03: Record<string, { companies: number; placed: number }>;
+}
+
+export interface SummarySectionRow {
+  key: string;
+  label: string;
+  branches: Record<string, number | string | null>;
+  total: number | string | null;
+  pct: string;
+  history: Record<string, number | string | null>;
+}
+
+export interface SummarySectionBlock {
+  id: string;
+  title: string;
+  rows: SummarySectionRow[];
+}
+
+export interface NbaComparativeData {
+  years: string[];
+  rows: Array<{
+    key: string;
+    label: string;
+    values: Record<string, number | string | null>;
+  }>;
+  a3y: Array<{
+    label: string;
+    year: string;
+    value: number;
+    assessment_point: number;
+  }>;
+}
+
+export interface AccreditingBodyRow {
+  sr_no: number;
+  agency: string;
+  sections: boolean[];
+}
+
+export interface PhaseComparisonBatchBlock {
+  total_admitted: number;
+  opted_higher_studies: number;
+  interested: number;
+  eligible: number;
+  companies_visited: number;
+  monthly_data: Record<string, MonthData>;
+  students_placed: number;
+  sub_total: number;
+  pct: number;
+  total_ab?: number;
+  off_campus_placed?: number;
+  grand_total?: number;
+  total_companies_visited?: number;
+}
+
+export interface SheetRefMeta {
+  code: string;
+  ref: string;
+  title: string;
+  subtitle?: string;
+  revision: string;
+  date: string;
+  due_date: string;
+  completion_date: string;
+}
+
+export interface ReportExtraMetadata {
+  seed_version?: string;
+  is_consolidated?: boolean;
+  recalculated_from_edits?: boolean;
+  branches?: string[];
+  sheet_refs?: {
+    report?: SheetRefMeta;
+    phase_wise?: SheetRefMeta;
+    company_list?: SheetRefMeta;
+    register?: SheetRefMeta;
+  };
+  phase2_processes?: MultiBranchPhaseProcess[];
+  phase3_processes?: MultiBranchPhaseProcess[];
+  phase_subtotals?: Record<"I" | "II" | "III", PhaseSubtotalRow[]>;
+  section02_03?: Record<"I" | "II" | "III", Section02_03Data>;
+  summary_sections?: SummarySectionBlock[];
+  nba_comparative?: NbaComparativeData;
+  accrediting_bodies?: AccreditingBodyRow[];
+  phase_comparison_batches?: Record<
+    string,
+    Record<"I" | "II" | "III", PhaseComparisonBatchBlock>
+  >;
+  company_list_summary?: Array<{
+    label: string;
+    values: Record<string, number | string>;
+  }>;
+  stipend_summary?: StatsSummaryBucket;
+  branch_stats_override?: Record<string, number | string | null>;
+  higher_studies_count?: number;
+  entrepreneur_count?: number;
+  companies_visited_override?: number;
+}
+
+export function getReportExtraMeta(
+  report: PlacementReport
+): ReportExtraMetadata {
+  return (report.extra_metadata || {}) as ReportExtraMetadata;
+}
 
 export function calculateStats(values: number[]): StatsSummaryBucket {
   if (!values.length) {

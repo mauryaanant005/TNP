@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router";
 import {
-  FileSpreadsheet,
   Save,
   Printer,
   RefreshCw,
@@ -9,7 +8,6 @@ import {
   Upload,
   Download,
   Calculator,
-  Info,
 } from "lucide-react";
 import { ReportTab } from "./components/reports/ReportTab";
 import { PhaseWiseTab } from "./components/reports/PhaseWiseTab";
@@ -89,6 +87,9 @@ const ReportManagement: React.FC = () => {
     "2025",
     "2024",
   ]);
+  const [savedReports, setSavedReports] = useState<
+    Array<{ batch: string; program: string }>
+  >([]);
 
   const [selectedBatch, setSelectedBatch] = useState<string>(
     () => searchParams.get("batch") || "2027"
@@ -148,6 +149,7 @@ const ReportManagement: React.FC = () => {
   const [masterDirty, setMasterDirty] = useState(false);
   const [addingBatch, setAddingBatch] = useState(false);
   const [newBatchInput, setNewBatchInput] = useState("");
+  const [showAllDepartments, setShowAllDepartments] = useState(false);
 
   const fetchOptions = useCallback(async () => {
     try {
@@ -159,6 +161,14 @@ const ReportManagement: React.FC = () => {
         }
         if (Array.isArray(data.batches) && data.batches.length > 0) {
           setBatches(data.batches);
+        }
+        if (Array.isArray(data.reports)) {
+          setSavedReports(
+            data.reports.map((r: { batch: string; program: string }) => ({
+              batch: r.batch,
+              program: r.program,
+            }))
+          );
         }
       }
     } catch {
@@ -292,9 +302,27 @@ const ReportManagement: React.FC = () => {
       );
       if (!ok) return;
     }
+    if (nextBatch !== selectedBatch) {
+      setShowAllDepartments(false);
+    }
     setSelectedBatch(nextBatch);
     setSelectedProgram(nextProgram);
     setSearchParams({ batch: nextBatch, program: nextProgram });
+  };
+
+  const handleBatchChange = (nextBatch: string) => {
+    const matchingForBatch = savedReports.filter((r) => r.batch === nextBatch);
+    let nextProgram = selectedProgram;
+    if (matchingForBatch.length > 0) {
+      const hasCurrent = matchingForBatch.some(
+        (r) => r.program === selectedProgram
+      );
+      if (!hasCurrent) {
+        const hasAll = matchingForBatch.some((r) => r.program === "ALL");
+        nextProgram = hasAll ? "ALL" : matchingForBatch[0].program;
+      }
+    }
+    handleCohortChange(nextBatch, nextProgram);
   };
 
   const handleSaveDraft = async () => {
@@ -467,8 +495,12 @@ const ReportManagement: React.FC = () => {
         if (updated.company_records) {
           setCompanies(updated.company_records);
         }
+        await Promise.all([
+          loadMasterSheetData(selectedBatch, selectedProgram),
+          fetchOptions(),
+        ]);
         setLastSaved(new Date().toLocaleTimeString());
-        toast.success("Edits saved & all Phase-I, Phase-wise & salary statistics recalculated.");
+        toast.success("Edits saved & all report sheets recalculated.");
       } else {
         const { entries: tagged } = normalizeEntriesWithDualOffers(entries);
         setEntries(tagged);
@@ -512,7 +544,11 @@ const ReportManagement: React.FC = () => {
           }
         );
         if (res.ok) {
-          await loadReportData(selectedBatch, selectedProgram);
+          await Promise.all([
+            loadReportData(selectedBatch, selectedProgram),
+            loadMasterSheetData(selectedBatch, selectedProgram),
+            fetchOptions(),
+          ]);
           return;
         }
       } catch {
@@ -594,6 +630,26 @@ const ReportManagement: React.FC = () => {
     setReport(updated);
   };
 
+  const visibleDepartments = useMemo(() => {
+    const batchPrograms = new Set(
+      savedReports
+        .filter((r) => r.batch === selectedBatch)
+        .map((r) => r.program)
+    );
+    if (showAllDepartments || batchPrograms.size === 0) {
+      return departments;
+    }
+    const filtered = departments.filter(
+      (d) => batchPrograms.has(d.code) || d.code === selectedProgram
+    );
+    // Keep ALL first if present
+    return [...filtered].sort((a, b) => {
+      if (a.code === "ALL") return -1;
+      if (b.code === "ALL") return 1;
+      return 0;
+    });
+  }, [departments, savedReports, selectedBatch, selectedProgram, showAllDepartments]);
+
   const companyNames = useMemo(
     () =>
       Array.from(
@@ -610,35 +666,27 @@ const ReportManagement: React.FC = () => {
       {/* Top Action Header matching TCET white card theme */}
       <div className="bg-white border-b border-slate-200 px-5 py-4 shadow-sm no-print">
         <div className="max-w-[1440px] mx-auto flex flex-col gap-3">
-          {/* Title Row + Department/Batch Selector + Actions */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-[#153f74] rounded-lg text-white">
-                <FileSpreadsheet className="h-5 w-5" />
-              </div>
-              <div>
-                <h1 className="text-lg font-bold text-slate-900">
-                  Report Management
-                </h1>
-                <p className="text-xs text-slate-500">
-                  Training &amp; Placement Department — Official Department Reports, Charts &amp; Registers
-                </p>
-              </div>
+          {/* Title Row + Actions */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h1 className="text-lg font-bold tracking-tight text-slate-900">
+                Report Management
+              </h1>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               {lastSaved && (
-                <span className="text-[11px] text-emerald-700 flex items-center gap-1 mr-1 font-medium">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Saved {lastSaved}
+                <span className="text-[11px] text-slate-600 flex items-center gap-1 mr-1 font-medium">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-slate-600" /> Saved {lastSaved}
                 </span>
               )}
 
               <button
                 type="button"
                 onClick={() => setIsMasterModalOpen(true)}
-                className="flex items-center gap-1.5 rounded-lg bg-[#153f74] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0f2f58] shadow-sm transition-colors"
+                className="flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 transition-colors"
               >
-                <Upload className="h-3.5 w-3.5" /> Upload Master DB
+                <Upload className="h-3.5 w-3.5 text-slate-600" /> Upload Master DB
               </button>
 
               {activeTab !== "mastersheet" && (
@@ -647,28 +695,28 @@ const ReportManagement: React.FC = () => {
                     type="button"
                     onClick={handleRecalculate}
                     disabled={recalculating || loading}
-                    className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-50"
+                    className="flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 transition-colors disabled:opacity-50"
                     title="Recalculate Phase-I, Dual Offers, Phase-Wise breakdown & Stats from Register"
                   >
-                    <Calculator className="h-3.5 w-3.5 text-[#0059b3]" />
+                    <Calculator className="h-3.5 w-3.5 text-slate-600" />
                     {recalculating ? "Calculating..." : "Recalculate"}
                   </button>
 
                   <button
                     type="button"
                     onClick={handleExportXlsx}
-                    className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                    className="flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 transition-colors"
                     title="Download official 4-sheet Excel workbook with embedded bar charts"
                   >
-                    <Download className="h-3.5 w-3.5 text-emerald-700" /> Export .xlsx
+                    <Download className="h-3.5 w-3.5 text-slate-600" /> Export .xlsx
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setIsPrintOpen(true)}
-                    className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                    className="flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 transition-colors"
                   >
-                    <Printer className="h-3.5 w-3.5" /> Preview &amp; Print
+                    <Printer className="h-3.5 w-3.5 text-slate-600" /> Preview &amp; Print
                   </button>
                 </>
               )}
@@ -681,10 +729,10 @@ const ReportManagement: React.FC = () => {
                   void fetchOptions();
                 }}
                 disabled={loading || masterLoading}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-50"
+                className="flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 transition-colors disabled:opacity-50"
               >
                 <RefreshCw
-                  className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+                  className={`h-3.5 w-3.5 text-slate-600 ${loading ? "animate-spin" : ""}`}
                 />
                 Refresh
               </button>
@@ -694,7 +742,7 @@ const ReportManagement: React.FC = () => {
                   type="button"
                   onClick={handleSaveDraft}
                   disabled={saving}
-                  className="flex items-center gap-1.5 rounded-lg bg-[#0059b3] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#153f74] shadow-sm transition-colors disabled:opacity-50"
+                  className="flex items-center gap-1.5 rounded-md bg-[#153f74] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0f2f58] transition-colors disabled:opacity-50"
                 >
                   <Save className="h-3.5 w-3.5" />{" "}
                   {saving ? "Saving..." : "Save Draft"}
@@ -711,16 +759,26 @@ const ReportManagement: React.FC = () => {
               </label>
               <select
                 value={selectedProgram}
-                onChange={(e) =>
-                  handleCohortChange(selectedBatch, e.target.value)
-                }
+                onChange={(e) => {
+                  if (e.target.value === "__SHOW_ALL_DEPTS__") {
+                    setShowAllDepartments(true);
+                  } else {
+                    handleCohortChange(selectedBatch, e.target.value);
+                  }
+                }}
                 className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-[#153f74] focus:border-[#0059b3] focus:outline-none"
               >
-                {departments.map((d) => (
+                {visibleDepartments.map((d) => (
                   <option key={d.code} value={d.code}>
                     {d.name}
                   </option>
                 ))}
+                {!showAllDepartments &&
+                  visibleDepartments.length < departments.length && (
+                    <option value="__SHOW_ALL_DEPTS__">
+                      + Show All Departments...
+                    </option>
+                  )}
               </select>
             </div>
 
@@ -776,7 +834,7 @@ const ReportManagement: React.FC = () => {
                     if (e.target.value === "__NEW_BATCH__") {
                       setAddingBatch(true);
                     } else {
-                      handleCohortChange(e.target.value, selectedProgram);
+                      handleBatchChange(e.target.value);
                     }
                   }}
                   className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-[#153f74] focus:border-[#0059b3] focus:outline-none"
@@ -794,29 +852,26 @@ const ReportManagement: React.FC = () => {
 
           {/* Empty / New Cohort Notice Bar */}
           {!loading && !reportExistsInDb && activeTab !== "mastersheet" && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-3.5 py-2 text-xs text-[#153f74]">
-              <div className="flex items-center gap-2">
-                <Info className="h-4 w-4 shrink-0 text-[#0059b3]" />
-                <span>
-                  No saved report found yet for{" "}
-                  <strong>
-                    {selectedProgram} ({selectedBatch} Batch)
-                  </strong>
-                  . Open the Digital Mastersheet to enter rows or upload a Master Database file.
-                </span>
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-700">
+              <span>
+                No saved report found yet for{" "}
+                <strong>
+                  {selectedProgram} ({selectedBatch} Batch)
+                </strong>
+                . Open the Digital Mastersheet to enter rows or upload a Master Database file.
+              </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => handleTabChange("mastersheet")}
-                  className="rounded border border-[#0059b3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0059b3] hover:bg-blue-50"
+                  className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-100"
                 >
                   Open Digital Mastersheet
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsMasterModalOpen(true)}
-                  className="rounded bg-[#0059b3] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#153f74]"
+                  className="rounded bg-[#153f74] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#0f2f58]"
                 >
                   Upload Master DB
                 </button>
