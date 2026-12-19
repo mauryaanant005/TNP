@@ -25,10 +25,16 @@ import {
   DutyChartPreview,
   DutyChartFormData,
   DutyChartTableRow,
+  FacultyAssignment,
+  ResponsibilityGroup,
   PRINCIPAL_NAME,
   PRINCIPAL_DESIGNATION,
   PERMANENT_COPY_TO,
   formatInstitutionalDate,
+  createBlankFaculty,
+  createBlankResponsibilityGroup,
+  groupDutyRows,
+  flattenResponsibilityGroups,
 } from "./DutyChartPreview";
 import "@/pages/DutyChart.css";
 
@@ -80,18 +86,6 @@ const getBlankFormData = (serial: string = ""): DutyChartFormData => ({
   copyTo: [...PERMANENT_COPY_TO],
 });
 
-const getBlankTableRow = (sr: number = 1): DutyChartTableRow => ({
-  srNo: sr,
-  name: "",
-  designation: "",
-  department: "",
-  reportingTime: "",
-  dutyDates: {},
-  sign: "",
-  roles: "",
-  roleGroupId: "",
-});
-
 export const DutyChart: React.FC = () => {
   const contentRef = useRef<HTMLDivElement>(null);
   const reactPrintFn = useReactToPrint({
@@ -103,12 +97,19 @@ export const DutyChart: React.FC = () => {
   const [saving, setSaving] = useState<boolean>(false);
   const [savedNoticeId, setSavedNoticeId] = useState<number | null>(null);
 
-  // Notes textarea raw string — kept separate so Enter works naturally
+  // Notes & Copy To textarea raw strings — kept separate so Enter works naturally
   const [notesRaw, setNotesRaw] = useState<string>("");
+  const [copyToRaw, setCopyToRaw] = useState<string>(() => PERMANENT_COPY_TO.join("\n"));
 
-  // Form and Table state — completely blank by default
+  // Form and Grouped Responsibility state — completely blank by default
   const [formData, setFormData] = useState<DutyChartFormData>(getBlankFormData());
-  const [tableData, setTableData] = useState<DutyChartTableRow[]>([getBlankTableRow(1)]);
+  const [responsibilityGroups, setResponsibilityGroups] = useState<ResponsibilityGroup[]>(() => [
+    createBlankResponsibilityGroup(),
+  ]);
+  const tableData = useMemo(
+    () => flattenResponsibilityGroups(responsibilityGroups),
+    [responsibilityGroups]
+  );
 
   // Missing Information Quality Indicators (matches Placement)
   const qualityChecklist = useMemo<QualityChecklistItem[]>(() => {
@@ -117,13 +118,13 @@ export const DutyChart: React.FC = () => {
     if (!formData.date?.trim()) items.push({ label: "Notice Date is missing", critical: true });
     if (!formData.to?.trim()) items.push({ label: "Recipient (To) is missing", critical: true });
     if (!formData.subject?.trim()) items.push({ label: "Notice Subject is missing", critical: true });
-    if (tableData.every((r) => !r.name.trim())) {
+    if (responsibilityGroups.every((g) => g.faculty.every((f) => !f.name.trim()))) {
       items.push({ label: "Duty assignment details are missing", critical: true });
     }
     if (!formData.intro?.trim()) items.push({ label: "Introduction is missing", critical: false });
     if (formData.eventDates.length === 0) items.push({ label: "No event date columns added", critical: false });
     return items;
-  }, [formData, tableData]);
+  }, [formData, responsibilityGroups]);
 
   // Backend metadata for draft management & live faculty list
   const [savedDrafts, setSavedDrafts] = useState<SavedDraftItem[]>([]);
@@ -132,7 +133,7 @@ export const DutyChart: React.FC = () => {
   const [newDateInput, setNewDateInput] = useState<string>("");
   const [dateError, setDateError] = useState<string>("");
   const [facultyList, setFacultyList] = useState<FacultyUserItem[]>([]);
-  const [manualNameRows, setManualNameRows] = useState<Record<number, boolean>>({});
+  const [manualNameRows, setManualNameRows] = useState<Record<string, boolean>>({});
 
   // Fetch saved drafts from backend
   const fetchDrafts = (openModal: boolean = false) => {
@@ -189,16 +190,28 @@ export const DutyChart: React.FC = () => {
     fetchDrafts(false);
   }, []);
 
-  // Sync notesRaw → formData.notes only when losing focus, not on every keystroke,
-  // so that intermediate empty lines (while typing) don't get stripped.
+  // Sync notesRaw & copyToRaw → formData only on blur so newlines work naturally
   const handleNotesBlur = () => {
     const lines = notesRaw.split("\n").filter((l) => l.trim().length > 0);
     setFormData((prev) => ({ ...prev, notes: lines }));
   };
 
-  // When a draft is loaded, restore notesRaw from the loaded notes array
+  const handleCopyToBlur = () => {
+    const lines = copyToRaw
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0);
+    setFormData((prev) => ({ ...prev, copyTo: lines }));
+  };
+
+  // When a draft is loaded, restore notesRaw & copyToRaw from the loaded arrays
   const syncNotesFromFormData = (notes: string[]) => {
     setNotesRaw(notes.join("\n"));
+  };
+
+  const syncCopyToFromFormData = (copyTo?: string[]) => {
+    const list = copyTo !== undefined ? copyTo : [...PERMANENT_COPY_TO];
+    setCopyToRaw(list.join("\n"));
   };
 
   // Delete a Duty Chart draft
@@ -236,17 +249,33 @@ export const DutyChart: React.FC = () => {
   // Load a selected saved draft
   const loadSavedDraft = (draft: SavedDraftItem) => {
     if (draft.formData) {
+      const loadedCopyTo =
+        draft.formData.copyTo !== undefined
+          ? draft.formData.copyTo
+          : [...PERMANENT_COPY_TO];
+      const loadedSignatoryName =
+        draft.formData.signatoryName !== undefined
+          ? draft.formData.signatoryName
+          : PRINCIPAL_NAME;
+      const loadedSignatoryDesignation =
+        draft.formData.signatoryDesignation !== undefined
+          ? draft.formData.signatoryDesignation
+          : PRINCIPAL_DESIGNATION;
       setFormData({
         ...draft.formData,
-        signatoryName: PRINCIPAL_NAME,
-        signatoryDesignation: PRINCIPAL_DESIGNATION,
-        copyTo: [...PERMANENT_COPY_TO],
+        signatoryName: loadedSignatoryName,
+        signatoryDesignation: loadedSignatoryDesignation,
+        copyTo: loadedCopyTo,
       });
       syncNotesFromFormData(draft.formData.notes || []);
+      syncCopyToFromFormData(loadedCopyTo);
     }
     if (draft.tableData && draft.tableData.length > 0) {
-      setTableData(draft.tableData);
+      setResponsibilityGroups(groupDutyRows(draft.tableData));
+    } else {
+      setResponsibilityGroups([createBlankResponsibilityGroup()]);
     }
+    setManualNameRows({});
     setSavedNoticeId(draft.id);
     setShowDraftsModal(false);
     toast.success(`Loaded draft #${draft.id}: ${draft.subject || "Duty Chart"}`);
@@ -259,8 +288,10 @@ export const DutyChart: React.FC = () => {
       .then((res) => res.json())
       .then((data) => {
         setFormData(getBlankFormData(data.nextSerial || ""));
-        setTableData([getBlankTableRow(1)]);
+        setResponsibilityGroups([createBlankResponsibilityGroup()]);
+        setManualNameRows({});
         setNotesRaw("");
+        setCopyToRaw(PERMANENT_COPY_TO.join("\n"));
         setSavedNoticeId(null);
         if (Array.isArray(data.facultyList)) {
           setFacultyList(data.facultyList);
@@ -269,8 +300,10 @@ export const DutyChart: React.FC = () => {
       })
       .catch(() => {
         setFormData(getBlankFormData(""));
-        setTableData([getBlankTableRow(1)]);
+        setResponsibilityGroups([createBlankResponsibilityGroup()]);
+        setManualNameRows({});
         setNotesRaw("");
+        setCopyToRaw(PERMANENT_COPY_TO.join("\n"));
         setSavedNoticeId(null);
       })
       .finally(() => {
@@ -324,78 +357,169 @@ export const DutyChart: React.FC = () => {
     toast.success(`Removed column "${dateToRemove}"`);
   };
 
-  // Table row operations
-  const handleTableCellChange = (
-    index: number,
-    field: keyof DutyChartTableRow,
-    value: any
+  // Grouped Responsibility & Faculty operations
+  const handleGroupResponsibilityChange = (groupId: string, value: string) => {
+    setResponsibilityGroups((prev) =>
+      prev.map((g) => (g.id === groupId ? { ...g, responsibility: value } : g))
+    );
+  };
+
+  const handleFacultyFieldChange = (
+    groupId: string,
+    facultyId: string,
+    field: keyof Omit<FacultyAssignment, "id" | "dutyDates">,
+    value: string
   ) => {
-    setTableData((prev) =>
-      prev.map((row, i) => (i === index ? { ...row, [field]: value } : row))
+    setResponsibilityGroups((prev) =>
+      prev.map((g) =>
+        g.id === groupId
+          ? {
+              ...g,
+              faculty: g.faculty.map((f) =>
+                f.id === facultyId ? { ...f, [field]: value } : f
+              ),
+            }
+          : g
+      )
     );
   };
 
   // Autofill faculty details from admin database selection
-  const handleFacultySelect = (index: number, selectedName: string) => {
+  const handleFacultySelect = (
+    groupId: string,
+    facultyId: string,
+    selectedName: string
+  ) => {
     if (selectedName === "__custom__") {
-      setManualNameRows((prev) => ({ ...prev, [index]: true }));
+      setManualNameRows((prev) => ({ ...prev, [facultyId]: true }));
       return;
     }
     if (!selectedName) {
-      handleTableCellChange(index, "name", "");
+      handleFacultyFieldChange(groupId, facultyId, "name", "");
       return;
     }
     const faculty = facultyList.find((f) => f.name === selectedName);
     if (faculty) {
-      setTableData((prev) =>
-        prev.map((row, i) =>
-          i === index
+      setResponsibilityGroups((prev) =>
+        prev.map((g) =>
+          g.id === groupId
             ? {
-                ...row,
-                name: faculty.name,
-                designation: faculty.designation || row.designation,
-                department: faculty.department || row.department,
+                ...g,
+                faculty: g.faculty.map((f) =>
+                  f.id === facultyId
+                    ? {
+                        ...f,
+                        name: faculty.name,
+                        designation: faculty.designation || f.designation,
+                        department: faculty.department || f.department,
+                      }
+                    : f
+                ),
               }
-            : row
+            : g
         )
       );
       toast.success(`Autofilled details for ${faculty.name}`);
     } else {
-      handleTableCellChange(index, "name", selectedName);
+      handleFacultyFieldChange(groupId, facultyId, "name", selectedName);
     }
   };
 
-  const toggleDutyDate = (rowIndex: number, dateHeader: string) => {
-    setTableData((prev) =>
-      prev.map((row, i) => {
-        if (i !== rowIndex) return row;
-        const currentDates = row.dutyDates || {};
-        return {
-          ...row,
-          dutyDates: {
-            ...currentDates,
-            [dateHeader]: !currentDates[dateHeader],
-          },
-        };
-      })
+  const toggleDutyDate = (
+    groupId: string,
+    facultyId: string,
+    dateHeader: string
+  ) => {
+    setResponsibilityGroups((prev) =>
+      prev.map((g) =>
+        g.id === groupId
+          ? {
+              ...g,
+              faculty: g.faculty.map((f) => {
+                if (f.id !== facultyId) return f;
+                const currentDates = f.dutyDates || {};
+                return {
+                  ...f,
+                  dutyDates: {
+                    ...currentDates,
+                    [dateHeader]: !currentDates[dateHeader],
+                  },
+                };
+              }),
+            }
+          : g
+      )
     );
   };
 
-  const addRow = () => {
-    const newSrNo = tableData.length + 1;
-    const newRow = getBlankTableRow(newSrNo);
-    setTableData((prev) => [...prev, newRow]);
+  const addResponsibilityGroup = () => {
+    setResponsibilityGroups((prev) => [...prev, createBlankResponsibilityGroup()]);
   };
 
-  const removeRow = (index: number) => {
-    if (tableData.length <= 1) {
-      setTableData([getBlankTableRow(1)]);
+  const addFacultyToGroup = (groupId: string) => {
+    setResponsibilityGroups((prev) =>
+      prev.map((g) =>
+        g.id === groupId
+          ? { ...g, faculty: [...g.faculty, createBlankFaculty()] }
+          : g
+      )
+    );
+  };
+
+  const removeFacultyFromGroup = (groupId: string, facultyId: string) => {
+    const group = responsibilityGroups.find((g) => g.id === groupId);
+    if (!group || group.faculty.length <= 1) return;
+    const fac = group.faculty.find((f) => f.id === facultyId);
+    const hasData =
+      fac &&
+      (fac.name.trim() ||
+        fac.designation.trim() ||
+        fac.department.trim() ||
+        fac.reportingTime.trim() ||
+        fac.sign.trim());
+    if (
+      hasData &&
+      !window.confirm(
+        `Remove faculty "${fac?.name || "entry"}" from this responsibility?`
+      )
+    ) {
       return;
     }
-    setTableData((prev) => {
-      const filtered = prev.filter((_, i) => i !== index);
-      return filtered.map((r, i) => ({ ...r, srNo: i + 1 }));
-    });
+    setResponsibilityGroups((prev) =>
+      prev.map((g) =>
+        g.id === groupId
+          ? { ...g, faculty: g.faculty.filter((f) => f.id !== facultyId) }
+          : g
+      )
+    );
+  };
+
+  const removeResponsibilityGroup = (groupId: string) => {
+    const group = responsibilityGroups.find((g) => g.id === groupId);
+    const hasData =
+      group &&
+      (group.responsibility.trim() ||
+        group.faculty.some(
+          (f) =>
+            f.name.trim() ||
+            f.designation.trim() ||
+            f.department.trim() ||
+            f.reportingTime.trim()
+        ));
+    if (
+      hasData &&
+      !window.confirm(
+        "Remove this entire responsibility group and all assigned faculty?"
+      )
+    ) {
+      return;
+    }
+    if (responsibilityGroups.length <= 1) {
+      setResponsibilityGroups([createBlankResponsibilityGroup()]);
+      setManualNameRows({});
+      return;
+    }
+    setResponsibilityGroups((prev) => prev.filter((g) => g.id !== groupId));
   };
 
 
@@ -423,14 +547,16 @@ export const DutyChart: React.FC = () => {
     }
 
     setSaving(true);
-    // Flush notes before saving
+    // Flush notes and copyTo before saving
     const flushedNotes = notesRaw.split("\n").filter((l) => l.trim().length > 0);
+    const flushedCopyTo = copyToRaw
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0);
     const latestFormData = {
       ...formData,
       notes: flushedNotes,
-      signatoryName: PRINCIPAL_NAME,
-      signatoryDesignation: PRINCIPAL_DESIGNATION,
-      copyTo: [...PERMANENT_COPY_TO],
+      copyTo: flushedCopyTo,
     };
     setFormData(latestFormData);
     try {
@@ -466,13 +592,14 @@ export const DutyChart: React.FC = () => {
     }
   };
 
-  // Compute live formData with current notesRaw for the preview
+  // Compute live formData with current notesRaw & copyToRaw for the preview
   const previewFormData: DutyChartFormData = {
     ...formData,
     notes: notesRaw.split("\n").filter((l) => l.trim().length > 0),
-    signatoryName: PRINCIPAL_NAME,
-    signatoryDesignation: PRINCIPAL_DESIGNATION,
-    copyTo: [...PERMANENT_COPY_TO],
+    copyTo: copyToRaw
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0),
   };
 
   if (loading) {
@@ -794,10 +921,10 @@ export const DutyChart: React.FC = () => {
                 </h3>
                 <button
                   type="button"
-                  onClick={addRow}
+                  onClick={addResponsibilityGroup}
                   className="dc-btn dc-btn-primary dc-btn-sm"
                 >
-                  <Plus size={14} /> Add Row
+                  <Plus size={14} /> Add Responsibility
                 </button>
               </div>
 
@@ -814,7 +941,7 @@ export const DutyChart: React.FC = () => {
                     ))}
                     <col style={{ width: "70px" }} />{/* Sign */}
                     <col style={{ width: "260px" }} />
-                    <col style={{ width: "80px" }} />
+                    <col style={{ width: "110px" }} />
                   </colgroup>
                   <thead>
                     <tr>
@@ -830,167 +957,213 @@ export const DutyChart: React.FC = () => {
                       ))}
                       <th style={{ width: "70px", textAlign: "center" }}>Sign</th>
                       <th style={{ width: "260px", textAlign: "center" }}>Roles and Responsibilities</th>
-                      <th style={{ width: "80px", textAlign: "center" }}>Actions</th>
+                      <th style={{ width: "110px", textAlign: "center" }}>Actions</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {tableData.map((row, index) => (
-                      <tr key={index}>
-                        <td style={{ textAlign: "center", verticalAlign: "middle", fontWeight: "bold" }}>
-                          {row.srNo ?? index + 1}
-                        </td>
-                        <td style={{ textAlign: "center", verticalAlign: "middle" }}>
-                          {manualNameRows[index] ? (
-                            <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
-                              <input
-                                type="text"
-                                value={row.name}
-                                onChange={(e) =>
-                                  handleTableCellChange(index, "name", e.target.value)
-                                }
-                                className="dc-editor-input"
-                                style={{ textAlign: "center" }}
-                                placeholder="Enter Name"
-                                autoFocus
-                              />
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setManualNameRows((prev) => ({ ...prev, [index]: false }))
-                                }
-                                className="dc-btn dc-btn-secondary dc-btn-sm"
-                                style={{ padding: "2px 6px", fontSize: "11px", height: "26px", whiteSpace: "nowrap" }}
-                                title="Switch back to dropdown list"
-                              >
-                                List
-                              </button>
-                            </div>
-                          ) : (
-                            <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
-                              <select
-                                value={row.name}
-                                onChange={(e) => handleFacultySelect(index, e.target.value)}
-                                className="dc-editor-input dc-editor-select"
-                                style={{ textAlign: "left", fontSize: "12px", height: "28px", cursor: "pointer", width: "100%" }}
-                              >
-                                <option value="">-- Select Faculty / Staff --</option>
-                                {row.name && !facultyList.some((f) => f.name === row.name) && (
-                                  <option value={row.name}>{row.name} (Custom)</option>
-                                )}
-                                {facultyList.map((f) => (
-                                  <option key={f.id} value={f.name}>
-                                    {f.name} {f.department ? `(${f.department})` : ""}
-                                  </option>
-                                ))}
-                                <option value="__custom__">+ Type Custom Name...</option>
-                              </select>
-                            </div>
-                          )}
-                        </td>
-                        <td style={{ textAlign: "center", verticalAlign: "middle" }}>
-                          <input
-                            type="text"
-                            value={row.designation}
-                            onChange={(e) =>
-                              handleTableCellChange(index, "designation", e.target.value)
-                            }
-                            className="dc-editor-input"
-                            style={{ textAlign: "center" }}
-                            placeholder="Designation"
-                          />
-                        </td>
-                        <td style={{ textAlign: "center", verticalAlign: "middle" }}>
-                          <input
-                            type="text"
-                            value={row.department}
-                            onChange={(e) =>
-                              handleTableCellChange(index, "department", e.target.value)
-                            }
-                            className="dc-editor-input"
-                            style={{ textAlign: "center" }}
-                            placeholder="Dept"
-                          />
-                        </td>
-                        <td style={{ textAlign: "center", verticalAlign: "middle" }}>
-                          <input
-                            type="time"
-                            value={row.reportingTime}
-                            onChange={(e) =>
-                              handleTableCellChange(index, "reportingTime", e.target.value)
-                            }
-                            aria-label={`Reporting Time Row ${index + 1}`}
-                            className="dc-editor-input"
-                            style={{ textAlign: "center" }}
-                          />
-                        </td>
-
-                        {/* Event Date Duty Toggles */}
-                        {formData.eventDates.map((d) => {
-                          const isAssigned = row.dutyDates ? !!row.dutyDates[d] : false;
-                          return (
-                            <td key={d} style={{ textAlign: "center", verticalAlign: "middle" }}>
-                              <button
-                                type="button"
-                                onClick={() => toggleDutyDate(index, d)}
-                                style={{
-                                  width: "28px",
-                                  height: "26px",
-                                  borderRadius: "4px",
-                                  border: isAssigned ? "1px solid #16a34a" : "1px solid #cbd5e1",
-                                  background: isAssigned ? "#dcfce7" : "#ffffff",
-                                  color: isAssigned ? "#15803d" : "#94a3b8",
-                                  fontWeight: "bold",
-                                  cursor: "pointer",
-                                  fontSize: "13px",
-                                }}
-                                title={`Toggle duty mark for ${d}`}
-                              >
-                                {isAssigned ? "√" : "-"}
-                              </button>
+                  {responsibilityGroups.map((group, groupIndex) => (
+                    <tbody key={group.id}>
+                      {group.faculty.map((fac, facIdx) => (
+                        <tr key={fac.id}>
+                          {facIdx === 0 && (
+                            <td
+                              rowSpan={group.faculty.length}
+                              style={{ textAlign: "center", verticalAlign: "middle", fontWeight: "bold" }}
+                            >
+                              {groupIndex + 1}
                             </td>
-                          );
-                        })}
+                          )}
+                          <td style={{ textAlign: "center", verticalAlign: "middle" }}>
+                            {manualNameRows[fac.id] ? (
+                              <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+                                <input
+                                  type="text"
+                                  value={fac.name}
+                                  onChange={(e) =>
+                                    handleFacultyFieldChange(group.id, fac.id, "name", e.target.value)
+                                  }
+                                  className="dc-editor-input"
+                                  style={{ textAlign: "center" }}
+                                  placeholder="Enter Name"
+                                  autoFocus
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setManualNameRows((prev) => ({ ...prev, [fac.id]: false }))
+                                  }
+                                  className="dc-btn dc-btn-secondary dc-btn-sm"
+                                  style={{ padding: "2px 6px", fontSize: "11px", height: "26px", whiteSpace: "nowrap" }}
+                                  title="Switch back to dropdown list"
+                                >
+                                  List
+                                </button>
+                              </div>
+                            ) : (
+                              <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+                                <select
+                                  value={fac.name}
+                                  onChange={(e) =>
+                                    handleFacultySelect(group.id, fac.id, e.target.value)
+                                  }
+                                  className="dc-editor-input dc-editor-select"
+                                  style={{ textAlign: "left", fontSize: "12px", height: "28px", cursor: "pointer", width: "100%" }}
+                                >
+                                  <option value="">-- Select Faculty / Staff --</option>
+                                  {fac.name && !facultyList.some((f) => f.name === fac.name) && (
+                                    <option value={fac.name}>{fac.name} (Custom)</option>
+                                  )}
+                                  {facultyList.map((f) => (
+                                    <option key={f.id} value={f.name}>
+                                      {f.name} {f.department ? `(${f.department})` : ""}
+                                    </option>
+                                  ))}
+                                  <option value="__custom__">+ Type Custom Name...</option>
+                                </select>
+                              </div>
+                            )}
+                          </td>
+                          <td style={{ textAlign: "center", verticalAlign: "middle" }}>
+                            <input
+                              type="text"
+                              value={fac.designation}
+                              onChange={(e) =>
+                                handleFacultyFieldChange(group.id, fac.id, "designation", e.target.value)
+                              }
+                              className="dc-editor-input"
+                              style={{ textAlign: "center" }}
+                              placeholder="Designation"
+                            />
+                          </td>
+                          <td style={{ textAlign: "center", verticalAlign: "middle" }}>
+                            <input
+                              type="text"
+                              value={fac.department}
+                              onChange={(e) =>
+                                handleFacultyFieldChange(group.id, fac.id, "department", e.target.value)
+                              }
+                              className="dc-editor-input"
+                              style={{ textAlign: "center" }}
+                              placeholder="Dept"
+                            />
+                          </td>
+                          <td style={{ textAlign: "center", verticalAlign: "middle" }}>
+                            <input
+                              type="time"
+                              value={fac.reportingTime}
+                              onChange={(e) =>
+                                handleFacultyFieldChange(group.id, fac.id, "reportingTime", e.target.value)
+                              }
+                              aria-label={`Reporting Time Group ${groupIndex + 1} Faculty ${facIdx + 1}`}
+                              className="dc-editor-input"
+                              style={{ textAlign: "center" }}
+                            />
+                          </td>
 
-                        {/* Sign column */}
-                        <td style={{ textAlign: "center", verticalAlign: "middle" }}>
-                          <input
-                            type="text"
-                            value={row.sign ?? ""}
-                            onChange={(e) =>
-                              handleTableCellChange(index, "sign", e.target.value)
-                            }
-                            className="dc-editor-input"
-                            style={{ textAlign: "center" }}
-                            placeholder="Sign"
-                          />
-                        </td>
+                          {/* Event Date Duty Toggles */}
+                          {formData.eventDates.map((d) => {
+                            const isAssigned = fac.dutyDates ? !!fac.dutyDates[d] : false;
+                            return (
+                              <td key={d} style={{ textAlign: "center", verticalAlign: "middle" }}>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleDutyDate(group.id, fac.id, d)}
+                                  style={{
+                                    width: "28px",
+                                    height: "26px",
+                                    borderRadius: "4px",
+                                    border: isAssigned ? "1px solid #16a34a" : "1px solid #cbd5e1",
+                                    background: isAssigned ? "#dcfce7" : "#ffffff",
+                                    color: isAssigned ? "#15803d" : "#94a3b8",
+                                    fontWeight: "bold",
+                                    cursor: "pointer",
+                                    fontSize: "13px",
+                                  }}
+                                  title={`Toggle duty mark for ${d}`}
+                                >
+                                  {isAssigned ? "√" : "-"}
+                                </button>
+                              </td>
+                            );
+                          })}
 
-                        <td style={{ textAlign: "center", verticalAlign: "middle" }}>
-                          <textarea
-                            value={row.roles}
-                            onChange={(e) =>
-                              handleTableCellChange(index, "roles", e.target.value)
-                            }
-                            className="dc-editor-input"
-                            rows={2}
-                            style={{ textAlign: "center" }}
-                            placeholder="Roles & Responsibilities"
-                          />
-                        </td>
-                        <td style={{ textAlign: "center", verticalAlign: "middle" }}>
-                          <button
-                            type="button"
-                            onClick={() => removeRow(index)}
-                            className="dc-btn dc-btn-danger dc-btn-sm"
-                            style={{ padding: "4px 8px" }}
-                            title="Remove Row"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
+                          {/* Sign column */}
+                          <td style={{ textAlign: "center", verticalAlign: "middle" }}>
+                            <input
+                              type="text"
+                              value={fac.sign ?? ""}
+                              onChange={(e) =>
+                                handleFacultyFieldChange(group.id, fac.id, "sign", e.target.value)
+                              }
+                              className="dc-editor-input"
+                              style={{ textAlign: "center" }}
+                              placeholder="Sign"
+                            />
+                          </td>
+
+                          {facIdx === 0 && (
+                            <td
+                              rowSpan={group.faculty.length}
+                              style={{ textAlign: "center", verticalAlign: "middle" }}
+                            >
+                              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                                <textarea
+                                  value={group.responsibility}
+                                  onChange={(e) =>
+                                    handleGroupResponsibilityChange(group.id, e.target.value)
+                                  }
+                                  className="dc-editor-input"
+                                  rows={Math.max(2, group.faculty.length * 2)}
+                                  style={{ textAlign: "center" }}
+                                  placeholder="Roles & Responsibilities"
+                                />
+                                <div style={{ display: "flex", gap: "6px", justifyContent: "center", flexWrap: "wrap" }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => addFacultyToGroup(group.id)}
+                                    className="dc-btn dc-btn-secondary dc-btn-sm"
+                                    style={{ padding: "3px 8px", fontSize: "11px" }}
+                                    title="Add another faculty member to this responsibility"
+                                  >
+                                    <Plus size={12} /> Add Faculty
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => removeResponsibilityGroup(group.id)}
+                                    className="dc-btn dc-btn-danger dc-btn-sm"
+                                    style={{ padding: "3px 8px", fontSize: "11px" }}
+                                    title="Remove this responsibility group"
+                                  >
+                                    <Trash2 size={12} /> Remove Group
+                                  </button>
+                                </div>
+                              </div>
+                            </td>
+                          )}
+
+                          <td style={{ textAlign: "center", verticalAlign: "middle" }}>
+                            <button
+                              type="button"
+                              onClick={() => removeFacultyFromGroup(group.id, fac.id)}
+                              disabled={group.faculty.length <= 1}
+                              className="dc-btn dc-btn-danger dc-btn-sm"
+                              style={{
+                                padding: "4px 8px",
+                                opacity: group.faculty.length <= 1 ? 0.4 : 1,
+                                cursor: group.faculty.length <= 1 ? "not-allowed" : "pointer",
+                              }}
+                              title={
+                                group.faculty.length <= 1
+                                  ? "At least 1 faculty is required per responsibility (use Remove Group to delete)"
+                                  : "Remove Faculty"
+                              }
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  ))}
                 </table>
               </div>
             </div>
@@ -1001,76 +1174,63 @@ export const DutyChart: React.FC = () => {
                 <span style={blueDotStyle} />
                 Notes, Signatory &amp; Copy To
               </h3>
-              <div className="dc-grid-2">
-                <div className="dc-form-group">
-                  {/*
-                    Notes textarea uses its own raw state so Enter inserts newlines
-                    naturally. We flush to formData.notes only on blur.
-                  */}
-                  <TextField
-                    label="Note"
+              <div className="dc-notes-sig-grid">
+                <div className="dc-notes-sig-field">
+                  <label className="dc-notes-sig-label" htmlFor="dc-note-textarea">
+                    Note
+                  </label>
+                  <textarea
+                    id="dc-note-textarea"
                     value={notesRaw}
                     onChange={(e) => setNotesRaw(e.target.value)}
                     onBlur={handleNotesBlur}
-                    fullWidth
-                    multiline
-                    rows={3}
-                    size="small"
+                    placeholder="Enter notes (one per line)"
+                    className="dc-notes-sig-textarea"
                   />
                 </div>
 
-                <div className="dc-form-group">
-                  <label className="dc-form-label">Copy To (Permanent)</label>
-                  <div
-                    className="dc-input"
-                    style={{
-                      backgroundColor: "#f8fafc",
-                      color: "#0f172a",
-                      fontSize: "12px",
-                      lineHeight: "1.5",
-                      cursor: "default",
-                      userSelect: "none",
-                      height: "auto",
-                      padding: "8px 12px",
-                    }}
-                  >
-                    {PERMANENT_COPY_TO.map((entry) => (
-                      <div key={entry}>{entry}</div>
-                    ))}
-                  </div>
+                <div className="dc-notes-sig-field">
+                  <label className="dc-notes-sig-label" htmlFor="dc-copyto-textarea">
+                    Copy To
+                  </label>
+                  <textarea
+                    id="dc-copyto-textarea"
+                    value={copyToRaw}
+                    onChange={(e) => setCopyToRaw(e.target.value)}
+                    onBlur={handleCopyToBlur}
+                    placeholder="Enter recipients (one per line)"
+                    className="dc-notes-sig-textarea"
+                  />
                 </div>
-              </div>
 
-              <div className="dc-grid-2" style={{ marginTop: "12px" }}>
-                <div className="dc-form-group">
-                  <label className="dc-form-label">Principal / Signatory Name</label>
-                  <div
-                    className="dc-input"
-                    style={{
-                      backgroundColor: "#f8fafc",
-                      color: "#0f172a",
-                      fontWeight: 600,
-                      cursor: "default",
-                      userSelect: "none",
-                    }}
-                  >
-                    {PRINCIPAL_NAME}
-                  </div>
+                <div className="dc-notes-sig-field">
+                  <label className="dc-notes-sig-label" htmlFor="dc-signatory-name">
+                    Principal / Signatory Name
+                  </label>
+                  <input
+                    id="dc-signatory-name"
+                    type="text"
+                    name="signatoryName"
+                    value={formData.signatoryName}
+                    onChange={handleInputChange}
+                    placeholder="Enter Signatory Name"
+                    className="dc-notes-sig-input"
+                  />
                 </div>
-                <div className="dc-form-group">
-                  <label className="dc-form-label">Signatory Designation</label>
-                  <div
-                    className="dc-input"
-                    style={{
-                      backgroundColor: "#f8fafc",
-                      color: "#0f172a",
-                      fontWeight: 600,
-                      cursor: "default",
-                      userSelect: "none",
-                    }}
-                  >
-                    {PRINCIPAL_DESIGNATION}
-                  </div>
+
+                <div className="dc-notes-sig-field">
+                  <label className="dc-notes-sig-label" htmlFor="dc-signatory-designation">
+                    Signatory Designation
+                  </label>
+                  <input
+                    id="dc-signatory-designation"
+                    type="text"
+                    name="signatoryDesignation"
+                    value={formData.signatoryDesignation}
+                    onChange={handleInputChange}
+                    placeholder="Enter Signatory Designation"
+                    className="dc-notes-sig-input"
+                  />
                 </div>
               </div>
             </div>
@@ -1106,6 +1266,7 @@ export const DutyChart: React.FC = () => {
             <DutyChartPreview
               formData={previewFormData}
               tableData={tableData}
+              responsibilityGroups={responsibilityGroups}
               ref={contentRef}
             />
           </LiveInstitutionalPreview>

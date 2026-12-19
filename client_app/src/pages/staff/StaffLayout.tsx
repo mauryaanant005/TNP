@@ -60,7 +60,9 @@ const StaffLayout = () => {
           <Typography variant="h3" gutterBottom>
             <u>Staff</u>
           </Typography>
-          <Outlet />
+          <div className="staff-content-surface">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import { useReactToPrint } from "react-to-print";
-import { Plus, Trash2, RotateCcw, FolderOpen } from "lucide-react";
+import { Plus, Trash2, RotateCcw, FolderOpen, ChevronDown, ChevronUp } from "lucide-react";
 import { Button, Grid, TextField } from "@mui/material";
 import toast from "react-hot-toast";
 import "@/pages/DutyChart.css";
@@ -14,37 +14,16 @@ import LiveInstitutionalPreview, {
 import { api } from "@/lib/api";
 import { getCookie } from "@/utils";
 
-export interface InfraTableRow {
-  particulars: string;
-  requirements: string;
-  remarks: string;
-}
+import {
+  InfraFormData,
+  InfraTableRow,
+  INFRA_DEFAULT_TABLE_ROWS,
+  getInfraAdditionalDefaults,
+  getInitialInfraFormData,
+  normalizeLoadedInfraFormData,
+} from "./infraDefaults";
 
-export interface InfraFormData {
-  refNo: string;
-  date: string;
-  toName: string;
-  toDesignation: string;
-  toInstitution: string;
-  toCity: string;
-  toPin: string;
-  senderName: string;
-  senderDesignation: string;
-  senderInstitution: string;
-  senderCity: string;
-  senderPin: string;
-  subject: string;
-  salutation: string;
-  introParagraph: string;
-  note: string;
-  closingParagraph: string;
-  thankingLine: string;
-  regardsLine: string;
-  signatoryName: string;
-  signatoryDesignation: string;
-  copyTo: string;
-  tableRows: InfraTableRow[];
-}
+export type { InfraFormData, InfraTableRow };
 
 export interface InfraDraftItem {
   id: string;
@@ -61,41 +40,6 @@ const emptyRow = (): InfraTableRow => ({
   remarks: "",
 });
 
-const defaultTableRows: InfraTableRow[] = [
-  { particulars: "Infrastructure", requirements: "", remarks: "" },
-  { particulars: "Human Resource", requirements: "", remarks: "" },
-  { particulars: "ICT", requirements: "", remarks: "" },
-  { particulars: "Maintenance", requirements: "", remarks: "" },
-];
-
-const getInitialFormData = (): InfraFormData => ({
-  refNo: `TCET/ T&P/IB/        /${new Date().getFullYear()}.`,
-  date: new Date().toISOString().split("T")[0],
-  toName: "The Principal",
-  toDesignation: "",
-  toInstitution: "TCET",
-  toCity: "Kandivali East",
-  toPin: "Mumbai – 400101",
-  senderName: "Dr. Zahir Aalam",
-  senderDesignation: "Dean (TP&IL)",
-  senderInstitution: "TCET",
-  senderCity: "Kandivali East",
-  senderPin: "Mumbai – 400101",
-  subject: "",
-  salutation: "Respected Sir,",
-  introParagraph: "",
-  note: "",
-  closingParagraph:
-    "Please advise to the respective department about the necessary arrangements mentioned above for the smooth conduction of the Program.",
-  thankingLine: "Thanking you.",
-  regardsLine: "Yours Sincerely,",
-  signatoryName: "Dr. Zahir Aalam",
-  signatoryDesignation: "Dean (TP&IL)",
-  copyTo:
-    "Principal / Vice-Principal / All Deans / HODs / Section in charges / Librarian / Mr. Binay Vyas",
-  tableRows: defaultTableRows.map((r) => ({ ...r })),
-});
-
 const InfrastructureBooking = () => {
   const contentRef = useRef<HTMLDivElement>(null);
   const reactPrintFn = useReactToPrint({
@@ -104,9 +48,10 @@ const InfrastructureBooking = () => {
   });
 
   // User-input fields are blank by default; official institutional content is automatically populated
-  const [formData, setFormData] = useState<InfraFormData>(getInitialFormData);
+  const [formData, setFormData] = useState<InfraFormData>(getInitialInfraFormData);
   const [saving, setSaving] = useState(false);
   const [showDraftsModal, setShowDraftsModal] = useState(false);
+  const [additionalOpen, setAdditionalOpen] = useState(false);
 
   // Fetch or generate a default refNo on mount
   useEffect(() => {
@@ -125,8 +70,16 @@ const InfrastructureBooking = () => {
   }, []);
 
   const handleResetForm = () => {
-    setFormData(getInitialFormData());
+    setFormData(getInitialInfraFormData());
     toast.success("Infrastructure form reset to clean state");
+  };
+
+  const handleRestoreAdditionalDefaults = () => {
+    setFormData((prev) => ({
+      ...prev,
+      ...getInfraAdditionalDefaults(),
+    }));
+    toast.success("Additional notice details restored to defaults");
   };
 
   const handleSaveDraft = async () => {
@@ -177,19 +130,21 @@ const InfrastructureBooking = () => {
       const d = res.data;
       const storedForm = d?.custom_data?.formData;
       if (storedForm) {
-        setFormData(storedForm);
+        setFormData(normalizeLoadedInfraFormData(storedForm));
       } else {
-        setFormData((prev) => ({
-          ...prev,
-          refNo: d.sr_no || prev.refNo,
-          date: d.date || prev.date,
-          subject: d.subject || "",
-          toName: d.to || prev.toName,
-          introParagraph: d.intro || "",
-          note: d.note || "",
-          signatoryName: d.from_field || prev.signatoryName,
-          signatoryDesignation: d.from_designation || prev.signatoryDesignation,
-        }));
+        setFormData((prev) =>
+          normalizeLoadedInfraFormData({
+            ...prev,
+            refNo: d.sr_no || prev.refNo,
+            date: d.date || prev.date,
+            subject: d.subject || "",
+            toName: d.to ?? prev.toName,
+            introParagraph: d.intro || "",
+            note: d.note || "",
+            signatoryName: d.from_field ?? prev.signatoryName,
+            signatoryDesignation: d.from_designation ?? prev.signatoryDesignation,
+          })
+        );
       }
       setShowDraftsModal(false);
       toast.success(`Loaded draft: ${d.subject || "Infrastructure Notice"}`);
@@ -243,7 +198,7 @@ const InfrastructureBooking = () => {
   const resetTable = () => {
     setFormData((prev) => ({
       ...prev,
-      tableRows: defaultTableRows.map((r) => ({ ...r })),
+      tableRows: INFRA_DEFAULT_TABLE_ROWS.map((r) => ({ ...r })),
     }));
   };
 
@@ -475,53 +430,98 @@ const InfrastructureBooking = () => {
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: "10px",
                       marginBottom: "12px",
                     }}
                   >
-                    <h3 style={sectionTitleStyle}>
+                    <h3 style={{ ...sectionTitleStyle, margin: 0 }}>
                       <span style={blueDotStyle} />
                       Infrastructure Booking Requirements Table
                     </h3>
-                    <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "10px",
+                        alignItems: "center",
+                        flexShrink: 0,
+                        marginLeft: "auto",
+                      }}
+                    >
                       <button
                         type="button"
                         onClick={resetTable}
-                        className="dc-btn dc-btn-secondary dc-btn-sm"
+                        className="dc-btn dc-btn-secondary"
                         title="Reset table to default rows"
+                        style={{
+                          height: "40px",
+                          padding: "0 14px",
+                          whiteSpace: "nowrap",
+                          flexShrink: 0,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                        }}
                       >
-                        <RotateCcw size={13} /> Reset
+                        <RotateCcw size={18} /> Reset
                       </button>
                       <button
                         type="button"
                         onClick={addRow}
-                        className="dc-btn dc-btn-primary dc-btn-sm"
+                        className="dc-btn dc-btn-primary"
+                        style={{
+                          height: "40px",
+                          padding: "0 14px",
+                          whiteSpace: "nowrap",
+                          flexShrink: 0,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                        }}
                       >
-                        <Plus size={14} /> Add Row
+                        <Plus size={18} /> Add Row
                       </button>
                     </div>
                   </div>
 
-                  <div className="dc-table-editor-wrapper">
-                    <table className="dc-editor-table" style={{ width: "100%", tableLayout: "fixed" }}>
+                  <div className="dc-table-editor-wrapper" style={{ overflowX: "auto" }}>
+                    <table
+                      className="dc-editor-table infra-req-table"
+                      style={{ width: "100%", tableLayout: "fixed", boxSizing: "border-box" }}
+                    >
                       <colgroup>
-                        <col style={{ width: "22%" }} />
-                        <col style={{ width: "46%" }} />
-                        <col style={{ width: "26%" }} />
-                        <col style={{ width: "6%" }} />
+                        <col style={{ width: "calc((100% - 46px) * 0.25)" }} />
+                        <col style={{ width: "calc((100% - 46px) * 0.45)" }} />
+                        <col style={{ width: "calc((100% - 46px) * 0.30)" }} />
+                        <col style={{ width: "46px" }} />
                       </colgroup>
                       <thead>
                         <tr>
-                          <th style={{ width: "22%", textAlign: "center", color: "#000000" }}>
+                          <th style={{ textAlign: "center", color: "#000000" }}>
                             Particulars
                           </th>
-                          <th style={{ width: "46%", textAlign: "center", color: "#000000" }}>
+                          <th style={{ textAlign: "center", color: "#000000" }}>
                             Requirements
                           </th>
-                          <th style={{ width: "26%", textAlign: "center", color: "#000000" }}>
+                          <th style={{ textAlign: "center", color: "#000000" }}>
                             Remark
                           </th>
-                          <th style={{ width: "6%", textAlign: "center", color: "#000000" }}>
-                            Actions
+                          <th aria-label="Delete row" style={{ textAlign: "center" }}>
+                            <span
+                              style={{
+                                position: "absolute",
+                                width: "1px",
+                                height: "1px",
+                                padding: 0,
+                                margin: "-1px",
+                                overflow: "hidden",
+                                clip: "rect(0, 0, 0, 0)",
+                                whiteSpace: "nowrap",
+                                border: 0,
+                              }}
+                            >
+                              Delete Row
+                            </span>
                           </th>
                         </tr>
                       </thead>
@@ -529,8 +529,7 @@ const InfrastructureBooking = () => {
                         {formData.tableRows.map((row, index) => (
                           <tr key={index}>
                             <td style={{ verticalAlign: "middle", textAlign: "center", color: "#000000" }}>
-                              <input
-                                type="text"
+                              <textarea
                                 value={row.particulars}
                                 onChange={(e) =>
                                   handleTableRowChange(
@@ -539,14 +538,20 @@ const InfrastructureBooking = () => {
                                     e.target.value
                                   )
                                 }
+                                rows={2}
                                 placeholder="Particulars"
-                                className="dc-editor-input"
+                                className="dc-textarea"
                                 style={{
                                   width: "100%",
+                                  minWidth: 0,
                                   boxSizing: "border-box",
+                                  display: "block",
+                                  minHeight: "56px",
+                                  fontSize: "13px",
                                   fontWeight: 600,
                                   color: "#000000",
                                   textAlign: "center",
+                                  lineHeight: 1.35,
                                 }}
                               />
                             </td>
@@ -565,6 +570,7 @@ const InfrastructureBooking = () => {
                                 className="dc-textarea"
                                 style={{
                                   width: "100%",
+                                  minWidth: 0,
                                   boxSizing: "border-box",
                                   display: "block",
                                   minHeight: "56px",
@@ -589,6 +595,7 @@ const InfrastructureBooking = () => {
                                 className="dc-textarea"
                                 style={{
                                   width: "100%",
+                                  minWidth: 0,
                                   boxSizing: "border-box",
                                   display: "block",
                                   minHeight: "56px",
@@ -602,17 +609,18 @@ const InfrastructureBooking = () => {
                               style={{
                                 textAlign: "center",
                                 verticalAlign: "middle",
+                                padding: "4px",
                               }}
                             >
                               <button
                                 type="button"
                                 onClick={() => removeRow(index)}
                                 disabled={formData.tableRows.length <= 1}
-                                className="dc-btn dc-btn-danger dc-btn-sm"
-                                style={{ padding: "4px 8px" }}
-                                title="Remove Row"
+                                className="infra-delete-row-btn"
+                                title="Delete Row"
+                                aria-label="Delete Row"
                               >
-                                <Trash2 size={13} />
+                                <Trash2 size={18} />
                               </button>
                             </td>
                           </tr>
@@ -640,6 +648,340 @@ const InfrastructureBooking = () => {
                       size="small"
                     />
                   </div>
+                </div>
+
+                {/* Section: Additional Notice Details (Collapsible, collapsed by default) */}
+                <div
+                  style={{
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "8px",
+                    backgroundColor: "#ffffff",
+                    overflow: "hidden",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setAdditionalOpen((prev) => !prev)}
+                    aria-expanded={additionalOpen}
+                    style={{
+                      width: "100%",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      padding: "12px 14px",
+                      background: "#f8fafc",
+                      border: "none",
+                      cursor: "pointer",
+                      textAlign: "left",
+                    }}
+                  >
+                    <span
+                      style={{
+                        ...sectionTitleStyle,
+                        margin: 0,
+                      }}
+                    >
+                      <span style={blueDotStyle} />
+                      Additional Notice Details
+                    </span>
+                    {additionalOpen ? (
+                      <ChevronUp size={18} color="#475569" />
+                    ) : (
+                      <ChevronDown size={18} color="#475569" />
+                    )}
+                  </button>
+
+                  {additionalOpen && (
+                    <div
+                      style={{
+                        padding: "16px",
+                        borderTop: "1px solid #e2e8f0",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "20px",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: "12px",
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <span style={{ fontSize: "12px", color: "#64748b" }}>
+                          Pre-filled institutional correspondence details. Edit any field to update this notice.
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outlined"
+                          size="small"
+                          startIcon={<RotateCcw size={13} />}
+                          onClick={handleRestoreAdditionalDefaults}
+                          sx={{
+                            textTransform: "none",
+                            borderRadius: 1.5,
+                            fontSize: "12px",
+                          }}
+                        >
+                          Restore Defaults
+                        </Button>
+                      </div>
+
+                      {/* Subsection 1: Recipient Details */}
+                      <div>
+                        <h4
+                          style={{
+                            margin: "0 0 12px 0",
+                            fontSize: "13px",
+                            fontWeight: 700,
+                            color: "#1e3a8a",
+                          }}
+                        >
+                          Recipient Details
+                        </h4>
+                        <Grid container spacing={2}>
+                          <Grid item xs={12} sm={6}>
+                            <TextField
+                              label="Recipient Name / Title"
+                              name="toName"
+                              value={formData.toName}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12} sm={6}>
+                            <TextField
+                              label="Institution Name"
+                              name="toInstitution"
+                              value={formData.toInstitution}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12} sm={6}>
+                            <TextField
+                              label="Address Line 1"
+                              name="toAddressLine1"
+                              value={formData.toAddressLine1}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12} sm={6}>
+                            <TextField
+                              label="Address Line 2"
+                              name="toAddressLine2"
+                              value={formData.toAddressLine2}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12} sm={6}>
+                            <TextField
+                              label="City"
+                              name="toCity"
+                              value={formData.toCity}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12} sm={6}>
+                            <TextField
+                              label="PIN Code"
+                              name="toPin"
+                              value={formData.toPin}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                        </Grid>
+                      </div>
+
+                      {/* Subsection 2: Sender Details */}
+                      <div>
+                        <h4
+                          style={{
+                            margin: "0 0 12px 0",
+                            fontSize: "13px",
+                            fontWeight: 700,
+                            color: "#1e3a8a",
+                          }}
+                        >
+                          Sender Details
+                        </h4>
+                        <Grid container spacing={2}>
+                          <Grid item xs={12} sm={6}>
+                            <TextField
+                              label="Sender Name"
+                              name="senderName"
+                              value={formData.senderName}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12} sm={6}>
+                            <TextField
+                              label="Designation"
+                              name="senderDesignation"
+                              value={formData.senderDesignation}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12} sm={6}>
+                            <TextField
+                              label="Institution Name"
+                              name="senderInstitution"
+                              value={formData.senderInstitution}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12} sm={6}>
+                            <TextField
+                              label="Address Line 1"
+                              name="senderAddressLine1"
+                              value={formData.senderAddressLine1}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12} sm={6}>
+                            <TextField
+                              label="Address Line 2"
+                              name="senderAddressLine2"
+                              value={formData.senderAddressLine2}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12} sm={6}>
+                            <TextField
+                              label="City"
+                              name="senderCity"
+                              value={formData.senderCity}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12} sm={6}>
+                            <TextField
+                              label="PIN Code"
+                              name="senderPin"
+                              value={formData.senderPin}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                        </Grid>
+                      </div>
+
+                      {/* Subsection 3: Salutation & Closing */}
+                      <div>
+                        <h4
+                          style={{
+                            margin: "0 0 12px 0",
+                            fontSize: "13px",
+                            fontWeight: 700,
+                            color: "#1e3a8a",
+                          }}
+                        >
+                          Salutation &amp; Closing
+                        </h4>
+                        <Grid container spacing={2}>
+                          <Grid item xs={12} sm={6}>
+                            <TextField
+                              label="Salutation"
+                              name="salutation"
+                              value={formData.salutation}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12} sm={6}>
+                            <TextField
+                              label="Thank You Text"
+                              name="thankingLine"
+                              value={formData.thankingLine}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12}>
+                            <TextField
+                              label="Closing Paragraph"
+                              name="closingParagraph"
+                              value={formData.closingParagraph}
+                              onChange={handleInputChange}
+                              fullWidth
+                              multiline
+                              rows={3}
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12} sm={4}>
+                            <TextField
+                              label="Complimentary Closing"
+                              name="regardsLine"
+                              value={formData.regardsLine}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12} sm={4}>
+                            <TextField
+                              label="Signatory Name"
+                              name="signatoryName"
+                              value={formData.signatoryName}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12} sm={4}>
+                            <TextField
+                              label="Signatory Designation"
+                              name="signatoryDesignation"
+                              value={formData.signatoryDesignation}
+                              onChange={handleInputChange}
+                              fullWidth
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12}>
+                            <TextField
+                              label="Copy To"
+                              name="copyTo"
+                              value={formData.copyTo}
+                              onChange={handleInputChange}
+                              fullWidth
+                              multiline
+                              rows={2}
+                              size="small"
+                            />
+                          </Grid>
+                        </Grid>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Quality / Missing Info Alerts */}
