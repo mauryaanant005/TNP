@@ -1,0 +1,10 @@
+Thakur College of Engineering & Technology — Training & Placement Portal
+Security Notification
+
+Hello {{ full_name|default:"User" }},
+
+{{ message_body }}
+
+All active sessions have been signed out for your protection. Please sign in again with your updated credentials.
+
+If you did not authorise this change, contact the TCET Training & Placement Office immediately.

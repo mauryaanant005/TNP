@@ -2,7 +2,7 @@ import React from "react";
 import { Link } from "react-router";
 import { Box, Typography, IconButton } from "@mui/material";
 import { styled } from "@mui/system";
-import { logout, redirectToProfile } from "@/utils";
+import { logout } from "@/utils";
 import { SERVER_URL } from "@/constant";
 import LogoIcon from "@/assets/img/logo.png";
 import UserProfileIcon from "@/assets/img/user_profile_new.png";
@@ -39,7 +39,7 @@ const Sidebar = () => {
       </Menu>
 
       <BottomMenu>
-        <IconButton component={Link} to="/profile" onClick={redirectToProfile}>
+        <IconButton component={Link} to="/training_officer/profile" title="Profile">
           <ProfileIcon src={UserProfileIcon} alt="Profile" />
         </IconButton>
         <IconButton component="button" onClick={handleLogout}>

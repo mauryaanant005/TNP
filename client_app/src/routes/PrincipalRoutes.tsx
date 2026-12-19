@@ -5,6 +5,7 @@ import PrincipalLayout from "../pages/principal/PrincipalLayout";
 import TrainingStats from "../pages/training_officer/TrainingStats";
 import { PlacementDashboard } from "../pages/placement_officer";
 import InternshipStats from "../pages/internship_officer/Stats";
+import MyProfile from "../components/MyProfile";
 
 const PrincipalRoutes = () => {
   return (
@@ -16,6 +17,7 @@ const PrincipalRoutes = () => {
           element={<PlacementDashboard showLegacyLink={false} />}
         />
         <Route path="internship" element={<InternshipStats />} />
+        <Route path="profile" element={<MyProfile />} />
       </Route>
     </Route>
   );

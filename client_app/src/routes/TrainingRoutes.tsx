@@ -4,6 +4,7 @@ import { ROLE_GROUPS } from "../lib/roles";
 import TrainingLayout from "../pages/training_officer/TrainingLayout";
 import TrainingStats from "../pages/training_officer/TrainingStats";
 import TrainingNotice from "../pages/training_officer/TrainingNotice";
+import MyProfile from "../components/MyProfile";
 
 const TrainingRoutes = () => {
   return (
@@ -11,6 +12,7 @@ const TrainingRoutes = () => {
       <Route path="/training_officer" element={<TrainingLayout />}>
         <Route index element={<TrainingStats />} />
         <Route path="notice" element={<TrainingNotice />} />
+        <Route path="profile" element={<MyProfile />} />
       </Route>
     </Route>
   );

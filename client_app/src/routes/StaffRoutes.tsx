@@ -15,6 +15,7 @@ import InternshipRegistration from "../pages/student/InternshipRegistration";
 import BatchCategorizer from "../pages/staff/update-category-form";
 import DutyChartPage from "../pages/staff/DutyChartPage";
 import ReportManagement from "../pages/staff/ReportManagement";
+import MyProfile from "../components/MyProfile";
 
 const StaffRoutes = () => {
   return (
@@ -47,6 +48,7 @@ const StaffRoutes = () => {
         <Route path="student-management" element={<StudentManager />} />
         <Route path="internship/verify" element={<InternShipVerify />} />
         <Route path="batch-categorize" element={<BatchCategorizer />} />
+        <Route path="profile" element={<MyProfile />} />
       </Route>
     </Route>
   );

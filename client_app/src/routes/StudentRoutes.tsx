@@ -11,6 +11,7 @@ import Resume from "../pages/student/resume";
 import ResumePreview from "../pages/student/resume-preview";
 import PlacementCard from "../pages/student/placement-card";
 import StudentTrainingPerformance from "../pages/student/StudentTrainingPerformance";
+import MyProfile from "../components/MyProfile";
 
 const StudentRoutes = () => {
   return (
@@ -34,6 +35,7 @@ const StudentRoutes = () => {
           element={<InternshipRegistration />}
         />
         <Route path="internships" element={<StudentInternships />} />
+        <Route path="profile" element={<MyProfile />} />
       </Route>
       {/* Outside the layout, but still student-only - it was previously the
           one student page reachable by any signed-in user. */}

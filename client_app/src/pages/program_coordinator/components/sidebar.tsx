@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router";
 import { Box, Typography, IconButton, Divider } from "@mui/material";
 import { styled } from "@mui/material/styles";
 import { MessageCircle, Users, BarChart3, Calendar, Upload, AlertCircle, ArrowLeft, Building2 } from "lucide-react";
-import { logout, redirectToProfile } from "@/utils";
+import { logout } from "@/utils";
 import { SERVER_URL } from "@/constant";
 import { useAtomValue } from "jotai";
 import { authAtom } from "@/authAtom";
@@ -127,10 +127,8 @@ const Sidebar = () => {
         <Divider sx={{ marginBottom: "16px", opacity: 0.6 }} />
         <BottomMenu>
           <ActionButton
-
             component={Link}
-            to="/profile"
-            onClick={redirectToProfile}
+            to="/program_coordinator/profile"
             title="Profile"
           >
             <ProfileIcon src={ProfileUserIcon} alt="Profile" />

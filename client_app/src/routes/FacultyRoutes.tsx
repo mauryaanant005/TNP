@@ -4,6 +4,7 @@ import { ROLE_GROUPS } from "../lib/roles";
 import FacultyLayout from "../pages/faculty_coordinator/FacultyLayout";
 import FacultyHome from "../pages/faculty_coordinator/FacultyHome";
 import FacultyTablePage from "../pages/faculty_coordinator/FacultyAttendanceTable";
+import MyProfile from "../components/MyProfile";
 
 const FacultyRoutes = () => {
   return (
@@ -11,6 +12,7 @@ const FacultyRoutes = () => {
       <Route path="/faculty_coordinator" element={<FacultyLayout />}>
         <Route index element={<FacultyHome />} />
         <Route path="attendance" element={<FacultyTablePage />} />
+        <Route path="profile" element={<MyProfile />} />
       </Route>
     </Route>
   );

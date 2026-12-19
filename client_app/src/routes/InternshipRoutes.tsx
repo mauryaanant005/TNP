@@ -8,6 +8,7 @@ import InternShipVerify from "../pages/internship_officer/InternShipVerify";
 import InternshipStats from "../pages/internship_officer/Stats";
 import OnePageReport from "../pages/internship_officer/OnePageReport";
 import InternshipReport from "../pages/internship_officer/internship_report";
+import MyProfile from "../components/MyProfile";
 
 const InternshipRoutes = () => {
   return (
@@ -19,6 +20,7 @@ const InternshipRoutes = () => {
         <Route path="verify" element={<InternShipVerify />} />
         <Route path="report" element={<OnePageReport />} />
         <Route path="internship-reports" element={<InternshipReport />} />
+        <Route path="profile" element={<MyProfile />} />
       </Route>
     </Route>
   );
