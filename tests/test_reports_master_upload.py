@@ -477,6 +477,12 @@ def test_generate_report_from_portal_db_with_unoffered_drive_string_notice_date_
     assert in_proc["pct_age"] == "In Process"
 
 
+_HAS_2027_SEED = (
+    Path(__file__).resolve().parents[1] / "reports" / "management" / "commands" / "seed_report_2027.py"
+).exists()
+
+
+@pytest.mark.skipif(not _HAS_2027_SEED, reason="Local 2027 seed script not checked into repo")
 def test_seed_report_2027_populates_all_sheets():
     from django.core.management import call_command
     from reports.models import PlacementReport
@@ -502,6 +508,7 @@ def test_seed_report_2027_populates_all_sheets():
     assert report.admitted_final_year == 130
 
 
+@pytest.mark.skipif(not _HAS_2027_SEED, reason="Local 2027 seed script not checked into repo")
 def test_generate_report_from_portal_db_preserves_populated_report_when_portal_empty(api_client, make_user):
     from django.core.management import call_command
 

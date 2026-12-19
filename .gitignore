@@ -134,3 +134,15 @@ staticfiles/*
 local_data/
 # Local curl/session scratch files - can contain a live sessionid
 cookies.txt
+
+# Local seed scripts and static data fixtures (kept locally, excluded from GitHub repo)
+seed_dummy_students.py
+seed_placement_opportunities.py
+seed_staff_users.py
+dataimport/management/commands/seed_synthetic_activity.py
+dataimport/management/commands/seed_training_attendance.py
+institution/management/commands/seed_institution.py
+reports/fixtures/
+reports/management/commands/seed_report_2025.py
+reports/management/commands/seed_report_2027.py
+static/Data/*.json
