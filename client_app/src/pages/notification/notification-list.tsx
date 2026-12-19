@@ -112,7 +112,14 @@ const NotificationList = () => {
     isLoading,
     isError,
   } = useQuery({
-    queryKey: ["notifications", activeTab, selectedCategory, readFilter],
+    queryKey: [
+      "notifications",
+      authUser?.email || "",
+      authUser?.role || "",
+      activeTab,
+      selectedCategory,
+      readFilter,
+    ],
     queryFn: () => fetchNotifications(activeTab, selectedCategory, readFilter),
   });
 

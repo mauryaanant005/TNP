@@ -105,8 +105,6 @@ def test_read_time_targeting_matches_the_old_write_time_query(
             "id", flat=True
         )
     )
-    # The old code added the creator unconditionally after resolving.
-    old.add(creator.id)
 
     new = {
         user.id
@@ -190,12 +188,51 @@ def test_year_targeting(population):
     assert notification not in visible_to(population["it_te"])
 
 
-def test_creator_always_sees_their_own_notification(population):
-    """Even when the audience excludes them entirely."""
-    creator = population["placement_officer"]
-    notification = _make("all_students", creator)
+def test_creator_can_still_access_own_sent_notification_without_polluting_inbox(population, api_client):
+    """Student-targeted notifications sent by staff or department_coordinator stay out of Inbox
+    (and unread counts) unless they also match the sender's role, while ?sent=true and detail access work."""
+    staff_creator = population["staff"]
+    coord_user = factories.UserFactory(role="department_coordinator")
+    factories.FacultyResponsibilityFactory(user=coord_user, department="IT")
 
-    assert notification in visible_to(creator)
+    # 1. Staff creates notification only for students
+    n_staff = _make("all_students", staff_creator)
+    assert n_staff not in visible_to(staff_creator)
+    assert n_staff in visible_to(staff_creator, include_created=True)
+
+    # 2. Department coordinator creates notification only for IT students -> never appears in staff Inbox
+    n_coord = _make("department_students", coord_user, departments=["IT"])
+    assert n_coord not in visible_to(staff_creator)
+    assert n_coord not in visible_to(coord_user)
+    assert n_coord in visible_to(population["it_be"])
+    assert n_coord not in visible_to(population["cmpn_be"])
+
+    # 3. API Inbox, Unread Count, Sent tab, and Detail access behave consistently for staff
+    api_client.force_login(staff_creator)
+    inbox_res = api_client.get("/api/notifications/")
+    assert inbox_res.status_code == 200
+    inbox_data = inbox_res.json()
+    inbox_items = inbox_data.get("results", inbox_data) if isinstance(inbox_data, dict) else inbox_data
+    inbox_ids = {item["id"] for item in inbox_items}
+    assert n_staff.id not in inbox_ids
+    assert n_coord.id not in inbox_ids
+
+    unread_res = api_client.get("/api/notifications/unread-count/")
+    assert unread_res.status_code == 200
+    assert unread_res.json()["unread_count"] == 0
+
+    sent_res = api_client.get("/api/notifications/?sent=true")
+    assert sent_res.status_code == 200
+    sent_data = sent_res.json()
+    sent_items = sent_data.get("results", sent_data) if isinstance(sent_data, dict) else sent_data
+    assert [item["id"] for item in sent_items] == [n_staff.id]
+
+    detail_res = api_client.get(f"/api/notifications/{n_staff.id}/")
+    assert detail_res.status_code == 200
+
+    # Staff broadcast for all_staff DOES appear in Staff's Inbox
+    n_all_staff = _make("all_staff", staff_creator)
+    assert n_all_staff in visible_to(staff_creator)
 
 
 def test_unrelated_roles_do_not_see_a_student_broadcast(population):

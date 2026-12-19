@@ -431,8 +431,6 @@ class NotificationListCreate(generics.ListCreateAPIView):
                     target_audience, departments, academic_years, user
                 ).values_list("id", flat=True)
             )
-            if user.id not in recipient_ids:
-                recipient_ids.append(user.id)
 
             logger.info(
                 "Notification %s created by user %s — %d recipients for audience '%s' "
@@ -442,9 +440,9 @@ class NotificationListCreate(generics.ListCreateAPIView):
                 len(recipient_ids),
                 target_audience,
             )
-            if len(recipient_ids) <= 1:
+            if not recipient_ids:
                 logger.warning(
-                    "Notification %s reaches only its creator (audience=%s, depts=%s, years=%s)",
+                    "Notification %s reaches 0 recipients (audience=%s, depts=%s, years=%s)",
                     notification.id,
                     target_audience,
                     departments,
@@ -488,10 +486,15 @@ class NotificationDetail(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
+        user = self.request.user
+        base = (
+            Notification.objects.all()
+            if (user.is_superuser or getattr(user, "role", None) == "system_admin")
+            else visible_to(user, include_created=True)
+        )
         return (
-            visible_to(self.request.user)
-            .select_related("creator")
-            .prefetch_related(_reads_by(self.request.user))
+            base.select_related("creator")
+            .prefetch_related(_reads_by(user))
         )
 
     @staticmethod
@@ -510,11 +513,12 @@ class NotificationDetail(generics.RetrieveUpdateDestroyAPIView):
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
 
-        # Mark as read (idempotent — unique_together prevents duplicates)
-        NotificationRead.objects.get_or_create(
-            notification=instance,
-            user=request.user,
-        )
+        # Mark as read only when the requester is an actual Inbox recipient
+        if visible_to(request.user).filter(pk=instance.pk).exists():
+            NotificationRead.objects.get_or_create(
+                notification=instance,
+                user=request.user,
+            )
 
         serializer = self.get_serializer(instance)
         return Response(serializer.data)

@@ -109,15 +109,13 @@ class _Recipient:
         ]
 
 
-def matches(notification, recipient):
+def matches(notification, recipient, include_created=False):
     """Is `recipient` (a `_Recipient`) targeted by `notification`?"""
     audience = notification.target_audience
     departments = _clean(notification.target_departments)
     years = _clean(notification.target_academic_years)
 
-    # The creator always sees their own notification — `create()` adds them to
-    # the recipient set unconditionally after resolving.
-    if notification.creator_id == recipient.user.id:
+    if include_created and notification.creator_id == recipient.user.id:
         return True
 
     if audience == "all_users":
@@ -165,11 +163,13 @@ def _candidate_audiences(recipient):
     return audiences
 
 
-def visible_to(user, queryset=None):
+def visible_to(user, queryset=None, include_created=False):
     """Notifications `user` should see, as a QuerySet.
 
-    Returns a real queryset so ordering, filtering and pagination stay in the
-    database.
+    By default (`include_created=False`), returns only notifications where `user`
+    is an intended recipient (the Inbox). Creators manage their own outbound
+    notifications via `?sent=true`, or pass `include_created=True` for detail
+    access (View/Edit/Delete).
     """
     from notifications.models import Notification
 
@@ -177,13 +177,18 @@ def visible_to(user, queryset=None):
     date_joined = getattr(user, "date_joined", None)
     if date_joined is not None:
         cutoff = date_joined - timedelta(days=30)
-        base = base.filter(Q(creator=user) | Q(created_at__gte=cutoff))
+        if include_created:
+            base = base.filter(Q(creator=user) | Q(created_at__gte=cutoff))
+        else:
+            base = base.filter(created_at__gte=cutoff)
 
     recipient = _Recipient(user)
 
-    candidates = base.filter(
-        Q(target_audience__in=_candidate_audiences(recipient)) | Q(creator=user)
-    ).only(
+    candidate_q = Q(target_audience__in=_candidate_audiences(recipient))
+    if include_created:
+        candidate_q |= Q(creator=user)
+
+    candidates = base.filter(candidate_q).only(
         "id",
         "creator_id",
         "target_audience",
@@ -191,10 +196,10 @@ def visible_to(user, queryset=None):
         "target_academic_years",
     )
 
-    matching_ids = [n.id for n in candidates if matches(n, recipient)]
+    matching_ids = [
+        n.id for n in candidates if matches(n, recipient, include_created=include_created)
+    ]
 
-    # Notifications created before this change still have materialised rows in
-    # the through table, and their targeting metadata may predate the fields
-    # above. Union with them so nothing disappears from anyone's inbox. Once
-    # those have aged out, this clause and the `recipients` field itself can go.
+    # Notifications created with materialized recipients (legacy rows or specific
+    # eligible-student placement/internship drives) resolve via `recipients=user`.
     return base.filter(Q(id__in=matching_ids) | Q(recipients=user)).distinct()

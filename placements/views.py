@@ -21,7 +21,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-from django.db.models import Avg
+from django.db.models import Avg, Count, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from dotenv import load_dotenv
@@ -278,9 +278,11 @@ class SendPlacementNotificationApiView(generics.CreateAPIView):
                 message=message,
                 creator=request.user,
                 category="placement",
+                target_audience="department_students",
+                target_departments=["__eligible__"],
+                target_academic_years=[],
             )
-            # Recipients are resolved at read time now (T-23); this set is used
-            # only to address the push.
+            # Materialized recipients determine visibility for drive-targeted messages.
             notification.recipients.set(recipients)
 
             return Response(
@@ -822,58 +824,240 @@ class StudentPlacementRecordManageView(APIView):
 
 
 class UpdateStudentCategoryView(APIView):
-    """Re-categorise a whole batch against threshold values.
+    """Inspect batch category distribution, preview threshold matches, and bulk-assign student categories.
 
-    ⚠️ The single most destructive endpoint in the API: one POST rewrites
-    `current_category` for every matching student. See docs/PERMISSIONS.md.
+    ⚠️ Rewrites `current_category` for every matching student on POST (unless `dry_run=true`).
+    See docs/PERMISSIONS.md.
     """
 
     permission_classes = [DRIVE]
+    VALID_CATEGORIES = ("Category 1", "Category 2", "Category 3", "No category")
+
+    @staticmethod
+    def _parse_float(raw, default=0.0, field_name="value", min_val=0.0, max_val=None):
+        if raw is None or str(raw).strip() == "":
+            val = default
+        else:
+            val = float(raw)
+        if val != val or val in (float("inf"), float("-inf")):
+            raise ValueError(f"Invalid {field_name}.")
+        if min_val is not None and val < min_val:
+            raise ValueError(f"{field_name} cannot be less than {min_val}.")
+        if max_val is not None and val > max_val:
+            raise ValueError(f"{field_name} cannot exceed {max_val}.")
+        return val
+
+    @classmethod
+    def _parse_thresholds(cls, data):
+        return {
+            "cgpa": cls._parse_float(data.get("cgpa"), 0.0, "Min CGPA", 0.0, 10.0),
+            "academic_attendance": cls._parse_float(
+                data.get("academic_attendance"), 0.0, "Min Academic Attendance (%)", 0.0, 100.0
+            ),
+            "training_attendance": cls._parse_float(
+                data.get("training_attendance"), 0.0, "Min Training Attendance (%)", 0.0, 100.0
+            ),
+            "training_performance": cls._parse_float(
+                data.get("training_performance"), 0.0, "Min Training Performance", 0.0, None
+            ),
+        }
+
+    @staticmethod
+    def _scope_department_qs(qs, department: str):
+        dept = (department or "").strip()
+        if not dept or dept.upper() == "ALL":
+            return qs
+        from reports.department_utils import get_db_department_variants
+
+        dept_q = Q()
+        for variant in get_db_department_variants(dept):
+            dept_q |= Q(department__iexact=variant) | Q(department__istartswith=f"{variant}-")
+        return qs.filter(dept_q)
+
+    @classmethod
+    def _category_summary(cls, batch: str, department: str = ""):
+        qs = Student.objects.filter(batch=batch)
+        qs = cls._scope_department_qs(qs, department)
+        counts = {c: 0 for c in cls.VALID_CATEGORIES}
+        for row in qs.values("current_category").annotate(total=Count("id")):
+            cat = row["current_category"] or "No category"
+            counts[cat] = counts.get(cat, 0) + row["total"]
+        counts["total"] = sum(counts.values())
+        return counts
+
+    @classmethod
+    def _evaluate_candidates(cls, batch: str, department: str, thresholds: dict[str, float]):
+        base_qs = cls._scope_department_qs(Student.objects.filter(batch=batch), department)
+        total_evaluated = base_qs.count()
+
+        candidates_qs = base_qs.select_related("user").order_by("uid")
+        if thresholds["cgpa"] > 0:
+            candidates_qs = candidates_qs.filter(cgpa__gte=thresholds["cgpa"])
+        if thresholds["academic_attendance"] > 0:
+            candidates_qs = candidates_qs.filter(attendance__gte=thresholds["academic_attendance"])
+
+        candidates = list(candidates_qs)
+        if not candidates:
+            return total_evaluated, []
+
+        # Pre-aggregate training attendance once across normalized UIDs (avoids N+1 queries)
+        att_map: dict[str, list[int]] = {}
+        for row in AttendanceData.objects.values("uid").annotate(
+            total=Count("id"),
+            present=Count("id", filter=Q(present__iexact="Present")),
+        ):
+            ukey = (row["uid"] or "").strip().upper()
+            if not ukey:
+                continue
+            bucket = att_map.setdefault(ukey, [0, 0])
+            bucket[0] += row["total"]
+            bucket[1] += row["present"]
+
+        # Pre-aggregate training performance once across candidate Student IDs
+        perf_map = {
+            row["performance__student_id"]: float(row["avg_marks"] or 0.0)
+            for row in TrainingPerformanceCategory.objects.filter(
+                performance__student_id__in=[s.id for s in candidates]
+            )
+            .values("performance__student_id")
+            .annotate(avg_marks=Avg("marks"))
+        }
+
+        matched = []
+        for student in candidates:
+            uid_key = (student.uid or "").strip().upper()
+            tot_att, pres_att = att_map.get(uid_key, (0, 0))
+            train_att_pct = round((pres_att / tot_att) * 100.0, 2) if tot_att > 0 else 0.0
+            train_perf = round(perf_map.get(student.id, 0.0), 2)
+            cgpa_val = float(student.cgpa) if student.cgpa is not None else 0.0
+            acad_att_val = float(student.attendance) if student.attendance is not None else 0.0
+
+            if (
+                cgpa_val + 1e-9 >= thresholds["cgpa"]
+                and acad_att_val + 1e-9 >= thresholds["academic_attendance"]
+                and train_att_pct + 1e-9 >= thresholds["training_attendance"]
+                and train_perf + 1e-9 >= thresholds["training_performance"]
+            ):
+                matched.append(
+                    {
+                        "id": str(student.id),
+                        "uid": student.uid,
+                        "full_name": student.user.full_name if student.user else "",
+                        "department": student.department,
+                        "academic_year": student.academic_year,
+                        "cgpa": round(cgpa_val, 2) if student.cgpa is not None else None,
+                        "academic_attendance": (
+                            round(acad_att_val, 2) if student.attendance is not None else None
+                        ),
+                        "training_attendance": train_att_pct,
+                        "training_performance": train_perf,
+                        "current_category": student.current_category,
+                    }
+                )
+
+        return total_evaluated, matched
+
+    def get(self, request):
+        from reports.department_utils import normalize_department_and_division
+
+        batches = sorted(
+            [str(b).strip() for b in Student.objects.values_list("batch", flat=True).distinct() if str(b or "").strip()],
+            reverse=True,
+        )
+        batch = str(request.query_params.get("batch") or (batches[0] if batches else "")).strip()
+        department = str(request.query_params.get("department") or "ALL").strip()
+
+        dept_qs = Student.objects.filter(batch=batch) if batch else Student.objects.all()
+        dept_set = []
+        for raw_d in dept_qs.values_list("department", flat=True).distinct():
+            canon, _ = normalize_department_and_division(raw_d)
+            label = canon or str(raw_d or "").strip()
+            if label and label not in dept_set:
+                dept_set.append(label)
+        dept_set.sort()
+
+        try:
+            thresholds = self._parse_thresholds(request.query_params)
+        except ValueError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        if batch:
+            category_summary = self._category_summary(batch, department)
+            total_evaluated, matched = self._evaluate_candidates(batch, department, thresholds)
+        else:
+            category_summary = {c: 0 for c in self.VALID_CATEGORIES}
+            category_summary["total"] = 0
+            total_evaluated, matched = 0, []
+
+        return Response(
+            {
+                "batches": batches,
+                "selected_batch": batch,
+                "departments": dept_set,
+                "category_summary": category_summary,
+                "total_evaluated": total_evaluated,
+                "matched_count": len(matched),
+                "preview": matched[:150],
+            },
+            status=status.HTTP_200_OK,
+        )
 
     def post(self, request):
         data = request.data
-        try:
-            thresholds = {
-                key: float(data.get(key, 0))
-                for key in ("cgpa", "academic_attendance", "training_attendance", "training_performance")
-            }
-        except ValueError:
+        batch = str(data.get("batch") or "").strip()
+        if not batch:
             return Response(
-                {"error": "Invalid threshold values"}, status=status.HTTP_400_BAD_REQUEST
+                {"error": "Batch year is required."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
-        candidates = Student.objects.filter(
-            batch=data.get("batch"),
-            cgpa__gte=thresholds["cgpa"],
-            attendance__gte=thresholds["academic_attendance"],
-        )
+        department = str(data.get("department") or "ALL").strip()
+        category = str(data.get("category") or "").strip()
+        dry_run = str(data.get("dry_run") or "").lower() in ("true", "1") or data.get("dry_run") is True
 
-        matching_ids = []
-        for student in candidates:
-            records = AttendanceData.objects.filter(uid=student.uid)
-            total = records.count()
-            attendance_pct = (
-                records.filter(present__iexact="Present").count() / total * 100
-                if total
-                else 0.0
+        if not dry_run and category not in self.VALID_CATEGORIES:
+            return Response(
+                {"error": f"Invalid category '{category}'. Choose one of {', '.join(self.VALID_CATEGORIES)}."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
-            performance = (
-                TrainingPerformanceCategory.objects.filter(
-                    performance__student=student
-                ).aggregate(avg_marks=Avg("marks"))["avg_marks"]
-                or 0.0
-            )
-            if (
-                attendance_pct >= thresholds["training_attendance"]
-                and performance >= thresholds["training_performance"]
-            ):
-                matching_ids.append(student.id)
 
-        updated = Student.objects.filter(id__in=matching_ids).update(
-            current_category=data.get("category")
-        )
+        try:
+            thresholds = self._parse_thresholds(data)
+        except ValueError as exc:
+            return Response(
+                {"error": str(exc) or "Invalid threshold values"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        total_evaluated, matched = self._evaluate_candidates(batch, department, thresholds)
+        matching_ids = [row["id"] for row in matched]
+
+        if dry_run:
+            return Response(
+                {
+                    "matched_count": len(matching_ids),
+                    "total_evaluated": total_evaluated,
+                    "preview": matched[:150],
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        with transaction.atomic():
+            updated = (
+                Student.objects.filter(id__in=matching_ids).update(current_category=category)
+                if matching_ids
+                else 0
+            )
+
         return Response(
-            {"message": "Category updated successfully", "students_updated": updated},
+            {
+                "message": "Category updated successfully",
+                "students_updated": updated,
+                "matched_count": len(matching_ids),
+                "total_evaluated": total_evaluated,
+                "category": category,
+                "category_summary": self._category_summary(batch, department),
+            },
             status=status.HTTP_200_OK,
         )
 
