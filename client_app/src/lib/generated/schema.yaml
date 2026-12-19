@@ -2484,13 +2484,27 @@ paths:
         '200':
           description: No response body
   /api/staff/category_update/:
+    get:
+      operationId: staff_category_update_retrieve
+      description: |-
+        Inspect batch category distribution, preview threshold matches, and bulk-assign student categories.
+
+        ⚠️ Rewrites `current_category` for every matching student on POST (unless `dry_run=true`).
+        See docs/PERMISSIONS.md.
+      tags:
+      - staff
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
     post:
       operationId: staff_category_update_create
       description: |-
-        Re-categorise a whole batch against threshold values.
+        Inspect batch category distribution, preview threshold matches, and bulk-assign student categories.
 
-        ⚠️ The single most destructive endpoint in the API: one POST rewrites
-        `current_category` for every matching student. See docs/PERMISSIONS.md.
+        ⚠️ Rewrites `current_category` for every matching student on POST (unless `dry_run=true`).
+        See docs/PERMISSIONS.md.
       tags:
       - staff
       security:
@@ -3884,6 +3898,98 @@ paths:
       security:
       - cookieAuth: []
       - {}
+      responses:
+        '200':
+          description: No response body
+  /auth/api/profile/change-email/confirm/:
+    post:
+      operationId: auth_api_profile_change_email_confirm_create
+      description: |-
+        Step 5 of Change Email:
+        Atomically verify & consume BOTH challenges, update email, notify both old
+        and new addresses, revoke all sessions, and clear auth cookies.
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /auth/api/profile/change-email/request-new/:
+    post:
+      operationId: auth_api_profile_change_email_request_new_create
+      description: |-
+        Step 3 & 4 of Change Email:
+        Validate the verified current-email challenge (without consuming it yet),
+        validate the proposed new email, and send a separate OTP to the new email.
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /auth/api/profile/change-password/confirm/:
+    post:
+      operationId: auth_api_profile_change_password_confirm_create
+      description: |-
+        Final step of Change Password:
+        Atomically verify & consume CHANGE_PASSWORD challenge, validate strong
+        password (>= 15 chars, Argon2id), update password, revoke all sessions,
+        send confirmation email, and clear auth cookies.
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /auth/api/profile/otp/cancel/:
+    post:
+      operationId: auth_api_profile_otp_cancel_create
+      description: Cancel an in-progress verification challenge.
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /auth/api/profile/otp/resend/:
+    post:
+      operationId: auth_api_profile_otp_resend_create
+      description: Resend an OTP for an active unconsumed challenge (enforces 60s
+        cooldown & cumulative attempts).
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /auth/api/profile/otp/verify/:
+    post:
+      operationId: auth_api_profile_otp_verify_create
+      description: Verify a 6-digit OTP for CHANGE_EMAIL_CURRENT, CHANGE_EMAIL_NEW,
+        or CHANGE_PASSWORD.
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /auth/api/profile/verify-password/:
+    post:
+      operationId: auth_api_profile_verify_password_create
+      description: |-
+        Step 1 (+ Step 2 OTP dispatch):
+        Verify the authenticated user's current password, record recent auth in
+        the server session, and send the initial 6-digit OTP to the current email.
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
       responses:
         '200':
           description: No response body
@@ -6077,6 +6183,7 @@ components:
       - PLI
       - OJT
       - Off-Campus
+      - Offer Rejected
       type: string
       description: |-
         * `Regular` - Regular
@@ -6085,6 +6192,7 @@ components:
         * `PLI` - PLI
         * `OJT` - OJT
         * `Off-Campus` - Off-Campus
+        * `Offer Rejected` - Offer Rejected
     RegisterEntriesBulkRequestRequest:
       type: object
       properties:
