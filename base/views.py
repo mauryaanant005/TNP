@@ -90,7 +90,7 @@ def send_otp_email(user, raw_otp):
     Returns (success: bool, error_msg: str).
     """
     subject = "Password Reset OTP - TCET T&P Automation"
-    from_email = getattr(settings, "DEFAULT_FROM_EMAIL", settings.EMAIL_HOST_USER)
+    from_email = getattr(settings, "DEFAULT_FROM_EMAIL", None) or settings.EMAIL_HOST_USER
     
     context = {
         "otp": raw_otp,

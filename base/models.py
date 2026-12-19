@@ -21,7 +21,7 @@ class CustomUserManager(UserManager):
             send_mail(
                 "Account Created",
                 f"Your account has been created. Your username is {email}. Please use the forgot password option or contact your administrator to set your password.",
-                settings.EMAIL_HOST_USER,  # Use settings.EMAIL_HOST_USER as the from email
+                getattr(settings, "DEFAULT_FROM_EMAIL", None) or settings.EMAIL_HOST_USER,
                 [email],  # Recipient list should be a list of email addresses
                 fail_silently=False,  # Make sure to catch actual errors
             )

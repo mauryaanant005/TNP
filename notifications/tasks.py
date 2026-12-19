@@ -29,7 +29,7 @@ def send_notification_email(notification_id):
         
         # Prepare email details
         subject = f"New Notification: {notification.title}"
-        from_email = settings.EMAIL_HOST_USER
+        from_email = getattr(settings, "DEFAULT_FROM_EMAIL", None) or settings.EMAIL_HOST_USER
         
         # Render HTML email template
         html_message = render_to_string(
