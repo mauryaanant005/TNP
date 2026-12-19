@@ -24,6 +24,13 @@ interface Props {
   defaultView?: "report" | "phasewise" | "companies" | "register";
 }
 
+const defaultOrientationFor = (
+  view: ViewOption
+): "landscape" | "portrait" => {
+  if (view === "phasewise" || view === "companies") return "portrait";
+  return "landscape";
+};
+
 export const PrintReportModal: React.FC<Props> = ({
   isOpen,
   onClose,
@@ -34,38 +41,73 @@ export const PrintReportModal: React.FC<Props> = ({
   defaultView = "report",
 }) => {
   const [viewMode, setViewMode] = useState<ViewOption>(defaultView);
+  const [orientation, setOrientation] = useState<"landscape" | "portrait">(() =>
+    defaultOrientationFor(defaultView)
+  );
   const printAreaRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (isOpen) {
       setViewMode(defaultView);
+      setOrientation(defaultOrientationFor(defaultView));
     }
   }, [isOpen, defaultView]);
+
+  const isSheet1Large = report.program === "ALL" && (viewMode === "report" || viewMode === "all");
+  const pageSizeCss =
+    orientation === "landscape"
+      ? isSheet1Large
+        ? "A3 landscape"
+        : "A4 landscape"
+      : "A4 portrait";
+
+  const marginCss = orientation === "portrait" ? "6mm" : "7mm";
+  const dynamicPageCss = `
+    @page {
+      size: ${pageSizeCss};
+      margin: ${marginCss} !important;
+    }
+    @media print {
+      @page {
+        size: ${pageSizeCss};
+        margin: ${marginCss} !important;
+      }
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        max-width: none !important;
+        height: auto !important;
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .tcet-official-table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+        border: 1.5px solid #1e293b !important;
+      }
+      .tcet-official-table th,
+      .tcet-official-table td {
+        border: 1px solid #334155 !important;
+      }
+      .tcet-official-table td.tcet-vspan-top {
+        border-bottom: 0 !important;
+      }
+      .tcet-official-table td.tcet-vspan-cont {
+        border-top: 0 !important;
+        border-bottom: 0 !important;
+      }
+      .tcet-official-table td.tcet-vspan-end {
+        border-top: 0 !important;
+      }
+    }
+  `;
 
   const handlePrint = useReactToPrint({
     contentRef: printAreaRef,
     documentTitle: `TCET_Placement_Report_${report.program}_${report.batch}_${viewMode}`,
-    pageStyle: `
-      @page {
-        size: A4 portrait;
-        margin: 10mm !important;
-      }
-      @page tcet-report {
-        size: A4 portrait;
-        margin: 10mm !important;
-      }
-      @media print {
-        html, body {
-          margin: 0 !important;
-          padding: 0 !important;
-          width: auto !important;
-          height: auto !important;
-          background: #ffffff !important;
-          -webkit-print-color-adjust: exact !important;
-          print-color-adjust: exact !important;
-        }
-      }
-    `,
+    pageStyle: dynamicPageCss,
   });
 
   if (!isOpen) return null;
@@ -88,7 +130,13 @@ export const PrintReportModal: React.FC<Props> = ({
               Print Preview — {report.program} ({report.batch} Batch)
             </h3>
             <p className="text-[11px] text-blue-100">
-              Official A4 Portrait Printable Output (including Statistical Charts)
+              Official{" "}
+              {pageSizeCss === "A3 landscape"
+                ? "A3 Landscape"
+                : orientation === "landscape"
+                ? "A4 Landscape"
+                : "A4 Portrait"}{" "}
+              Printable Output (including Statistical Charts)
             </p>
           </div>
         </div>
@@ -107,7 +155,10 @@ export const PrintReportModal: React.FC<Props> = ({
               <button
                 key={opt.key}
                 type="button"
-                onClick={() => setViewMode(opt.key)}
+                onClick={() => {
+                  setViewMode(opt.key);
+                  setOrientation(defaultOrientationFor(opt.key));
+                }}
                 className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${viewMode === opt.key
                     ? "bg-white text-[#153f74] shadow-sm"
                     : "bg-transparent text-blue-100 hover:bg-white/10 hover:text-white"
@@ -117,6 +168,31 @@ export const PrintReportModal: React.FC<Props> = ({
                 {opt.label}
               </button>
             ))}
+          </div>
+
+          <div className="inline-flex rounded-md bg-white/10 p-0.5 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setOrientation("landscape")}
+              className={`rounded px-2.5 py-1 transition-colors ${
+                orientation === "landscape"
+                  ? "bg-white text-[#153f74] shadow-sm"
+                  : "bg-transparent text-blue-100 hover:bg-white/10 hover:text-white"
+              }`}
+            >
+              Landscape
+            </button>
+            <button
+              type="button"
+              onClick={() => setOrientation("portrait")}
+              className={`rounded px-2.5 py-1 transition-colors ${
+                orientation === "portrait"
+                  ? "bg-white text-[#153f74] shadow-sm"
+                  : "bg-transparent text-blue-100 hover:bg-white/10 hover:text-white"
+              }`}
+            >
+              Portrait
+            </button>
           </div>
 
           <button
@@ -142,48 +218,98 @@ export const PrintReportModal: React.FC<Props> = ({
       <div className="flex-1 overflow-auto bg-slate-200 p-6">
         <div
           ref={printAreaRef}
-          className="mx-auto w-[210mm] min-h-[297mm] space-y-5 bg-white p-[10mm] text-slate-900 shadow-xl print-only-container box-border"
+          className={
+            viewMode === "all"
+              ? `mx-auto space-y-8 print:space-y-0 print-only-container ${
+                  orientation === "portrait" ? "print-portrait" : ""
+                }`
+              : `mx-auto max-w-full print:max-w-none print:w-full print:min-h-0 ${
+                  orientation === "landscape"
+                    ? isSheet1Large
+                      ? "w-[390mm] min-h-[277mm]"
+                      : "w-[297mm] min-h-[210mm]"
+                    : "w-[210mm] min-h-[297mm] print-portrait"
+                } space-y-5 bg-white p-[8mm] print:p-0 text-slate-900 shadow-xl print:shadow-none print-only-container box-border`
+          }
         >
+          <style>{dynamicPageCss}</style>
+
           {(viewMode === "report" || viewMode === "all") && (
-            <div>
+            <div
+              className={
+                viewMode === "all"
+                  ? `mx-auto max-w-full print:max-w-none print:w-full ${
+                      orientation === "portrait"
+                        ? "w-[210mm]"
+                        : report.program === "ALL"
+                        ? "w-[390mm]"
+                        : "w-[297mm]"
+                    } bg-white p-[8mm] shadow-xl box-border print:shadow-none print:p-0`
+                  : ""
+              }
+            >
               <ReportTab
                 report={report}
                 entries={entries}
                 phaseReports={phaseReports}
-                onUpdateReport={() => { }}
+                onUpdateReport={() => {}}
               />
             </div>
           )}
 
           {(viewMode === "phasewise" || viewMode === "all") && (
-            <div className={viewMode === "all" ? "print-page-break" : ""}>
+            <div
+              className={
+                viewMode === "all"
+                  ? `mx-auto max-w-full print:max-w-none print:w-full ${
+                      orientation === "landscape" ? "w-[297mm]" : "w-[210mm]"
+                    } bg-white p-[8mm] shadow-xl box-border print:shadow-none print:p-0 print-page-break`
+                  : ""
+              }
+            >
               <PhaseWiseTab
                 report={report}
                 phaseReports={phaseReports}
-                onUpdatePhases={() => { }}
+                onUpdatePhases={() => {}}
                 subtab="ALL"
               />
             </div>
           )}
 
           {(viewMode === "companies" || viewMode === "all") && (
-            <div className={viewMode === "all" ? "print-page-break" : ""}>
+            <div
+              className={
+                viewMode === "all"
+                  ? `mx-auto max-w-full print:max-w-none print:w-full ${
+                      orientation === "landscape" ? "w-[297mm]" : "w-[210mm]"
+                    } bg-white p-[8mm] shadow-xl box-border print:shadow-none print:p-0 print-page-break`
+                  : ""
+              }
+            >
               <ListOfCompanyTab
                 report={report}
                 companies={companies}
-                onUpdateCompanies={() => { }}
+                onUpdateCompanies={() => {}}
                 forceShowAll
               />
             </div>
           )}
 
           {(viewMode === "register" || viewMode === "all") && (
-            <div className={viewMode === "all" ? "print-page-break" : ""}>
+            <div
+              className={
+                viewMode === "all"
+                  ? `mx-auto max-w-full print:max-w-none print:w-full ${
+                      orientation === "landscape" ? "w-[297mm]" : "w-[210mm]"
+                    } bg-white p-[8mm] shadow-xl box-border print:shadow-none print:p-0 print-page-break`
+                  : ""
+              }
+            >
               <PlacementRegisterTab
                 report={report}
                 entries={entries}
                 companyNames={companyNames}
-                onUpdateEntries={() => { }}
+                onUpdateEntries={() => {}}
               />
             </div>
           )}

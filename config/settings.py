@@ -493,7 +493,15 @@ EMAIL_USE_TLS = True
 EMAIL_PORT = 587
 EMAIL_HOST_USER = os.getenv("EMAIL_USERNAME") if IS_DEV else require_env("EMAIL_USERNAME")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_PASSWORD") if IS_DEV else require_env("EMAIL_PASSWORD")
-DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
+EMAIL_DISPLAY_NAME = os.getenv("EMAIL_DISPLAY_NAME", "TNP Portal").strip() or "TNP Portal"
+if EMAIL_HOST_USER:
+    DEFAULT_FROM_EMAIL = (
+        EMAIL_HOST_USER
+        if "<" in EMAIL_HOST_USER
+        else f"{EMAIL_DISPLAY_NAME} <{EMAIL_HOST_USER}>"
+    )
+else:
+    DEFAULT_FROM_EMAIL = f"{EMAIL_DISPLAY_NAME} <noreply@tcettnp.in>"
 
 
 CELERY_BROKER_URL = f"redis://{REDIS_AUTH}{REDIS_HOST}:6379/0"

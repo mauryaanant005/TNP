@@ -36,13 +36,16 @@ import {
   formatAudienceSummary,
 } from "./notification-constants";
 
-const fetchNotificationDetail = async (id: string): Promise<NotificationItem> => {
+const fetchNotificationDetail = async (
+  id: string,
+  fromSent: boolean
+): Promise<NotificationItem> => {
   const response = await api.get<NotificationItem>(`/api/notifications/${id}/`);
-  api
-    .patch(`/api/notifications/${id}/mark-read/`)
-    .catch(() => {
+  if (!fromSent && !response.data.is_read) {
+    api.patch(`/api/notifications/${id}/mark-read/`).catch(() => {
       // Non-critical if GET already marked it read
     });
+  }
   return response.data;
 };
 
@@ -62,8 +65,8 @@ const NotificationDetail = () => {
     isLoading,
     isError,
   } = useQuery({
-    queryKey: ["notification-detail", id],
-    queryFn: () => fetchNotificationDetail(id!),
+    queryKey: ["notification-detail", id, fromSent ? "sent" : "inbox"],
+    queryFn: () => fetchNotificationDetail(id!, fromSent),
     enabled: Boolean(id),
   });
 

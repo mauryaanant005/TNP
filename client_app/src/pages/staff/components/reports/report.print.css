@@ -1,6 +1,53 @@
-@page tcet-report {
-  size: A4 portrait;
-  margin: 10mm;
+.tcet-official-table {
+  width: 100%;
+  border-collapse: collapse !important;
+  border: 1.5px solid #1e293b !important;
+  color: #0f172a !important;
+  background-color: #ffffff;
+}
+
+.tcet-official-table th,
+.tcet-official-table td {
+  border: 1px solid #334155 !important;
+}
+
+/* Visual vertical-span continuation cells without rowSpan so print pages never leave Page 1 blank */
+.tcet-official-table td.tcet-vspan-top {
+  border-bottom: 0 !important;
+}
+.tcet-official-table td.tcet-vspan-cont {
+  border-top: 0 !important;
+  border-bottom: 0 !important;
+}
+.tcet-official-table td.tcet-vspan-end {
+  border-top: 0 !important;
+}
+
+.print-only-container .tcet-official-table th,
+.print-only-container .tcet-official-table td {
+  border: 1px solid #334155 !important;
+  padding: 2px 3px !important;
+  font-size: 8px !important;
+  line-height: 1.2 !important;
+}
+
+.print-only-container .tcet-official-table td.tcet-vspan-top {
+  border-bottom: 0 !important;
+}
+.print-only-container .tcet-official-table td.tcet-vspan-cont {
+  border-top: 0 !important;
+  border-bottom: 0 !important;
+}
+.print-only-container .tcet-official-table td.tcet-vspan-end {
+  border-top: 0 !important;
+}
+
+.print-only-container.print-portrait .tcet-official-table th,
+.print-only-container.print-portrait .tcet-official-table td {
+  padding: 1.5px 2px !important;
+  font-size: 6.5px !important;
+  line-height: 1.15 !important;
+  min-width: 0 !important;
 }
 
 @media print {
@@ -8,11 +55,19 @@
     display: none !important;
   }
 
-  .print-only-container {
-    page: tcet-report;
+  html:has(.print-only-container),
+  body:has(.print-only-container) {
     width: 100% !important;
-    max-width: 190mm !important;
-    min-height: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .print-only-container {
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     box-shadow: none !important;

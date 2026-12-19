@@ -430,7 +430,12 @@ def generate_official_xlsx(report: PlacementReport) -> io.BytesIO:
 
         m_start = r_pw
         m_data = ph.monthly_data if ph else {}
-        for m in PHASE_MONTHS[ph_code]:
+        months_order = (
+            [m for m in m_data.keys() if m]
+            if (ph_code == "III" and m_data and not any(m in m_data for m in PHASE_MONTHS["III"]))
+            else PHASE_MONTHS[ph_code]
+        )
+        for m in months_order:
             md = m_data.get(m, {})
             ws2.cell(r_pw, 1, m)
             ws2.cell(r_pw, 2, md.get("companies", 0))

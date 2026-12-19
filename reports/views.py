@@ -493,7 +493,7 @@ def register_entries_bulk(request, report_pk):
 
         if request.query_params.get("sync") == "true":
             sync_phase1 = request.query_params.get("sync_phase1", "true") == "true"
-            rebuild_report_from_register(report, overwrite_phase1=sync_phase1)
+            rebuild_report_from_register(report, overwrite_phase1=sync_phase1, _sync_master=True)
             created = list(report.register_entries.all().order_by("sr_no"))
 
     return Response(
@@ -512,7 +512,7 @@ def report_recalculate(request, report_pk):
     """Recalculate Dual Offers, Phase-I processes, Phase-Wise breakdown, and Company records from Register."""
     report = get_object_or_404(PlacementReport, pk=report_pk)
     overwrite_phase1 = bool(request.data.get("overwrite_phase1", True)) if isinstance(request.data, dict) else True
-    rebuild_report_from_register(report, overwrite_phase1=overwrite_phase1)
+    rebuild_report_from_register(report, overwrite_phase1=overwrite_phase1, _sync_master=True)
     report.refresh_from_db()
     return Response(PlacementReportSerializer(report).data, status=status.HTTP_200_OK)
 
