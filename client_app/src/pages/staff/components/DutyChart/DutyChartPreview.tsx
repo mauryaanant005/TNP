@@ -62,11 +62,126 @@ export interface DutyChartTableRow {
   sign?: string;
   roles: string;
   roleGroupId?: string;
+  facultyId?: string;
 }
+
+export interface FacultyAssignment {
+  id: string;
+  name: string;
+  designation: string;
+  department: string;
+  reportingTime: string;
+  dutyDates: Record<string, boolean>;
+  sign: string;
+}
+
+export interface ResponsibilityGroup {
+  id: string;
+  responsibility: string;
+  faculty: FacultyAssignment[];
+}
+
+let uidCounter = 0;
+export const createStableId = (prefix: string): string => {
+  uidCounter += 1;
+  return `${prefix}-${Date.now().toString(36)}-${uidCounter}`;
+};
+
+export const createBlankFaculty = (): FacultyAssignment => ({
+  id: createStableId("fac"),
+  name: "",
+  designation: "",
+  department: "",
+  reportingTime: "",
+  dutyDates: {},
+  sign: "",
+});
+
+export const createBlankResponsibilityGroup = (): ResponsibilityGroup => ({
+  id: createStableId("resp"),
+  responsibility: "",
+  faculty: [createBlankFaculty()],
+});
+
+/**
+ * Convert flat DutyChartTableRow[] (from saved drafts or legacy records) into
+ * ResponsibilityGroup[]. Only rows sharing a non-empty `roleGroupId` are grouped;
+ * unrelated rows without a shared `roleGroupId` stay separate even if their
+ * responsibility text matches.
+ */
+export const groupDutyRows = (rows?: DutyChartTableRow[]): ResponsibilityGroup[] => {
+  if (!rows || rows.length === 0) {
+    return [createBlankResponsibilityGroup()];
+  }
+
+  const groups: ResponsibilityGroup[] = [];
+  const byGroupId = new Map<string, ResponsibilityGroup>();
+
+  for (const row of rows) {
+    const rawGroupId = (row.roleGroupId || "").trim();
+    const facultyEntry: FacultyAssignment = {
+      id: (row.facultyId || "").trim() || createStableId("fac"),
+      name: row.name || "",
+      designation: row.designation || "",
+      department: row.department || "",
+      reportingTime: row.reportingTime || "",
+      dutyDates: row.dutyDates ? { ...row.dutyDates } : {},
+      sign: row.sign || "",
+    };
+
+    if (rawGroupId && byGroupId.has(rawGroupId)) {
+      const existing = byGroupId.get(rawGroupId)!;
+      existing.faculty.push(facultyEntry);
+      if (!existing.responsibility && row.roles) {
+        existing.responsibility = row.roles;
+      }
+    } else {
+      const groupId = rawGroupId || createStableId("resp");
+      const group: ResponsibilityGroup = {
+        id: groupId,
+        responsibility: row.roles || "",
+        faculty: [facultyEntry],
+      };
+      groups.push(group);
+      if (rawGroupId) {
+        byGroupId.set(rawGroupId, group);
+      }
+    }
+  }
+
+  return groups.length > 0 ? groups : [createBlankResponsibilityGroup()];
+};
+
+export const flattenResponsibilityGroups = (
+  groups: ResponsibilityGroup[]
+): DutyChartTableRow[] => {
+  const flat: DutyChartTableRow[] = [];
+  groups.forEach((group, groupIdx) => {
+    const sr = groupIdx + 1;
+    const facList =
+      group.faculty.length > 0 ? group.faculty : [createBlankFaculty()];
+    facList.forEach((fac) => {
+      flat.push({
+        srNo: sr,
+        name: fac.name,
+        designation: fac.designation,
+        department: fac.department,
+        reportingTime: fac.reportingTime,
+        dutyDates: { ...fac.dutyDates },
+        sign: fac.sign,
+        roles: group.responsibility,
+        roleGroupId: group.id,
+        facultyId: fac.id,
+      });
+    });
+  });
+  return flat;
+};
 
 export interface DutyChartPreviewProps {
   formData: DutyChartFormData;
   tableData: DutyChartTableRow[];
+  responsibilityGroups?: ResponsibilityGroup[];
 }
 
 // Format date into DD.MM.YYYY
@@ -81,23 +196,11 @@ export const formatInstitutionalDate = (dateStr?: string): string => {
 };
 
 export const DutyChartPreview = React.forwardRef<HTMLDivElement, DutyChartPreviewProps>(
-  ({ formData, tableData }, ref) => {
-    // Rows to render: if tableData is empty, render 1 blank row so table structure remains visible
-    const rowsToRender: DutyChartTableRow[] =
-      tableData && tableData.length > 0
-        ? tableData
-        : [
-          {
-            srNo: 1,
-            name: "",
-            designation: "",
-            department: "",
-            reportingTime: "",
-            dutyDates: {},
-            sign: "",
-            roles: "",
-          },
-        ];
+  ({ formData, tableData, responsibilityGroups }, ref) => {
+    const groupsToRender: ResponsibilityGroup[] =
+      responsibilityGroups && responsibilityGroups.length > 0
+        ? responsibilityGroups
+        : groupDutyRows(tableData);
 
     const renderRoleContent = (roleText?: string) => {
       if (!roleText || !roleText.trim()) return <>&nbsp;</>;
@@ -221,36 +324,80 @@ export const DutyChartPreview = React.forwardRef<HTMLDivElement, DutyChartPrevie
                           ))}
                         </tr>
                       </thead>
-                      <tbody>
-                        {rowsToRender.map((row, index) => (
-                          <tr key={index}>
-                            <td className="dc-cell-center">
-                              {row.srNo ?? index + 1}.
-                            </td>
-                            <td className="dc-cell-name">{row.name || <>&nbsp;</>}</td>
-                            <td className="dc-cell-desig">{row.designation || <>&nbsp;</>}</td>
-                            <td className="dc-cell-center">{row.department || <>&nbsp;</>}</td>
-                            <td className="dc-cell-center">{row.reportingTime || <>&nbsp;</>}</td>
-                            {/* Dynamic date duty cells */}
-                            {formData.eventDates && formData.eventDates.map((d) => {
-                              const isAssigned = row.dutyDates ? !!row.dutyDates[d] : false;
-                              return (
-                                <td
-                                  key={`date-td-${d}`}
-                                  className="dc-cell-center"
-                                  style={{ fontWeight: isAssigned ? "bold" : "normal", fontSize: "13px" }}
-                                >
-                                  {isAssigned ? "✓" : <>&nbsp;</>}
+                      {groupsToRender.map((group, groupIndex) => {
+                        const facList =
+                          group.faculty.length > 0
+                            ? group.faculty
+                            : [createBlankFaculty()];
+                        const rowSpan = facList.length;
+                        return (
+                          <tbody
+                            key={group.id}
+                            className={
+                              rowSpan <= 6
+                                ? "dc-group-tbody dc-group-keep"
+                                : "dc-group-tbody"
+                            }
+                          >
+                            {facList.map((fac, facIdx) => (
+                              <tr key={fac.id}>
+                                {facIdx === 0 && (
+                                  <td
+                                    rowSpan={rowSpan}
+                                    className="dc-cell-center dc-cell-sr"
+                                  >
+                                    {groupIndex + 1}.
+                                  </td>
+                                )}
+                                <td className="dc-cell-name">
+                                  {fac.name || <>&nbsp;</>}
                                 </td>
-                              );
-                            })}
-                            <td className="dc-cell-center">{row.sign || <>&nbsp;</>}</td>
-                            <td className="dc-cell-roles">
-                              {renderRoleContent(row.roles)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
+                                <td className="dc-cell-desig">
+                                  {fac.designation || <>&nbsp;</>}
+                                </td>
+                                <td className="dc-cell-center">
+                                  {fac.department || <>&nbsp;</>}
+                                </td>
+                                <td className="dc-cell-center">
+                                  {fac.reportingTime || <>&nbsp;</>}
+                                </td>
+                                {/* Dynamic date duty cells */}
+                                {formData.eventDates &&
+                                  formData.eventDates.map((d) => {
+                                    const isAssigned = fac.dutyDates
+                                      ? !!fac.dutyDates[d]
+                                      : false;
+                                    return (
+                                      <td
+                                        key={`date-td-${d}`}
+                                        className="dc-cell-center"
+                                        style={{
+                                          fontWeight: isAssigned
+                                            ? "bold"
+                                            : "normal",
+                                          fontSize: "13px",
+                                        }}
+                                      >
+                                        {isAssigned ? "✓" : <>&nbsp;</>}
+                                      </td>
+                                    );
+                                  })}
+                                <td className="dc-cell-center">
+                                  {fac.sign || <>&nbsp;</>}
+                                </td>
+                                {facIdx === 0 && (
+                                  <td
+                                    rowSpan={rowSpan}
+                                    className="dc-cell-roles"
+                                  >
+                                    {renderRoleContent(group.responsibility)}
+                                  </td>
+                                )}
+                              </tr>
+                            ))}
+                          </tbody>
+                        );
+                      })}
                     </table>
 
                     {/* Notes Block — flows immediately after table */}
@@ -268,22 +415,42 @@ export const DutyChartPreview = React.forwardRef<HTMLDivElement, DutyChartPrevie
                     {/* Signatory & Copy to Section — Signatory on Right ABOVE Copy to on Left */}
                     <div className="dc-bottom-container" style={{ pageBreakInside: "avoid", marginTop: "12px" }}>
                       {/* Principal Signature Block — on right, ABOVE Copy to */}
-                      <div className="dc-signatory-wrapper" style={{ display: "flex", justifyContent: "flex-end", width: "100%", marginBottom: "12px" }}>
-                        <div className="dc-principal-block" style={{ textAlign: "center", minWidth: "180px" }}>
-                          <p className="dc-principal-name" style={{ fontWeight: 700, margin: 0 }}>{PRINCIPAL_NAME}</p>
-                          <p className="dc-principal-title" style={{ margin: "2px 0 0 0" }}>{PRINCIPAL_DESIGNATION}</p>
+                      {(formData.signatoryName !== undefined ? formData.signatoryName : PRINCIPAL_NAME).trim() ||
+                      (formData.signatoryDesignation !== undefined ? formData.signatoryDesignation : PRINCIPAL_DESIGNATION).trim() ? (
+                        <div className="dc-signatory-wrapper" style={{ display: "flex", justifyContent: "flex-end", width: "100%", marginBottom: "12px" }}>
+                          <div className="dc-principal-block" style={{ textAlign: "center", minWidth: "180px" }}>
+                            {(formData.signatoryName !== undefined ? formData.signatoryName : PRINCIPAL_NAME).trim() && (
+                              <p className="dc-principal-name" style={{ fontWeight: 700, margin: 0 }}>
+                                {formData.signatoryName !== undefined ? formData.signatoryName : PRINCIPAL_NAME}
+                              </p>
+                            )}
+                            {(formData.signatoryDesignation !== undefined ? formData.signatoryDesignation : PRINCIPAL_DESIGNATION).trim() && (
+                              <p className="dc-principal-title" style={{ margin: "2px 0 0 0" }}>
+                                {formData.signatoryDesignation !== undefined ? formData.signatoryDesignation : PRINCIPAL_DESIGNATION}
+                              </p>
+                            )}
+                          </div>
                         </div>
-                      </div>
+                      ) : null}
 
                       {/* Copy to Block — on left, BELOW Principal */}
-                      <div className="dc-copyto-block" style={{ textAlign: "left", width: "100%" }}>
-                        <p className="dc-copyto-title" style={{ fontWeight: 700, textDecoration: "underline", margin: "0 0 2px 0" }}>Copy to:</p>
-                        <ul className="dc-copyto-list" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-                          {PERMANENT_COPY_TO.map((item, cIdx) => (
-                            <li key={cIdx}>{item}</li>
-                          ))}
-                        </ul>
-                      </div>
+                      {(() => {
+                        const copyItems =
+                          formData.copyTo !== undefined
+                            ? formData.copyTo
+                            : [...PERMANENT_COPY_TO];
+                        if (copyItems.length === 0) return null;
+                        return (
+                          <div className="dc-copyto-block" style={{ textAlign: "left", width: "100%" }}>
+                            <p className="dc-copyto-title" style={{ fontWeight: 700, textDecoration: "underline", margin: "0 0 2px 0" }}>Copy to:</p>
+                            <ul className="dc-copyto-list" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+                              {copyItems.map((item, cIdx) => (
+                                <li key={`${item}-${cIdx}`}>{item}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 </td>
