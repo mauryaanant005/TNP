@@ -12,6 +12,7 @@ move is the diff nobody can review.
 """
 
 from collections import defaultdict
+import re
 
 from django.db.models import (
     Avg,
@@ -60,13 +61,39 @@ def _salary_tier(salary):
     return "high"
 
 
+def _safe_float(raw, default=0.0):
+    try:
+        text = str(raw if raw is not None else "").strip()
+        if not text:
+            return default
+        return float(text)
+    except (ValueError, TypeError):
+        return default
+
+
+def _parse_offer_salary_lpa(raw_salary):
+    """Parse salary strings ('8.5', '8.5 LPA', '350000') into LPA float, or None if unparseable."""
+    text = str(raw_salary if raw_salary is not None else "").replace(",", "").strip()
+    if not text:
+        return None
+    m = re.search(r"-?\d+(?:\.\d+)?", text)
+    if not m:
+        return None
+    val = float(m.group())
+    if "cr" in text.lower() or "crore" in text.lower():
+        val *= 100.0
+    elif val >= 10000:
+        val = val / 100_000.0
+    return val
+
+
 def _passes_hard_gates(student, company):
     """The checks that reject before the category ladder is consulted."""
     if (
-        float(student.tenth_grade or 0) < float(company.min_tenth_marks)
+        float(student.tenth_grade or 0) < _safe_float(company.min_tenth_marks)
         or float(student.higher_secondary_grade or 0)
-        < float(company.min_higher_secondary_marks)
-        or float(student.cgpa or 0) < float(company.min_cgpa)
+        < _safe_float(company.min_higher_secondary_marks)
+        or float(student.cgpa or 0) < _safe_float(company.min_cgpa)
     ):
         return False
     if student.is_blacklisted:
@@ -102,9 +129,8 @@ def _category_allows(student, job_offers):
     accepted_offers = student.student_offers.filter(status__in=["accepted", "joined"])
 
     for job_offer in job_offers:
-        try:
-            salary = float(job_offer.salary)
-        except (ValueError, TypeError):
+        salary = _parse_offer_salary_lpa(job_offer.salary)
+        if salary is None:
             continue
 
         if category == "Category 3":
@@ -177,13 +203,21 @@ def is_student_eligible(student, company):
 
 def eligible_student_ids(company):
     """Ids of every student eligible for `company`'s drive."""
+    from reports.department_utils import get_db_department_variants
+
     students = Student.objects.filter(
         batch=company.batch,
-        academic_year="BE",
         is_blacklisted=False,
     )
+    if Student.objects.filter(batch=company.batch, academic_year="BE").exists():
+        students = students.filter(academic_year="BE")
+
     if company.selected_departments:
-        students = students.filter(department__in=company.selected_departments)
+        dept_q = Q()
+        for d in company.selected_departments:
+            for v in get_db_department_variants(d):
+                dept_q |= Q(department__iexact=v) | Q(department__istartswith=f"{v}-")
+        students = students.filter(dept_q)
     if not company.accepted_kt:
         students = students.filter(is_kt=False)
 

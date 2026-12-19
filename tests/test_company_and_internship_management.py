@@ -362,3 +362,129 @@ def test_staff_student_management_updates_placement_record_realtime(api_client, 
     assert not PlacementRegisterEntry.objects.filter(
         report=report, tnp_uid="0099-INFT099-27"
     ).exists()
+
+
+def test_company_repeated_edits_and_send_message_to_eligible_students(api_client, make_user):
+    staff = make_user("staff")
+    api_client.force_login(staff)
+
+    # Batch 2028 TE student in IT-A with Category 3, plus a student with user=None
+    it_student = factories.StudentFactory(
+        uid="24-IT-A01-28",
+        department="IT-A",
+        academic_year="TE",
+        current_category="Category 3",
+        tenth_grade=80.0,
+        higher_secondary_grade=80.0,
+        cgpa=8.0,
+        consent="placement",
+    )
+    Student.objects.create(
+        uid="24-IT-A02-28",
+        department="IT-A",
+        academic_year="TE",
+        current_category="Category 3",
+        tenth_grade=80.0,
+        higher_secondary_grade=80.0,
+        cgpa=8.0,
+        consent="placement",
+        user=None,
+    )
+    comp_student = factories.StudentFactory(
+        uid="24-COMPA01-28",
+        department="COMP-A",
+        academic_year="TE",
+        current_category="Category 3",
+        tenth_grade=80.0,
+        higher_secondary_grade=80.0,
+        cgpa=8.0,
+        consent="placement",
+    )
+
+    create_resp = api_client.post(
+        "/api/staff/placement/company/",
+        {
+            "name": "SG Analytics",
+            "batch": "2028",
+            "min_tenth_marks": "75",
+            "min_higher_secondary_marks": "75",
+            "min_cgpa": "7.5",
+            "accepted_kt": False,
+            "domain": "IT",
+            "departments": "select",
+            "selected_departments": ["IT"],
+            "notice": {
+                "sr_no": "TCET/T&P/OFF/2026/PL-010",
+                "to": "All Concerned Students of 2028 Batch",
+                "subject": "Drive - SG Analytics",
+                "date": "",
+                "intro": "Initial intro",
+                "eligibility_criteria": "10th: 75%+",
+                "about": "Analytics firm",
+                "location": "Mumbai",
+                "deadline": "",
+                "company_registration_link": "apply.sganalytics.com",
+            },
+            "job_offers": [{"role": "Analyst", "salary": "350000", "skills": "SQL"}],
+        },
+        format="json",
+    )
+    assert create_resp.status_code == 201, create_resp.content[:300]
+    cid = create_resp.data["id"]
+
+    # Repeated edit 1 -> change eligibility, departments, and notice fields
+    edit1 = api_client.put(
+        f"/api/staff/placement/company/{cid}/",
+        {
+            **create_resp.data,
+            "min_tenth_marks": "70",
+            "min_cgpa": "7.0",
+            "selected_departments": ["IT", "COMP"],
+            "notice": {
+                **create_resp.data["notice"],
+                "subject": "Updated Drive - SG Analytics",
+                "eligibility_criteria": "10th: 70%+ | CGPA: 7.0",
+                "location": "Hybrid",
+            },
+            "job_offers": [{"role": "Analyst", "salary": "350000", "skills": "SQL, Python"}],
+        },
+        format="json",
+    )
+    assert edit1.status_code == 200, edit1.content[:300]
+
+    # Repeated edit 2 -> tighten back to IT only & update intro
+    edit2 = api_client.put(
+        f"/api/staff/placement/company/{cid}/",
+        {
+            **edit1.data,
+            "min_cgpa": "7.8",
+            "selected_departments": ["IT"],
+            "notice": {
+                **edit1.data["notice"],
+                "intro": "Second revision intro",
+                "eligibility_criteria": "Branches: IT | CGPA: 7.8",
+            },
+        },
+        format="json",
+    )
+    assert edit2.status_code == 200, edit2.content[:300]
+    company = CompanyRegistration.objects.select_related("notice").get(id=cid)
+    assert float(company.min_cgpa) == 7.8
+    assert company.selected_departments == ["IT"]
+    assert company.notice.intro == "Second revision intro"
+    assert company.notice.location == "Hybrid"
+    assert company.notice.company_registration_link == "https://apply.sganalytics.com"
+
+    # Send message to eligible students -> succeeds for 2028 TE IT-A student with 350000 salary
+    send_res = api_client.post(
+        f"/api/staff/placement/company/send_notifications/{cid}/",
+        {"title": "SG Analytics Reminder", "sendTo": "eligible", "content": "Apply soon."},
+        format="json",
+    )
+    assert send_res.status_code == 201, send_res.content[:300]
+    assert send_res.data["recipients_count"] == 1
+    notif_id = send_res.data["id"]
+
+    assert visible_to(it_student.user).filter(id=notif_id).exists()
+    assert not visible_to(comp_student.user).filter(id=notif_id).exists()
+    assert not visible_to(staff).filter(id=notif_id).exists()

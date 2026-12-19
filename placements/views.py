@@ -244,6 +244,8 @@ class SendPlacementNotificationApiView(generics.CreateAPIView):
             send_to = request.data.get("sendTo")
             content = request.data.get("content")
 
+            client_url = (os.getenv("CLIENT_URL") or "").rstrip("/")
+
             if send_to == "eligible":
                 student_ids = services.eligible_student_ids(company)
                 if not student_ids:
@@ -252,19 +254,32 @@ class SendPlacementNotificationApiView(generics.CreateAPIView):
                         status=status.HTTP_404_NOT_FOUND,
                     )
                 recipients = [
-                    s.user for s in Student.objects.filter(id__in=student_ids)
+                    s.user
+                    for s in Student.objects.filter(
+                        id__in=student_ids, user__isnull=False
+                    ).select_related("user")
                 ]
+                if not recipients:
+                    return Response(
+                        {"message": "No eligible students with active accounts found for this company."},
+                        status=status.HTTP_404_NOT_FOUND,
+                    )
                 message = (
                     f"{content}\n\n"
                     f"Dear Student,\n\nYou are eligible to apply for placement at {company.name}.\n"
-                    f"Apply link: {os.getenv('CLIENT_URL')}/student/placement/registration/{company.id}"
+                    f"Apply link: {client_url}/student/placement/registration/{company.id}"
                     f"\n\nBest regards,\nTraining and Placement Team"
                 )
             else:
                 applications = StudentPlacementAppliedCompany.objects.filter(
-                    company=company, interested=True
-                ).select_related("student")
-                recipients = [a.student.user for a in applications]
+                    company=company, interested=True, student__user__isnull=False
+                ).select_related("student", "student__user")
+                recipients = [a.student.user for a in applications if a.student and a.student.user]
+                if not recipients:
+                    return Response(
+                        {"message": "No registered interested students found for this company."},
+                        status=status.HTTP_404_NOT_FOUND,
+                    )
                 message = (
                     f"{content}\n\n"
                     f"Dear Student,\n\nThis is a notification regarding your application "
@@ -285,9 +300,9 @@ class SendPlacementNotificationApiView(generics.CreateAPIView):
             # Materialized recipients determine visibility for drive-targeted messages.
             notification.recipients.set(recipients)
 
-            return Response(
-                self.get_serializer(notification).data, status=status.HTTP_201_CREATED
-            )
+            resp_data = dict(self.get_serializer(notification).data)
+            resp_data["recipients_count"] = len(recipients)
+            return Response(resp_data, status=status.HTTP_201_CREATED)
         except Exception as e:
             logger.exception("Error sending placement notification")
             return Response(safe_error_payload(e), status=status.HTTP_400_BAD_REQUEST)
