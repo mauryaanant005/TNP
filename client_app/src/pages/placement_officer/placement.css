@@ -132,6 +132,30 @@
   width: 70dvw;
   margin: 20px;
 }
+
+.staff-content-surface {
+  border-radius: 20px;
+  width: 100%;
+  box-sizing: border-box;
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+.staff-content-surface > * {
+  border-radius: inherit;
+}
+
+@media (max-width: 1024px) {
+  .staff-content-surface {
+    border-radius: 18px;
+  }
+}
+
+@media (max-width: 640px) {
+  .staff-content-surface {
+    border-radius: 14px;
+  }
+}
 .statistic {
   flex-grow: 1;
   padding: 20px;

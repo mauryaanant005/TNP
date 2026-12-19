@@ -5,7 +5,14 @@ import { useA4PreviewZoom } from "../../../placement_officer/components/printCon
 import noticeHeader from "@/assets/tcet header.png";
 import noticeFooter from "@/assets/tcet footer.png";
 import logoWatermark from "@/assets/img/logo.png";
-import type { InfraFormData } from "./InfraNotice";
+import type { InfraFormData } from "./infraDefaults";
+
+const formatCityPin = (city?: string, pin?: string): string => {
+  const c = (city ?? "").trim();
+  const p = (pin ?? "").trim();
+  if (c && p) return `${c} – ${p}`;
+  return c || p;
+};
 
 const formatDate = (dateStr?: string): string => {
   if (!dateStr) {
@@ -169,26 +176,48 @@ const NoticePreview = React.forwardRef<
                       </div>
                       <div>
                         <div>To</div>
-                        <div>{formData.toName || "The Principal"}</div>
-                        {formData.toDesignation && (
+                        {formData.toName?.trim() && <div>{formData.toName}</div>}
+                        {formData.toDesignation?.trim() && (
                           <div>{formData.toDesignation}</div>
                         )}
-                        <div>{formData.toInstitution || "TCET"}</div>
-                        <div>{formData.toCity || "Kandivali East"}</div>
-                        <div>{formData.toPin || "Mumbai – 400101"}</div>
+                        {formData.toInstitution?.trim() && (
+                          <div>{formData.toInstitution}</div>
+                        )}
+                        {formData.toAddressLine1?.trim() && (
+                          <div>{formData.toAddressLine1}</div>
+                        )}
+                        {formData.toAddressLine2?.trim() && (
+                          <div>{formData.toAddressLine2}</div>
+                        )}
+                        {formatCityPin(formData.toCity, formData.toPin) && (
+                          <div>{formatCityPin(formData.toCity, formData.toPin)}</div>
+                        )}
                       </div>
                     </div>
 
                     {/* Right Column: Date + Sender Authority */}
                     <div style={{ textAlign: "left", minWidth: "170px" }}>
                       <div>{formattedDate}</div>
-                      <div style={{ fontWeight: 700 }}>
-                        {formData.senderName || "Dr. Zahir Aalam"}
-                      </div>
-                      <div>{formData.senderDesignation || "Dean (TP&IL)"}</div>
-                      <div>{formData.senderInstitution || "TCET"}</div>
-                      <div>{formData.senderCity || "Kandivali East"}</div>
-                      <div>{formData.senderPin || "Mumbai – 400101"}</div>
+                      {formData.senderName?.trim() && (
+                        <div style={{ fontWeight: 700 }}>
+                          {formData.senderName}
+                        </div>
+                      )}
+                      {formData.senderDesignation?.trim() && (
+                        <div>{formData.senderDesignation}</div>
+                      )}
+                      {formData.senderInstitution?.trim() && (
+                        <div>{formData.senderInstitution}</div>
+                      )}
+                      {formData.senderAddressLine1?.trim() && (
+                        <div>{formData.senderAddressLine1}</div>
+                      )}
+                      {formData.senderAddressLine2?.trim() && (
+                        <div>{formData.senderAddressLine2}</div>
+                      )}
+                      {formatCityPin(formData.senderCity, formData.senderPin) && (
+                        <div>{formatCityPin(formData.senderCity, formData.senderPin)}</div>
+                      )}
                     </div>
                   </div>
 
@@ -206,9 +235,11 @@ const NoticePreview = React.forwardRef<
                     </p>
 
                     {/* Salutation */}
-                    <p style={{ margin: "6px 0 6px 0", fontWeight: 700 }}>
-                      {formData.salutation || "Respected Sir,"}
-                    </p>
+                    {formData.salutation?.trim() && (
+                      <p style={{ margin: "6px 0 6px 0", fontWeight: 700 }}>
+                        {formData.salutation}
+                      </p>
+                    )}
 
                     {/* Intro paragraph */}
                     {formData.introParagraph && formData.introParagraph.trim() && (
@@ -375,40 +406,45 @@ const NoticePreview = React.forwardRef<
                         }}
                       >
                         <div style={{ textAlign: "right" }}>
-                          <div>{formData.regardsLine || "Yours Sincerely,"}</div>
+                          {formData.regardsLine?.trim() && (
+                            <div>{formData.regardsLine}</div>
+                          )}
                           <div style={{ height: "30px" }} />
-                          <div style={{ fontWeight: 700 }}>
-                            ({formData.signatoryName || "Dr. Zahir Aalam"})
-                          </div>
-                          <div style={{ fontWeight: 700 }}>
-                            {formData.signatoryDesignation || "Dean (TP&IL)"}
-                          </div>
+                          {formData.signatoryName?.trim() && (
+                            <div style={{ fontWeight: 700 }}>
+                              ({formData.signatoryName})
+                            </div>
+                          )}
+                          {formData.signatoryDesignation?.trim() && (
+                            <div style={{ fontWeight: 700 }}>
+                              {formData.signatoryDesignation}
+                            </div>
+                          )}
                         </div>
                       </div>
 
                       {/* Copy to Section — Positioned on Left, BELOW Signatory */}
-                      <div
-                        style={{
-                          fontSize: "11px",
-                          lineHeight: "1.4",
-                          color: "#000000",
-                          textAlign: "left",
-                          width: "100%",
-                        }}
-                      >
-                        <span
+                      {formData.copyTo?.trim() && (
+                        <div
                           style={{
-                            fontWeight: 700,
-                            textDecoration: "underline",
+                            fontSize: "11px",
+                            lineHeight: "1.4",
+                            color: "#000000",
+                            textAlign: "left",
+                            width: "100%",
                           }}
                         >
-                          Copy to:
-                        </span>{" "}
-                        <span>
-                          {formData.copyTo ||
-                            "Principal / Vice-Principal / All Deans / HODs / Section in charges / Librarian / Mr. Binay Vyas"}
-                        </span>
-                      </div>
+                          <span
+                            style={{
+                              fontWeight: 700,
+                              textDecoration: "underline",
+                            }}
+                          >
+                            Copy to:
+                          </span>{" "}
+                          <span>{formData.copyTo}</span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
