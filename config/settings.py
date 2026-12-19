@@ -40,6 +40,14 @@ else:
     SECRET_KEY = require_env("SECRET_KEY")
 DEBUG = IS_DEV
 
+# Dedicated HMAC secret for account-security OTPs (kept separate from SECRET_KEY)
+import hmac as _hmac
+OTP_HMAC_SECRET = os.getenv("OTP_HMAC_SECRET") or _hmac.new(
+    SECRET_KEY.encode("utf-8"),
+    b"tcet-tnp-account-security-otp-hmac-v1",
+    "sha256",
+).hexdigest()
+
 
 # ---------------------------------
 # CLIENT (frontend origin, e.g. for post-login redirects)

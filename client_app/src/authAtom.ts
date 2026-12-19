@@ -2,6 +2,7 @@ import { atom } from "jotai";
 
 interface Auth {
   email: string;
+  full_name?: string;
   role: string;
   department?: string;
   program?: string;

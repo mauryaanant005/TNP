@@ -1,6 +1,6 @@
 import { NavLink } from "react-router"; // Import Link for routing
 import "../../placement_officer/components/sidebar.css";
-import { logout, redirectToProfile } from "@/utils";
+import { logout } from "@/utils";
 import { useAtomValue } from "jotai";
 import { authAtom } from "@/authAtom";
 import Logo from "@/assets/img/logo.png";
@@ -42,13 +42,14 @@ const Sidebar = () => {
 
       </ul>
       <div className="bottom-menu">
-        <button
+        <NavLink
+          to="/department_coordinator/profile"
           className="sidebar-action-button profile-icon bg-transparent hover:bg-transparent"
-          onClick={redirectToProfile}
+          title="Profile"
           aria-label="Profile"
         >
           <img src={ProfileIcon} alt="Profile" className="sidebar-action-icon" />
-        </button>
+        </NavLink>
         <button
           className="sidebar-action-button logout-icon bg-transparent hover:bg-transparent"
           onClick={logout}

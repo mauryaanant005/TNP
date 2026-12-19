@@ -96,6 +96,7 @@ def my_protected_view(request):
                     {
                         "role": current_user.role,
                         "email": current_user.email,
+                        "full_name": current_user.full_name,
                         "department": faculty.department,
                         "program": faculty.program,
                     }
@@ -105,6 +106,7 @@ def my_protected_view(request):
                     {
                         "role": current_user.role,
                         "email": current_user.email,
+                        "full_name": current_user.full_name,
                         "department": None,
                         "program": None,
                     }
@@ -116,6 +118,7 @@ def my_protected_view(request):
                     {
                         "role": "student",
                         "email": current_user.email,
+                        "full_name": current_user.full_name,
                         "department": student.department,
                         "academic_year": student.academic_year,
                     }
@@ -125,11 +128,18 @@ def my_protected_view(request):
                     {
                         "role": "student",
                         "email": current_user.email,
+                        "full_name": current_user.full_name,
                         "department": None,
                         "academic_year": None,
                     }
                 )
-        return JSONResponse({"role": current_user.role, "email": current_user.email})
+        return JSONResponse(
+            {
+                "role": current_user.role,
+                "email": current_user.email,
+                "full_name": current_user.full_name,
+            }
+        )
     except User.DoesNotExist:
         return JSONResponse({"detail": "User not found"}, status=404)
 

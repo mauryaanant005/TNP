@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from . import profile_security_views
 
 urlpatterns = [
     # Legacy server-rendered views
@@ -22,4 +23,13 @@ urlpatterns = [
     path("api/passkey/login/finish/", views.passkey_login_finish, name="passkey_login_finish"),
     path("api/passkey/credentials/", views.passkey_credentials_api, name="passkey_credentials_list"),
     path("api/passkey/credentials/<uuid:pk>/", views.passkey_credentials_api, name="passkey_credentials_detail"),
+
+    # Account Security (Profile OTP-verified Change Email & Change Password)
+    path("api/profile/verify-password/", profile_security_views.ProfileVerifyPasswordAndSendOTPView.as_view(), name="api_profile_verify_password"),
+    path("api/profile/otp/verify/", profile_security_views.ProfileVerifyOTPView.as_view(), name="api_profile_otp_verify"),
+    path("api/profile/otp/resend/", profile_security_views.ProfileResendOTPView.as_view(), name="api_profile_otp_resend"),
+    path("api/profile/otp/cancel/", profile_security_views.ProfileCancelChallengeView.as_view(), name="api_profile_otp_cancel"),
+    path("api/profile/change-email/request-new/", profile_security_views.ProfileChangeEmailRequestNewView.as_view(), name="api_profile_change_email_request_new"),
+    path("api/profile/change-email/confirm/", profile_security_views.ProfileChangeEmailConfirmView.as_view(), name="api_profile_change_email_confirm"),
+    path("api/profile/change-password/confirm/", profile_security_views.ProfileChangePasswordConfirmView.as_view(), name="api_profile_change_password_confirm"),
 ]

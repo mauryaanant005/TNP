@@ -1775,13 +1775,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * @description Inspect batch category distribution, preview threshold matches, and bulk-assign student categories.
+         *
+         *     ⚠️ Rewrites `current_category` for every matching student on POST (unless `dry_run=true`).
+         *     See docs/PERMISSIONS.md.
+         */
+        get: operations["staff_category_update_retrieve"];
         put?: never;
         /**
-         * @description Re-categorise a whole batch against threshold values.
+         * @description Inspect batch category distribution, preview threshold matches, and bulk-assign student categories.
          *
-         *     ⚠️ The single most destructive endpoint in the API: one POST rewrites
-         *     `current_category` for every matching student. See docs/PERMISSIONS.md.
+         *     ⚠️ Rewrites `current_category` for every matching student on POST (unless `dry_run=true`).
+         *     See docs/PERMISSIONS.md.
          */
         post: operations["staff_category_update_create"];
         delete?: never;
@@ -2826,6 +2832,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/api/profile/change-email/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Step 5 of Change Email:
+         *     Atomically verify & consume BOTH challenges, update email, notify both old
+         *     and new addresses, revoke all sessions, and clear auth cookies.
+         */
+        post: operations["auth_api_profile_change_email_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/api/profile/change-email/request-new/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Step 3 & 4 of Change Email:
+         *     Validate the verified current-email challenge (without consuming it yet),
+         *     validate the proposed new email, and send a separate OTP to the new email.
+         */
+        post: operations["auth_api_profile_change_email_request_new_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/api/profile/change-password/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Final step of Change Password:
+         *     Atomically verify & consume CHANGE_PASSWORD challenge, validate strong
+         *     password (>= 15 chars, Argon2id), update password, revoke all sessions,
+         *     send confirmation email, and clear auth cookies.
+         */
+        post: operations["auth_api_profile_change_password_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/api/profile/otp/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Cancel an in-progress verification challenge. */
+        post: operations["auth_api_profile_otp_cancel_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/api/profile/otp/resend/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Resend an OTP for an active unconsumed challenge (enforces 60s cooldown & cumulative attempts). */
+        post: operations["auth_api_profile_otp_resend_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/api/profile/otp/verify/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Verify a 6-digit OTP for CHANGE_EMAIL_CURRENT, CHANGE_EMAIL_NEW, or CHANGE_PASSWORD. */
+        post: operations["auth_api_profile_otp_verify_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/api/profile/verify-password/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Step 1 (+ Step 2 OTP dispatch):
+         *     Verify the authenticated user's current password, record recent auth in
+         *     the server session, and send the initial 6-digit OTP to the current email.
+         */
+        post: operations["auth_api_profile_verify_password_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3810,9 +3952,10 @@ export interface components {
          *     * `PLI` - PLI
          *     * `OJT` - OJT
          *     * `Off-Campus` - Off-Campus
+         *     * `Offer Rejected` - Offer Rejected
          * @enum {string}
          */
-        PlacementTypeEnum: "Regular" | "HackwithInfy" | "AEDP" | "PLI" | "OJT" | "Off-Campus";
+        PlacementTypeEnum: "Regular" | "HackwithInfy" | "AEDP" | "PLI" | "OJT" | "Off-Campus" | "Offer Rejected";
         RegisterEntriesBulkRequestRequest: {
             entries?: {
                 [key: string]: unknown;
@@ -6538,6 +6681,24 @@ export interface operations {
             };
         };
     };
+    staff_category_update_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     staff_category_update_create: {
         parameters: {
             query?: never;
@@ -8155,6 +8316,132 @@ export interface operations {
         };
     };
     auth_api_password_reset_verify_otp_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_api_profile_change_email_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_api_profile_change_email_request_new_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_api_profile_change_password_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_api_profile_otp_cancel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_api_profile_otp_resend_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_api_profile_otp_verify_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_api_profile_verify_password_create: {
         parameters: {
             query?: never;
             header?: never;

@@ -13,6 +13,7 @@ import CategoryRuleList from "../pages/placement_officer/CategoryRuleList";
 import StudentByCategory from "../pages/placement_officer/StudentByCategory";
 import UploadHistoricalData from "../pages/placement_officer/UploadHistoricalData";
 import DutyChartPage from "../pages/staff/DutyChartPage";
+import MyProfile from "../components/MyProfile";
 
 const PlacementRoutes = () => {
   return (
@@ -36,6 +37,7 @@ const PlacementRoutes = () => {
         />
         <Route path="placement_old" element={<Old />} />
         <Route path="upload-historical-data" element={<UploadHistoricalData />} />
+        <Route path="profile" element={<MyProfile />} />
       </Route>
       {/* Top-level paths outside the layout. The category rules decide which
           students a company may see, so they belong behind the same guard. */}

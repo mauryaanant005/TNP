@@ -6,6 +6,7 @@ import DepartmentStudentData from "../pages/department_coordinator/DepartmentStu
 import DepartmentAttendance from "../pages/department_coordinator/DepartmentAttendance";
 import UploadInhouseInternship from "../pages/department_coordinator/UploadInhouseInternship";
 import DepartmentDashboard from "../pages/department_coordinator/DepartmentStats";
+import MyProfile from "../components/MyProfile";
 
 const DepartmentRoutes = () => {
   return (
@@ -18,6 +19,7 @@ const DepartmentRoutes = () => {
           element={<UploadInhouseInternship />}
         />
         <Route path="department_stats" element={<DepartmentDashboard />} />
+        <Route path="profile" element={<MyProfile />} />
       </Route>
     </Route>
   );

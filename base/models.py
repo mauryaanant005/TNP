@@ -273,3 +273,78 @@ class FacultyStaffUser(User):
         verbose_name = "Faculty & Staff User"
         verbose_name_plural = "Faculty & Staff Users"
 
+
+class AccountSecurityChallenge(models.Model):
+    """
+    HMAC-backed, session-bound, single-use OTP challenge for authenticated
+    email and password changes. Never stores plaintext OTPs or tokens.
+    """
+
+    PURPOSE_CHANGE_EMAIL_CURRENT = "CHANGE_EMAIL_CURRENT"
+    PURPOSE_CHANGE_EMAIL_NEW = "CHANGE_EMAIL_NEW"
+    PURPOSE_CHANGE_PASSWORD = "CHANGE_PASSWORD"
+
+    PURPOSE_CHOICES = [
+        (PURPOSE_CHANGE_EMAIL_CURRENT, "Change Email (Current Email Verification)"),
+        (PURPOSE_CHANGE_EMAIL_NEW, "Change Email (New Email Verification)"),
+        (PURPOSE_CHANGE_PASSWORD, "Change Password Verification"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="security_challenges"
+    )
+    session_key_hash = models.CharField(max_length=128, db_index=True)
+    purpose = models.CharField(max_length=32, choices=PURPOSE_CHOICES, db_index=True)
+    target_email = models.EmailField()
+    otp_hmac = models.CharField(max_length=128)
+    attempts_count = models.IntegerField(default=0)
+    resend_count = models.IntegerField(default=0)
+    last_sent_at = models.DateTimeField()
+    expires_at = models.DateTimeField(db_index=True)
+    is_verified = models.BooleanField(default=False)
+    is_consumed = models.BooleanField(default=False)
+    is_cancelled = models.BooleanField(default=False)
+    auth_token_hmac = models.CharField(
+        max_length=128, null=True, blank=True, db_index=True
+    )
+    auth_token_expires_at = models.DateTimeField(null=True, blank=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = "Account Security Challenge"
+        verbose_name_plural = "Account Security Challenges"
+        indexes = [
+            models.Index(fields=["user", "purpose", "is_consumed"]),
+        ]
+
+
+class SecurityAuditLog(models.Model):
+    """
+    Persistent security audit log for sensitive account operations.
+    Never stores OTPs, passwords, or session/auth tokens.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="security_audit_logs",
+    )
+    actor_email = models.EmailField(blank=True, default="")
+    event_type = models.CharField(max_length=64, db_index=True)
+    status = models.CharField(max_length=16, default="SUCCESS")
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = "Security Audit Log"
+        verbose_name_plural = "Security Audit Logs"
+        ordering = ["-created_at"]
+
+

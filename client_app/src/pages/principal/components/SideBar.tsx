@@ -1,7 +1,7 @@
 import { NavLink } from "react-router"; // Import Link for routing
 import "../../placement_officer/components/sidebar.css";
 import { Building2, NotebookPen, Send } from "lucide-react";
-import { logout, redirectToProfile } from "@/utils";
+import { logout } from "@/utils";
 import Logo from "@/assets/img/logo.png";
 import ProfileIcon from "@/assets/img/user_profile_new.png";
 import LogoutIcon from "@/assets/img/logout_new.png";
@@ -32,13 +32,14 @@ const Sidebar = () => {
         </NavLink>
       </ul>
       <div className="bottom-menu">
-        <button
+        <NavLink
+          to="/principal/profile"
           className="sidebar-action-button profile-icon bg-transparent hover:bg-transparent"
-          onClick={redirectToProfile}
+          title="Profile"
           aria-label="Profile"
         >
           <img src={ProfileIcon} alt="Profile" className="sidebar-action-icon" />
-        </button>
+        </NavLink>
         <button
           className="sidebar-action-button logout-icon bg-transparent hover:bg-transparent"
           onClick={logout}

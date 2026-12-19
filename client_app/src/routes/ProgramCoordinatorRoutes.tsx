@@ -8,6 +8,7 @@ import Session from "../pages/program_coordinator/Session";
 import Upload from "../pages/program_coordinator/Upload";
 import Attendance from "../pages/program_coordinator/Attendance";
 import TrainingPerformanceUpload from "../pages/program_coordinator/TrainingPerformanceUpload";
+import MyProfile from "../components/MyProfile";
 
 const ProgramCoordinatorRoutes = () => {
   return (
@@ -22,6 +23,7 @@ const ProgramCoordinatorRoutes = () => {
           path="performance-upload"
           element={<TrainingPerformanceUpload />}
         />
+        <Route path="profile" element={<MyProfile />} />
       </Route>
     </Route>
   );
