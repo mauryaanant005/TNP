@@ -206,7 +206,17 @@ def _check_rate_limits(request, user: User, purpose: str):
     cache.set(ip_key, ip_count + 1, timeout=OTP_RATE_WINDOW_SECONDS)
 
 
+def _assert_email_ready():
+    backend = getattr(settings, "EMAIL_BACKEND", "")
+    if backend == "django.core.mail.backends.smtp.EmailBackend":
+        if not getattr(settings, "EMAIL_HOST_USER", None) or not getattr(
+            settings, "EMAIL_HOST_PASSWORD", None
+        ):
+            raise RuntimeError("SMTP credentials (EMAIL_USERNAME / EMAIL_PASSWORD) are not configured.")
+
+
 def _send_otp_email(user: User, target_email: str, purpose: str, raw_otp: str):
+    _assert_email_ready()
     purpose_label = PURPOSE_LABELS.get(purpose, "verify your account action")
     validity_minutes = max(1, OTP_TTL_SECONDS // 60)
     context = {
@@ -219,7 +229,7 @@ def _send_otp_email(user: User, target_email: str, purpose: str, raw_otp: str):
     text_body = render_to_string("emails/security_otp.txt", context)
     subject = "TCET T&P Portal — Account Security Verification Code"
     from_email = getattr(settings, "DEFAULT_FROM_EMAIL", None) or getattr(
-        settings, "EMAIL_HOST_USER", "noreply@tcetmumbai.in"
+        settings, "EMAIL_HOST_USER", "TNP Portal <noreply@tcettnp.in>"
     )
     msg = EmailMultiAlternatives(
         subject=subject,
@@ -232,6 +242,7 @@ def _send_otp_email(user: User, target_email: str, purpose: str, raw_otp: str):
 
 
 def send_security_notification_email(user: User, recipients: list[str], subject: str, message_body: str):
+    _assert_email_ready()
     context = {
         "full_name": user.full_name,
         "message_body": message_body,
@@ -239,7 +250,7 @@ def send_security_notification_email(user: User, recipients: list[str], subject:
     html_body = render_to_string("emails/security_notice.html", context)
     text_body = render_to_string("emails/security_notice.txt", context)
     from_email = getattr(settings, "DEFAULT_FROM_EMAIL", None) or getattr(
-        settings, "EMAIL_HOST_USER", "noreply@tcetmumbai.in"
+        settings, "EMAIL_HOST_USER", "TNP Portal <noreply@tcettnp.in>"
     )
     for recipient in recipients:
         if not recipient:

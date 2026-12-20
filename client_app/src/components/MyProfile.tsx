@@ -4,11 +4,12 @@ import {
   Shield,
   Mail,
   BadgeCheck,
-  KeyRound,
   Pencil,
   Lock,
   X,
   Loader2,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { authAtom } from "@/authAtom";
@@ -78,12 +79,22 @@ const MyProfile: React.FC = () => {
   const [pwdCooldown, setPwdCooldown] = useState(60);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showEmailCurPwd, setShowEmailCurPwd] = useState(false);
+  const [showPwdCur, setShowPwdCur] = useState(false);
+  const [showPwdNew, setShowPwdNew] = useState(false);
+  const [showPwdConfirm, setShowPwdConfirm] = useState(false);
   const [pwdError, setPwdError] = useState("");
   const [pwdBusy, setPwdBusy] = useState(false);
 
-  const handleResetPassword = () => {
-    window.location.href = `${SERVER_URL}/profile/update_password`;
-  };
+  const pwdLengthOk = newPassword.length >= 15;
+  const pwdHasUpper = /[A-Z]/.test(newPassword);
+  const pwdHasLower = /[a-z]/.test(newPassword);
+  const pwdHasNumOrSym = /[0-9!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(newPassword);
+  const pwdStrengthScore =
+    (pwdLengthOk ? 1 : 0) +
+    (pwdHasUpper ? 1 : 0) +
+    (pwdHasLower ? 1 : 0) +
+    (pwdHasNumOrSym ? 1 : 0);
 
   const resetEmailFlow = async (cancelServerChallenge = true) => {
     const activeId = emailNewChallengeId || emailChallengeId;
@@ -710,7 +721,7 @@ const MyProfile: React.FC = () => {
                     lineHeight: 1.45,
                   }}
                 >
-                  Protect your account with OTP-verified password updates or use the institutional password reset flow.
+                  Protect your account with OTP-verified password updates.
                 </p>
               </div>
             </div>
@@ -736,29 +747,6 @@ const MyProfile: React.FC = () => {
                   height: "40px",
                   padding: "0 16px",
                   borderRadius: "8px",
-                  border: "1px solid #153f74",
-                  backgroundColor: "#ffffff",
-                  color: "#153f74",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  whiteSpace: "nowrap",
-                  flexShrink: 0,
-                }}
-              >
-                <Lock size={15} strokeWidth={1.8} />
-                Change Password
-              </button>
-              <button
-                type="button"
-                onClick={handleResetPassword}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "8px",
-                  height: "40px",
-                  padding: "0 16px",
-                  borderRadius: "8px",
                   border: "none",
                   backgroundColor: "#153f74",
                   color: "#ffffff",
@@ -769,8 +757,8 @@ const MyProfile: React.FC = () => {
                   flexShrink: 0,
                 }}
               >
-                <KeyRound size={16} strokeWidth={1.8} />
-                Reset Password
+                <Lock size={15} strokeWidth={1.8} />
+                Change Password
               </button>
             </div>
           </div>
@@ -821,23 +809,32 @@ const MyProfile: React.FC = () => {
             <label style={{ display: "block", marginBottom: "6px", fontSize: "12px", fontWeight: 600, color: "#334155" }}>
               Current Password
             </label>
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={emailCurrentPwd}
-              onChange={(e) => setEmailCurrentPwd(e.target.value)}
-              style={{
-                width: "100%",
-                height: "42px",
-                padding: "0 12px",
-                borderRadius: "8px",
-                border: "1px solid #cbd5e1",
-                boxSizing: "border-box",
-                marginBottom: "14px",
-                fontSize: "14px",
-              }}
-            />
+            <div style={{ position: "relative", marginBottom: "14px" }}>
+              <input
+                type={showEmailCurPwd ? "text" : "password"}
+                required
+                autoComplete="current-password"
+                value={emailCurrentPwd}
+                onChange={(e) => setEmailCurrentPwd(e.target.value)}
+                style={{
+                  width: "100%",
+                  height: "42px",
+                  padding: "0 40px 0 12px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  boxSizing: "border-box",
+                  fontSize: "14px",
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => setShowEmailCurPwd((p) => !p)}
+                aria-label={showEmailCurPwd ? "Hide password" : "Show password"}
+                style={{ position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", cursor: "pointer", color: "#64748b", padding: 0, display: "flex" }}
+              >
+                {showEmailCurPwd ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
             {emailError && (
               <div role="alert" style={{ backgroundColor: "#fef2f2", border: "1px solid #fecaca", color: "#b91c1c", borderRadius: "8px", padding: "8px 12px", fontSize: "12.5px", marginBottom: "14px" }}>
                 {emailError}
@@ -969,6 +966,10 @@ const MyProfile: React.FC = () => {
         errorMessage={emailError}
         onVerify={handleVerifyNewEmailOtpAndConfirm}
         onResend={handleResendNewEmailOtp}
+        onBack={() => {
+          setEmailError("");
+          setEmailStep("enter_new_email");
+        }}
         onCancel={() => resetEmailFlow()}
       />
 
@@ -1016,23 +1017,32 @@ const MyProfile: React.FC = () => {
             <label style={{ display: "block", marginBottom: "6px", fontSize: "12px", fontWeight: 600, color: "#334155" }}>
               Current Password
             </label>
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={pwdCurrentPwd}
-              onChange={(e) => setPwdCurrentPwd(e.target.value)}
-              style={{
-                width: "100%",
-                height: "42px",
-                padding: "0 12px",
-                borderRadius: "8px",
-                border: "1px solid #cbd5e1",
-                boxSizing: "border-box",
-                marginBottom: "14px",
-                fontSize: "14px",
-              }}
-            />
+            <div style={{ position: "relative", marginBottom: "14px" }}>
+              <input
+                type={showPwdCur ? "text" : "password"}
+                required
+                autoComplete="current-password"
+                value={pwdCurrentPwd}
+                onChange={(e) => setPwdCurrentPwd(e.target.value)}
+                style={{
+                  width: "100%",
+                  height: "42px",
+                  padding: "0 40px 0 12px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  boxSizing: "border-box",
+                  fontSize: "14px",
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPwdCur((p) => !p)}
+                aria-label={showPwdCur ? "Hide password" : "Show password"}
+                style={{ position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", cursor: "pointer", color: "#64748b", padding: 0, display: "flex" }}
+              >
+                {showPwdCur ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
             {pwdError && (
               <div role="alert" style={{ backgroundColor: "#fef2f2", border: "1px solid #fecaca", color: "#b91c1c", borderRadius: "8px", padding: "8px 12px", fontSize: "12.5px", marginBottom: "14px" }}>
                 {pwdError}
@@ -1111,45 +1121,94 @@ const MyProfile: React.FC = () => {
             <label style={{ display: "block", marginBottom: "6px", fontSize: "12px", fontWeight: 600, color: "#334155" }}>
               New Password
             </label>
-            <input
-              type="password"
-              required
-              minLength={15}
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              style={{
-                width: "100%",
-                height: "42px",
-                padding: "0 12px",
-                borderRadius: "8px",
-                border: "1px solid #cbd5e1",
-                boxSizing: "border-box",
-                marginBottom: "12px",
-                fontSize: "14px",
-              }}
-            />
+            <div style={{ position: "relative", marginBottom: "10px" }}>
+              <input
+                type={showPwdNew ? "text" : "password"}
+                required
+                minLength={15}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                style={{
+                  width: "100%",
+                  height: "42px",
+                  padding: "0 40px 0 12px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  boxSizing: "border-box",
+                  fontSize: "14px",
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPwdNew((p) => !p)}
+                aria-label={showPwdNew ? "Hide password" : "Show password"}
+                style={{ position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", cursor: "pointer", color: "#64748b", padding: 0, display: "flex" }}
+              >
+                {showPwdNew ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
+            {newPassword.length > 0 && (
+              <div style={{ marginBottom: "12px" }}>
+                <div style={{ display: "flex", gap: "4px", marginBottom: "4px" }}>
+                  {[1, 2, 3, 4].map((lvl) => (
+                    <div
+                      key={lvl}
+                      style={{
+                        flex: 1,
+                        height: "4px",
+                        borderRadius: "2px",
+                        backgroundColor:
+                          pwdStrengthScore >= lvl
+                            ? pwdStrengthScore === 4 && pwdLengthOk
+                              ? "#16a34a"
+                              : pwdStrengthScore >= 3
+                              ? "#ca8a04"
+                              : "#dc2626"
+                            : "#e2e8f0",
+                      }}
+                    />
+                  ))}
+                </div>
+                <span style={{ fontSize: "11.5px", color: pwdLengthOk && pwdStrengthScore === 4 ? "#15803d" : "#475569" }}>
+                  {!pwdLengthOk
+                    ? `${15 - newPassword.length} more character(s) required (min 15)`
+                    : pwdStrengthScore === 4
+                    ? "Strong passphrase"
+                    : "Include uppercase, lowercase, and numbers/symbols"}
+                </span>
+              </div>
+            )}
             <label style={{ display: "block", marginBottom: "6px", fontSize: "12px", fontWeight: 600, color: "#334155" }}>
               Confirm New Password
             </label>
-            <input
-              type="password"
-              required
-              minLength={15}
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              style={{
-                width: "100%",
-                height: "42px",
-                padding: "0 12px",
-                borderRadius: "8px",
-                border: "1px solid #cbd5e1",
-                boxSizing: "border-box",
-                marginBottom: "14px",
-                fontSize: "14px",
-              }}
-            />
+            <div style={{ position: "relative", marginBottom: "14px" }}>
+              <input
+                type={showPwdConfirm ? "text" : "password"}
+                required
+                minLength={15}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                style={{
+                  width: "100%",
+                  height: "42px",
+                  padding: "0 40px 0 12px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  boxSizing: "border-box",
+                  fontSize: "14px",
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPwdConfirm((p) => !p)}
+                aria-label={showPwdConfirm ? "Hide password" : "Show password"}
+                style={{ position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", cursor: "pointer", color: "#64748b", padding: 0, display: "flex" }}
+              >
+                {showPwdConfirm ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
             {pwdError && (
               <div role="alert" style={{ backgroundColor: "#fef2f2", border: "1px solid #fecaca", color: "#b91c1c", borderRadius: "8px", padding: "8px 12px", fontSize: "12.5px", marginBottom: "14px" }}>
                 {pwdError}
