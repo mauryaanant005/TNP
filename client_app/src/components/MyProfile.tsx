@@ -1,9 +1,7 @@
 import React, { useState } from "react";
 import { useAtomValue } from "jotai";
 import {
-  Shield,
   Mail,
-  BadgeCheck,
   Pencil,
   Lock,
   X,
@@ -367,7 +365,7 @@ const MyProfile: React.FC = () => {
     <div
       style={{
         backgroundColor: "#f0f4f8",
-        padding: "24px 20px",
+        padding: "28px 20px",
         minHeight: "calc(100vh - 140px)",
         boxSizing: "border-box",
         fontFamily: "'Inter', 'Segoe UI', sans-serif",
@@ -376,167 +374,56 @@ const MyProfile: React.FC = () => {
     >
       <div
         style={{
-          maxWidth: "880px",
+          maxWidth: "960px",
           margin: "0 auto",
-          display: "flex",
-          flexDirection: "column",
-          gap: "20px",
           width: "100%",
           boxSizing: "border-box",
         }}
       >
-        <h1
-          style={{
-            margin: 0,
-            fontSize: "22px",
-            fontWeight: 700,
-            color: "#153f74",
-            letterSpacing: "-0.01em",
-          }}
-        >
-          My Profile
-        </h1>
-
-        {/* CARD 1 — PROFILE OVERVIEW */}
         <section
-          aria-label="Profile Overview"
+          aria-label="Account information"
           style={{
             backgroundColor: "#ffffff",
-            borderRadius: "16px",
+            borderRadius: "20px",
             border: "1px solid #e2e8f0",
-            boxShadow: "0 2px 10px rgba(15, 23, 42, 0.04)",
-            padding: "24px",
+            boxShadow: "0 2px 12px rgba(15, 23, 42, 0.06)",
+            padding: "36px",
             boxSizing: "border-box",
             width: "100%",
           }}
         >
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: "6px",
-              width: "100%",
-              minWidth: 0,
-              boxSizing: "border-box",
-            }}
-          >
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  gap: "10px",
-                  minWidth: 0,
-                }}
-              >
-                <h2
-                  style={{
-                    margin: 0,
-                    fontSize: "18px",
-                    fontWeight: 700,
-                    color: "#0f172a",
-                    overflowWrap: "anywhere",
-                  }}
-                >
-                  {displayName}
-                </h2>
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "5px",
-                    padding: "3px 10px",
-                    borderRadius: "9999px",
-                    backgroundColor: "#eaf1f8",
-                    color: "#153f74",
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  <BadgeCheck size={14} strokeWidth={2} />
-                  {displayRole}
-                </span>
-              </div>
-
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  gap: "10px",
-                  fontSize: "14px",
-                  color: "#475569",
-                  minWidth: 0,
-                }}
-              >
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "6px",
-                    minWidth: 0,
-                  }}
-                >
-                  <Mail size={15} strokeWidth={1.8} style={{ flexShrink: 0 }} />
-                  <span style={{ overflowWrap: "anywhere" }}>{displayEmail}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmailError("");
-                    setEmailStep("password");
-                  }}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "5px",
-                    padding: "4px 10px",
-                    borderRadius: "6px",
-                    border: "1px solid #bfdbfe",
-                    backgroundColor: "#eff6ff",
-                    color: "#153f74",
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    cursor: "pointer",
-                  }}
-                >
-                  <Pencil size={12} />
-                  Change Email
-                </button>
-              </div>
+          {/* Heading & Description */}
+          <div style={{ marginBottom: "28px" }}>
+            <h1
+              style={{
+                margin: "0 0 6px 0",
+                fontSize: "24px",
+                fontWeight: 700,
+                color: "#0f294d",
+                letterSpacing: "-0.01em",
+              }}
+            >
+              Account information
+            </h1>
+            <p
+              style={{
+                margin: 0,
+                fontSize: "15px",
+                fontWeight: 400,
+                color: "#64748b",
+                lineHeight: 1.45,
+              }}
+            >
+              Your details are maintained by the placement cell.
+            </p>
           </div>
-        </section>
 
-        {/* CARD 2 — ACCOUNT INFORMATION */}
-        <section
-          aria-label="Account Information"
-          style={{
-            backgroundColor: "#ffffff",
-            borderRadius: "16px",
-            border: "1px solid #e2e8f0",
-            boxShadow: "0 2px 10px rgba(15, 23, 42, 0.04)",
-            padding: "24px",
-            boxSizing: "border-box",
-            width: "100%",
-          }}
-        >
-          <h3
-            style={{
-              margin: "0 0 18px 0",
-              fontSize: "15px",
-              fontWeight: 700,
-              color: "#153f74",
-            }}
-          >
-            Account Information
-          </h3>
-
+          {/* Row 1: Username & Role */}
           <div
+            className="grid grid-cols-1 sm:grid-cols-2"
             style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-              gap: "20px",
+              gap: "24px",
+              marginBottom: "24px",
               width: "100%",
               boxSizing: "border-box",
             }}
@@ -545,28 +432,30 @@ const MyProfile: React.FC = () => {
               <label
                 style={{
                   display: "block",
-                  marginBottom: "6px",
-                  fontSize: "11px",
-                  fontWeight: 700,
-                  letterSpacing: "0.04em",
-                  textTransform: "uppercase",
-                  color: "#475569",
+                  marginBottom: "8px",
+                  fontSize: "16px",
+                  fontWeight: 600,
+                  color: "#0f294d",
                 }}
               >
                 Username
               </label>
               <div
+                aria-readonly="true"
                 style={{
                   width: "100%",
+                  minHeight: "48px",
                   boxSizing: "border-box",
-                  padding: "10px 12px",
+                  padding: "12px 16px",
                   borderRadius: "8px",
-                  border: "1px solid #cbd5e1",
-                  backgroundColor: "#f8fafc",
-                  color: "#0f172a",
-                  fontSize: "14px",
-                  fontWeight: 500,
-                  lineHeight: 1.45,
+                  border: "1px solid #d1d8e0",
+                  backgroundColor: "#edf1f5",
+                  color: "#1e293b",
+                  fontSize: "16px",
+                  fontWeight: 400,
+                  lineHeight: 1.4,
+                  display: "flex",
+                  alignItems: "center",
                   overflowWrap: "anywhere",
                   minWidth: 0,
                 }}
@@ -576,56 +465,13 @@ const MyProfile: React.FC = () => {
             </div>
 
             <div style={{ minWidth: 0, boxSizing: "border-box" }}>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  marginBottom: "6px",
-                }}
-              >
-                <label
-                  style={{
-                    fontSize: "11px",
-                    fontWeight: 700,
-                    letterSpacing: "0.04em",
-                    textTransform: "uppercase",
-                    color: "#475569",
-                  }}
-                >
-                  Email Address
-                </label>
-              </div>
-              <div
-                style={{
-                  width: "100%",
-                  boxSizing: "border-box",
-                  padding: "10px 12px",
-                  borderRadius: "8px",
-                  border: "1px solid #cbd5e1",
-                  backgroundColor: "#f8fafc",
-                  color: "#0f172a",
-                  fontSize: "14px",
-                  fontWeight: 500,
-                  lineHeight: 1.45,
-                  overflowWrap: "anywhere",
-                  minWidth: 0,
-                }}
-              >
-                {displayEmail}
-              </div>
-            </div>
-
-            <div style={{ minWidth: 0, boxSizing: "border-box" }}>
               <label
                 style={{
                   display: "block",
-                  marginBottom: "6px",
-                  fontSize: "11px",
-                  fontWeight: 700,
-                  letterSpacing: "0.04em",
-                  textTransform: "uppercase",
-                  color: "#475569",
+                  marginBottom: "8px",
+                  fontSize: "16px",
+                  fontWeight: 600,
+                  color: "#0f294d",
                 }}
               >
                 Role
@@ -634,15 +480,18 @@ const MyProfile: React.FC = () => {
                 aria-readonly="true"
                 style={{
                   width: "100%",
+                  minHeight: "48px",
                   boxSizing: "border-box",
-                  padding: "10px 12px",
+                  padding: "12px 16px",
                   borderRadius: "8px",
-                  border: "1px solid #cbd5e1",
-                  backgroundColor: "#f8fafc",
-                  color: "#0f172a",
-                  fontSize: "14px",
-                  fontWeight: 600,
-                  lineHeight: 1.45,
+                  border: "1px solid #d1d8e0",
+                  backgroundColor: "#edf1f5",
+                  color: "#1e293b",
+                  fontSize: "16px",
+                  fontWeight: 400,
+                  lineHeight: 1.4,
+                  display: "flex",
+                  alignItems: "center",
                   overflowWrap: "anywhere",
                   minWidth: 0,
                 }}
@@ -651,21 +500,99 @@ const MyProfile: React.FC = () => {
               </div>
             </div>
           </div>
-        </section>
 
-        {/* CARD 3 — ACCOUNT SECURITY */}
-        <section
-          aria-label="Account Security"
-          style={{
-            backgroundColor: "#ffffff",
-            borderRadius: "16px",
-            border: "1px solid #e2e8f0",
-            boxShadow: "0 2px 10px rgba(15, 23, 42, 0.04)",
-            padding: "24px",
-            boxSizing: "border-box",
-            width: "100%",
-          }}
-        >
+          {/* Row 2: Email + Change email */}
+          <div style={{ marginBottom: "28px", width: "100%", boxSizing: "border-box" }}>
+            <label
+              style={{
+                display: "block",
+                marginBottom: "8px",
+                fontSize: "16px",
+                fontWeight: 600,
+                color: "#0f294d",
+              }}
+            >
+              Email
+            </label>
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: "16px",
+                width: "100%",
+                boxSizing: "border-box",
+              }}
+            >
+              <div
+                aria-readonly="true"
+                style={{
+                  flex: "1 1 260px",
+                  minWidth: 0,
+                  minHeight: "48px",
+                  boxSizing: "border-box",
+                  padding: "10px 16px",
+                  borderRadius: "8px",
+                  border: "1px solid #d1d8e0",
+                  backgroundColor: "#edf1f5",
+                  color: "#1e293b",
+                  fontSize: "16px",
+                  fontWeight: 400,
+                  lineHeight: 1.4,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "12px",
+                }}
+              >
+                <Mail
+                  size={19}
+                  strokeWidth={1.75}
+                  color="#475569"
+                  style={{ flexShrink: 0 }}
+                />
+                <span style={{ overflowWrap: "anywhere" }}>{displayEmail}</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setEmailError("");
+                  setEmailStep("password");
+                }}
+                style={{
+                  height: "48px",
+                  padding: "0 20px",
+                  borderRadius: "8px",
+                  border: "1.5px solid #173f70",
+                  backgroundColor: "#ffffff",
+                  color: "#173f70",
+                  fontSize: "15px",
+                  fontWeight: 600,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  whiteSpace: "nowrap",
+                  cursor: "pointer",
+                  flexShrink: 0,
+                  boxSizing: "border-box",
+                }}
+              >
+                <Pencil size={16} strokeWidth={1.9} />
+                Change email
+              </button>
+            </div>
+          </div>
+
+          {/* Horizontal Divider */}
+          <hr
+            style={{
+              border: "none",
+              borderTop: "1px solid #e2e8f0",
+              margin: "0 0 28px 0",
+            }}
+          />
+
+          {/* Row 3: Password Section */}
           <div
             style={{
               display: "flex",
@@ -686,81 +613,59 @@ const MyProfile: React.FC = () => {
                 minWidth: 0,
               }}
             >
-              <div
-                aria-hidden="true"
-                style={{
-                  width: "40px",
-                  height: "40px",
-                  borderRadius: "10px",
-                  backgroundColor: "#eaf1f8",
-                  color: "#153f74",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexShrink: 0,
-                }}
-              >
-                <Shield size={20} strokeWidth={1.8} />
-              </div>
+              <Lock
+                size={22}
+                strokeWidth={1.8}
+                color="#173f70"
+                style={{ marginTop: "2px", flexShrink: 0 }}
+              />
               <div style={{ minWidth: 0 }}>
-                <h3
+                <h2
                   style={{
                     margin: "0 0 4px 0",
-                    fontSize: "15px",
+                    fontSize: "18px",
                     fontWeight: 700,
-                    color: "#153f74",
+                    color: "#0f294d",
                   }}
                 >
-                  Account Security
-                </h3>
+                  Password
+                </h2>
                 <p
                   style={{
                     margin: 0,
-                    fontSize: "13px",
+                    fontSize: "15px",
                     color: "#64748b",
                     lineHeight: 1.45,
                   }}
                 >
-                  Protect your account with OTP-verified password updates.
+                  Changes require a code sent to your email.
                 </p>
               </div>
             </div>
 
-            <div
+            <button
+              type="button"
+              onClick={() => {
+                setPwdError("");
+                setPwdStep("password");
+              }}
               style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "10px",
-                alignItems: "center",
+                height: "48px",
+                padding: "0 24px",
+                borderRadius: "8px",
+                border: "none",
+                backgroundColor: "#173f70",
+                color: "#ffffff",
+                fontSize: "15px",
+                fontWeight: 600,
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+                boxSizing: "border-box",
               }}
             >
-              <button
-                type="button"
-                onClick={() => {
-                  setPwdError("");
-                  setPwdStep("password");
-                }}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "8px",
-                  height: "40px",
-                  padding: "0 16px",
-                  borderRadius: "8px",
-                  border: "none",
-                  backgroundColor: "#153f74",
-                  color: "#ffffff",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  whiteSpace: "nowrap",
-                  flexShrink: 0,
-                }}
-              >
-                <Lock size={15} strokeWidth={1.8} />
-                Change Password
-              </button>
-            </div>
+              Change password
+            </button>
           </div>
         </section>
       </div>
