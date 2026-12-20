@@ -54,6 +54,12 @@ export default function AcademicDashboard({ groupBy, batch, department, semester
   const [error, setError] = useState<string | null>(null);
   const [selectedBatch, setSelectedBatch] = useState<string | null>(null);
 
+  const getGroupValue = (item: BatchData) => {
+    if (groupBy === "department") return item.department;
+    if (groupBy === "semester") return item.semester;
+    return item.batch;
+  };
+
   useEffect(() => {
     const fetchData = async () => {
       setLoading(true);
@@ -68,12 +74,30 @@ export default function AcademicDashboard({ groupBy, batch, department, semester
           `/api/program_coordinator/aggregate-analytics/?${params}`
         );
         if (!response.ok) throw new Error('Network response was not ok');
-        const result = await response.json();
+        const result: BatchData[] = await response.json();
 
         setData(result);
-        // Set first batch as selected by default
-        if (result.length > 0 && !selectedBatch) {
-          setSelectedBatch(result[0].batch);
+        if (result.length > 0) {
+          const firstKey =
+            groupBy === "department"
+              ? result[0].department
+              : groupBy === "semester"
+              ? result[0].semester
+              : result[0].batch;
+          setSelectedBatch((prev) =>
+            prev &&
+            result.some((item) =>
+              (groupBy === "department"
+                ? item.department
+                : groupBy === "semester"
+                ? item.semester
+                : item.batch) === prev
+            )
+              ? prev
+              : firstKey
+          );
+        } else {
+          setSelectedBatch(null);
         }
       } catch (err) {
         setError('Failed to fetch summary data. ' + ((err as Error).message || ''));
@@ -82,14 +106,14 @@ export default function AcademicDashboard({ groupBy, batch, department, semester
     };
 
     fetchData();
-  }, [batch, department, semester, groupBy,selectedBatch]);
+  }, [batch, department, semester, groupBy]);
 
   const hasAttendance = (item: BatchData) => item.attendance_summary && Object.keys(item.attendance_summary).length > 0;
   const hasPerformance = (item: BatchData) => item.performance_overview && Object.keys(item.performance_overview).length > 0;
 
   const prepareAttendanceComparisonData = () => {
     return data.map(item => ({
-      name: item.batch,
+      name: getGroupValue(item),
       attendance: item.attendance_summary?.average_attendance || 0,
       absent: item.attendance_summary?.absent_percentage || 0,
       late: item.attendance_summary?.late_percentage || 0
@@ -98,7 +122,7 @@ export default function AcademicDashboard({ groupBy, batch, department, semester
 
   const preparePerformanceComparisonData = () => {
     return data.map(item => ({
-      name: item.batch,
+      name: getGroupValue(item),
       avgScore: item.performance_overview?.average_score || 0,
       minScore: item.performance_overview?.min_score || 0,
       maxScore: item.performance_overview?.max_score || 0
@@ -107,7 +131,7 @@ export default function AcademicDashboard({ groupBy, batch, department, semester
 
   const prepareAttendancePieData = (batchName: string | null) => {
     if (!batchName) return [];
-    const item = data.find(d => d.batch === batchName);
+    const item = data.find(d => getGroupValue(d) === batchName);
     if (!item?.attendance_summary) return [];
 
     return [
@@ -119,7 +143,7 @@ export default function AcademicDashboard({ groupBy, batch, department, semester
 
   const prepareCategoryData = (batchName: string | null) => {
     if (!batchName) return [];
-    const item = data.find(d => d.batch === batchName);
+    const item = data.find(d => getGroupValue(d) === batchName);
     if (!item?.performance_by_category) return [];
 
     return Object.entries(item.performance_by_category).map(([category, score]) => ({
@@ -130,7 +154,7 @@ export default function AcademicDashboard({ groupBy, batch, department, semester
 
   const prepareRadarData = (batchName: string | null) => {
     if (!batchName) return [];
-    const item = data.find(d => d.batch === batchName);
+    const item = data.find(d => getGroupValue(d) === batchName);
     if (!item?.performance_by_category) return [];
 
     return Object.entries(item.performance_by_category).map(([subject, score]) => ({
@@ -140,14 +164,14 @@ export default function AcademicDashboard({ groupBy, batch, department, semester
     }));
   };
 
-  const selectedBatchData = data.find(d => d.batch === selectedBatch);
+  const selectedBatchData = data.find(d => getGroupValue(d) === selectedBatch);
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8 flex items-center justify-center">
+      <div className="border border-zinc-200 rounded-lg p-10 flex items-center justify-center bg-white">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-          <p className="mt-4 text-slate-600">Loading dashboard...</p>
+          <div className="animate-spin rounded-full h-8 w-8 border-2 border-zinc-200 border-t-zinc-800 mx-auto"></div>
+          <p className="mt-3 text-sm text-zinc-500">Loading summary analytics...</p>
         </div>
       </div>
     );
@@ -155,7 +179,7 @@ export default function AcademicDashboard({ groupBy, batch, department, semester
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
+      <div className="py-2">
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
           <AlertDescription>Error loading data: {error}</AlertDescription>

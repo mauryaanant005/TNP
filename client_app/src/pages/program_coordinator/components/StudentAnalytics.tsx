@@ -101,14 +101,14 @@ function StudentAnalytics({
     );
 
   return (
-    <Card className="shadow-lg">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Users className="h-5 w-5" />
+    <Card className="border border-zinc-200 shadow-none">
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-base font-semibold text-zinc-900">
+          <Users className="h-4 w-4 text-zinc-500" />
           Student Drill-Down
         </CardTitle>
-        <CardDescription>
-          Detailed analytics for individual students
+        <CardDescription className="text-xs text-zinc-500">
+          Detailed attendance and training performance for individual students
         </CardDescription>
       </CardHeader>
       <CardContent>

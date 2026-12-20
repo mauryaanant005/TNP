@@ -122,7 +122,9 @@ class StudentAnalyticsSerializer(serializers.ModelSerializer):
 
         semester = request.query_params.get("semester")
         if semester:
-            performances = instance.trainingperformance_set.filter(semester=semester)
+            performances = instance.training_performance.filter(
+                semester__iexact=semester.strip()
+            )
             data["performance_summary"] = TrainingPerformanceSerializer(
                 performances, many=True, context=self.context
             ).data

@@ -11,23 +11,26 @@ export default function AnalyticsDashboard() {
   });
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-6">
-      <div className="max-w-7xl mx-auto space-y-6">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Analytics Dashboard</h1>
-          <p className="text-gray-600">Monitor student performance and attendance metrics</p>
-        </div>
-
-        <GlobalFilters filters={filters} setFilters={setFilters} />
-        <AggregateAnalytics groupBy={filters.groupBy} batch={filters.batch}
-  department={filters.department}
-  semester={filters.semester} />
-        <StudentAnalytics
-          batch={filters.batch}
-          department={filters.department}
-          semester={filters.semester}
-        />
+    <div className="space-y-5">
+      <div className="border-b border-zinc-200 pb-4">
+        <h1 className="text-xl font-semibold text-zinc-900">Student Data &amp; Analytics</h1>
+        <p className="text-sm text-zinc-500 mt-0.5">
+          Filter attendance and training performance metrics across batches, departments, and semesters.
+        </p>
       </div>
+
+      <GlobalFilters filters={filters} setFilters={setFilters} />
+      <AggregateAnalytics
+        groupBy={filters.groupBy}
+        batch={filters.batch}
+        department={filters.department}
+        semester={filters.semester}
+      />
+      <StudentAnalytics
+        batch={filters.batch}
+        department={filters.department}
+        semester={filters.semester}
+      />
     </div>
   );
 }

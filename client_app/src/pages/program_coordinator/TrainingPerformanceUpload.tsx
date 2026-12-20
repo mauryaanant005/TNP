@@ -26,16 +26,15 @@ import { getCookie } from "@/utils";
 const BASE_URL = "/api/program_coordinator/training-performance";
 const TRAINING_TYPES = ["Aptitude", "Technical", "Coding"];
 
-// NEW: Define semester options, as the backend now requires this
 const SEM_OPTIONS = [
-  "Sem 1",
-  "Sem 2",
-  "Sem 3",
-  "Sem 4",
-  "Sem 5",
-  "Sem 6",
-  "Sem 7",
-  "Sem 8",
+  "Semester 1",
+  "Semester 2",
+  "Semester 3",
+  "Semester 4",
+  "Semester 5",
+  "Semester 6",
+  "Semester 7",
+  "Semester 8",
 ];
 
 const TrainingPerformanceUpload: React.FC = () => {
@@ -157,41 +156,37 @@ const TrainingPerformanceUpload: React.FC = () => {
   return (
     <Box
       sx={{
-        backgroundColor: "#f8f9fa",
-        minHeight: "100vh",
         display: "flex",
         justifyContent: "center",
         alignItems: "flex-start",
-        py: 5,
+        py: 2,
       }}
     >
       <Paper
+        elevation={0}
         sx={{
           width: "100%",
-          maxWidth: "900px",
-          p: { xs: 3, md: 5 },
-          borderRadius: "12px",
-          backgroundColor: "white",
-          boxShadow: "0px 4px 20px rgba(0,0,0,0.05)",
+          maxWidth: "820px",
+          p: { xs: 2.5, md: 4 },
+          borderRadius: "10px",
+          backgroundColor: "#ffffff",
+          border: "1px solid #e4e4e7",
         }}
       >
         <Typography
-          variant="h4"
-          fontWeight="bold"
-          textAlign="center"
+          variant="h6"
+          fontWeight={600}
           gutterBottom
-          sx={{ color: "#222" }}
+          sx={{ color: "#18181b" }}
         >
           Training Performance Upload
         </Typography>
 
         <Typography
-          variant="body1"
-          textAlign="center"
-          color="text.secondary"
-          mb={3}
+          variant="body2"
+          sx={{ color: "#64748b", mb: 3 }}
         >
-          Upload or download Excel files for training performance evaluation.
+          Download the template, fill in marks, and upload the Excel file for training evaluation.
         </Typography>
 
         <Alert severity="info" sx={{ mb: 3 }}>

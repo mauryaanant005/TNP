@@ -653,12 +653,13 @@ class CreateAttendanceRecord(APIView):
 
     def post(self, request, *args, **kwargs):
         data = request.data
-        faculty = FacultyResponsibility.objects.get(user=request.user)
-        if not faculty.program:
-            return Response(
-                {"error": "Faculty is not assigned to any program"},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+        if not request.user.is_superuser:
+            faculty = FacultyResponsibility.objects.filter(user=request.user).first()
+            if not faculty or not faculty.program:
+                return Response(
+                    {"error": "Faculty is not assigned to any program"},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
 
         # Validate required fields
         required_fields = [
@@ -822,7 +823,7 @@ class StudentAnalyticsViewSet(DepartmentScopedMixin, viewsets.ReadOnlyModelViewS
 
         semester = request.query_params.get("semester")
         if semester:
-            attendance_query = attendance_query.filter(semester=semester)
+            attendance_query = attendance_query.filter(semester__iexact=semester.strip())
 
         attendance_stats = attendance_query.values("uid").annotate(
             total_sessions=Count("id"),

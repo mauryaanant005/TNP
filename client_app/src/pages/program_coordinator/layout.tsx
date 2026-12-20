@@ -40,7 +40,7 @@ const ProgramCoordinatorLayout = () => {
         sx={{
           display: "flex",
           minHeight: "100vh",
-          backgroundColor: "#f5f7fa"
+          backgroundColor: "#f8fafc",
         }}
       >
         <Sidebar />
@@ -48,71 +48,73 @@ const ProgramCoordinatorLayout = () => {
           component="main"
           sx={{
             flexGrow: 1,
-            padding: { xs: "1rem", sm: "1.5rem", md: "2rem" },
+            padding: { xs: "1rem", sm: "1.25rem", md: "1.5rem 2rem" },
             marginLeft: { xs: 0, md: "330px" },
             transition: "margin-left 0.3s ease-in-out",
             width: "100%",
             maxWidth: "100%",
-            overflowX: "hidden"
+            overflowX: "hidden",
+            boxSizing: "border-box",
           }}
         >
-          {/* Header Card */}
+          {/* Clean Header Bar */}
           <Box
             sx={{
-              background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-              color: "#fff",
-              padding: { xs: "1.25rem 1.5rem", md: "1.75rem 2.5rem" },
-              borderRadius: "16px",
-              boxShadow: "0 10px 30px rgba(102, 126, 234, 0.3)",
-              marginBottom: "2rem",
-              position: "relative",
-              overflow: "hidden",
-              "&::before": {
-                content: '""',
-                position: "absolute",
-                top: 0,
-                right: 0,
-                width: "200px",
-                height: "200px",
-                background: "rgba(255, 255, 255, 0.1)",
-                borderRadius: "50%",
-                transform: "translate(50%, -50%)",
-              }
+              backgroundColor: "#ffffff",
+              border: "1px solid #e4e4e7",
+              borderRadius: "10px",
+              padding: { xs: "1rem 1.25rem", md: "1.125rem 1.5rem" },
+              marginBottom: "1.25rem",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: 1.5,
             }}
           >
-            {/* Top Navigation / Back buttons */}
-            <Box
-              sx={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: 1.5,
-                mb: 2,
-                position: "relative",
-                zIndex: 2,
-              }}
-            >
+            <Box>
+              <Typography
+                variant="h6"
+                sx={{
+                  fontWeight: 700,
+                  color: "#18181b",
+                  fontFamily: "'Inter', 'Roboto', sans-serif",
+                  lineHeight: 1.25,
+                }}
+              >
+                Program Coordinator
+              </Typography>
+              {authUser?.program && (
+                <Typography
+                  variant="body2"
+                  sx={{ color: "#64748b", fontSize: "0.825rem", mt: 0.25 }}
+                >
+                  {authUser.program.replace(/_/g, " ")}
+                </Typography>
+              )}
+            </Box>
+
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
               {!authUser?.department && (
                 <Button
                   variant="outlined"
                   size="small"
                   onClick={() => navigate("/faculty_coordinator")}
                   sx={{
-                    color: "#fff",
-                    borderColor: "rgba(255, 255, 255, 0.4)",
-                    backgroundColor: "rgba(255, 255, 255, 0.15)",
-                    backdropFilter: "blur(4px)",
-                    borderRadius: "8px",
+                    color: "#18181b",
+                    borderColor: "#cbd5e1",
+                    backgroundColor: "#ffffff",
+                    borderRadius: "6px",
                     textTransform: "none",
                     fontWeight: 600,
-                    fontSize: "0.85rem",
+                    fontSize: "0.825rem",
+                    boxShadow: "none",
                     "&:hover": {
-                      backgroundColor: "rgba(255, 255, 255, 0.25)",
-                      borderColor: "#fff",
+                      backgroundColor: "#f8fafc",
+                      borderColor: "#94a3b8",
                     },
                   }}
-                  startIcon={<ArrowLeft size={16} />}
+                  startIcon={<ArrowLeft size={15} />}
                 >
                   Session Attendance
                 </Button>
@@ -124,63 +126,35 @@ const ProgramCoordinatorLayout = () => {
                   size="small"
                   onClick={() => navigate("/department_coordinator")}
                   sx={{
-                    color: "#fff",
-                    borderColor: "rgba(255, 255, 255, 0.4)",
-                    backgroundColor: "rgba(255, 255, 255, 0.15)",
-                    backdropFilter: "blur(4px)",
-                    borderRadius: "8px",
+                    color: "#18181b",
+                    borderColor: "#cbd5e1",
+                    backgroundColor: "#ffffff",
+                    borderRadius: "6px",
                     textTransform: "none",
                     fontWeight: 600,
-                    fontSize: "0.85rem",
+                    fontSize: "0.825rem",
+                    boxShadow: "none",
                     "&:hover": {
-                      backgroundColor: "rgba(255, 255, 255, 0.25)",
-                      borderColor: "#fff",
+                      backgroundColor: "#f8fafc",
+                      borderColor: "#94a3b8",
                     },
                   }}
-                  endIcon={<ArrowRight size={16} />}
+                  endIcon={<ArrowRight size={15} />}
                 >
                   Department Portal
                 </Button>
               )}
             </Box>
-
-            <Typography
-              variant="h3"
-              sx={{
-                fontWeight: 700,
-                letterSpacing: "0.5px",
-                textAlign: "center",
-                fontFamily: "'Inter', 'Roboto', sans-serif",
-                fontSize: { xs: "1.75rem", md: "2.25rem" },
-                position: "relative",
-                zIndex: 1
-              }}
-            >
-              Program Coordinator
-            </Typography>
-            <Typography
-              variant="subtitle1"
-              sx={{
-                textAlign: "center",
-                marginTop: "0.5rem",
-                opacity: 0.9,
-                fontSize: { xs: "0.875rem", md: "1rem" },
-                position: "relative",
-                zIndex: 1
-              }}
-            >
-              Manage and oversee program activities
-            </Typography>
           </Box>
 
           {/* Content Area */}
           <Box
             sx={{
               backgroundColor: "#ffffff",
-              borderRadius: "16px",
-              padding: { xs: "1.5rem", md: "2rem" },
-              boxShadow: "0 2px 8px rgba(0, 0, 0, 0.08)",
-              minHeight: "400px"
+              border: "1px solid #e4e4e7",
+              borderRadius: "10px",
+              padding: { xs: "1rem", sm: "1.25rem", md: "1.5rem" },
+              minHeight: "420px",
             }}
           >
             <Outlet />
