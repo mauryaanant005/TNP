@@ -13,6 +13,7 @@ export interface OtpVerificationModalProps {
   errorMessage?: string;
   onVerify: (otp: string) => void;
   onResend: () => void;
+  onBack?: () => void;
   onCancel: () => void;
   extraTopContent?: React.ReactNode;
 }
@@ -36,6 +37,7 @@ const OtpVerificationModal: React.FC<OtpVerificationModalProps> = ({
   errorMessage,
   onVerify,
   onResend,
+  onBack,
   onCancel,
   extraTopContent,
 }) => {
@@ -364,6 +366,27 @@ const OtpVerificationModal: React.FC<OtpVerificationModalProps> = ({
             gap: "10px",
           }}
         >
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              disabled={submitting}
+              style={{
+                height: "40px",
+                padding: "0 14px",
+                borderRadius: "8px",
+                border: "1px solid #cbd5e1",
+                backgroundColor: "#ffffff",
+                color: "#334155",
+                fontSize: "13px",
+                fontWeight: 600,
+                cursor: submitting ? "not-allowed" : "pointer",
+                marginRight: "auto",
+              }}
+            >
+              Back
+            </button>
+          )}
           <button
             type="button"
             onClick={onCancel}

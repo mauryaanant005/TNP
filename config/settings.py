@@ -487,14 +487,29 @@ CORS_ALLOW_CREDENTIALS = True
 # ---------------------------------
 # EMAIL
 # ---------------------------------
-EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-EMAIL_HOST = "smtp.gmail.com"
-EMAIL_USE_TLS = True
-EMAIL_PORT = 587
+EMAIL_BACKEND = os.getenv(
+    "EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend"
+)
+EMAIL_HOST = os.getenv("EMAIL_HOST", "smtp.gmail.com")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "False").lower() == "true"
+EMAIL_USE_TLS = (
+    False
+    if EMAIL_USE_SSL
+    else os.getenv("EMAIL_USE_TLS", "True").lower() == "true"
+)
+EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "15"))
 EMAIL_HOST_USER = os.getenv("EMAIL_USERNAME") if IS_DEV else require_env("EMAIL_USERNAME")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_PASSWORD") if IS_DEV else require_env("EMAIL_PASSWORD")
 EMAIL_DISPLAY_NAME = os.getenv("EMAIL_DISPLAY_NAME", "TNP Portal").strip() or "TNP Portal"
-if EMAIL_HOST_USER:
+_explicit_from = os.getenv("DEFAULT_FROM_EMAIL", "").strip()
+if _explicit_from:
+    DEFAULT_FROM_EMAIL = (
+        _explicit_from
+        if "<" in _explicit_from
+        else f"{EMAIL_DISPLAY_NAME} <{_explicit_from}>"
+    )
+elif EMAIL_HOST_USER:
     DEFAULT_FROM_EMAIL = (
         EMAIL_HOST_USER
         if "<" in EMAIL_HOST_USER

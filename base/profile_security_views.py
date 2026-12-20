@@ -349,6 +349,7 @@ class ProfileChangeEmailConfirmView(APIView):
 
             revoked_count = invalidate_all_user_sessions(user)
             django_logout(request)
+            notification_sent = True
             try:
                 send_security_notification_email(
                     user,
@@ -356,9 +357,15 @@ class ProfileChangeEmailConfirmView(APIView):
                     "TCET T&P Portal — Registered Email Address Changed",
                     f"Your registered email address was changed from {old_email} to {new_email}.",
                 )
-            except Exception:
-                # Email update and session revocation already succeeded atomically
-                pass
+            except Exception as exc:
+                notification_sent = False
+                record_audit(
+                    "EMAIL_CHANGE_NOTIFICATION_FAILED",
+                    request=request,
+                    user=user,
+                    status="FAILURE",
+                    details={"error_type": type(exc).__name__},
+                )
 
             record_audit(
                 "EMAIL_CHANGE_SUCCESS",
@@ -386,6 +393,7 @@ class ProfileChangeEmailConfirmView(APIView):
                 "success": True,
                 "message": "Email address updated successfully. Please log in with your new email.",
                 "requires_relogin": True,
+                "notification_sent": notification_sent,
             },
             status=status.HTTP_200_OK,
         )
@@ -430,6 +438,7 @@ class ProfileChangePasswordConfirmView(APIView):
 
             revoked_count = invalidate_all_user_sessions(user)
             django_logout(request)
+            notification_sent = True
             try:
                 send_security_notification_email(
                     user,
@@ -437,8 +446,15 @@ class ProfileChangePasswordConfirmView(APIView):
                     "TCET T&P Portal — Password Changed",
                     "Your TCET T&P account password was changed successfully.",
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                notification_sent = False
+                record_audit(
+                    "PASSWORD_CHANGE_NOTIFICATION_FAILED",
+                    request=request,
+                    user=user,
+                    status="FAILURE",
+                    details={"error_type": type(exc).__name__},
+                )
 
             record_audit(
                 "PASSWORD_CHANGE_SUCCESS",
@@ -462,6 +478,7 @@ class ProfileChangePasswordConfirmView(APIView):
                 "success": True,
                 "message": "Password changed successfully. Please log in with your new password.",
                 "requires_relogin": True,
+                "notification_sent": notification_sent,
             },
             status=status.HTTP_200_OK,
         )
