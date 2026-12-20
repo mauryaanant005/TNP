@@ -44,6 +44,11 @@ class NoticeSerializer(serializers.ModelSerializer):
             if cleaned.get("date") == "":
                 from django.utils import timezone
                 cleaned["date"] = timezone.localdate().isoformat()
+            reg_link = str(cleaned.get("company_registration_link") or "").strip()
+            if reg_link and not reg_link.startswith(("http://", "https://", "/")):
+                cleaned["company_registration_link"] = f"https://{reg_link}"
+            else:
+                cleaned["company_registration_link"] = reg_link
             # Drop computed / read-only fields sent back by edit forms
             for ro_key in ("id", "table_data", "created_at", "updated_at", "company", "opportunity", "cloned_from", "created_by", "updated_by"):
                 cleaned.pop(ro_key, None)

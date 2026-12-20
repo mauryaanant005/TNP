@@ -2,7 +2,7 @@ User-agent: *
 Allow: /
 Allow: /auth/login/
 Allow: /forgot-password
+Allow: /admin/
 Disallow: /api/
-Disallow: /admin/
 
 Sitemap: https://tcettnp.in/sitemap.xml

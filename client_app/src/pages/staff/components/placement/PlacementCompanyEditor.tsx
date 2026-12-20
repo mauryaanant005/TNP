@@ -203,11 +203,15 @@ const PlacementCompanyEditor: React.FC<PlacementCompanyEditorProps> = ({
     intro: boolean;
     about: boolean;
     to: boolean;
+    eligibility_criteria: boolean;
+    skill_required: boolean;
   }>({
     subject: isEdit,
     intro: isEdit,
     about: isEdit,
     to: isEdit,
+    eligibility_criteria: false,
+    skill_required: false,
   });
 
   const contentRef = useRef<HTMLDivElement>(null);
@@ -254,6 +258,12 @@ const PlacementCompanyEditor: React.FC<PlacementCompanyEditorProps> = ({
               }))
             : [{ role: "", salary: "", skills: "" }];
 
+        const rawDeptStr = String(raw.departments || "").trim().toLowerCase();
+        const normalizedDepartments =
+          selectedDepts.length > 0 || rawDeptStr.includes("select")
+            ? "select"
+            : "all";
+
         setFormData({
           name: raw.name ?? "",
           batch: raw.batch ?? "2027",
@@ -272,7 +282,7 @@ const PlacementCompanyEditor: React.FC<PlacementCompanyEditorProps> = ({
               : "",
           accepted_kt: Boolean(raw.accepted_kt),
           domain: raw.domain ?? "IT",
-          departments: raw.departments || "all",
+          departments: normalizedDepartments,
           is_aedp_or_pli: Boolean(raw.is_aedp_or_pli),
           is_aedp_or_ojt: Boolean(raw.is_aedp_or_ojt),
           selected_departments: selectedDepts,
@@ -304,6 +314,8 @@ const PlacementCompanyEditor: React.FC<PlacementCompanyEditorProps> = ({
           intro: Boolean(n.intro),
           about: Boolean(n.about),
           to: Boolean(n.to),
+          eligibility_criteria: false,
+          skill_required: false,
         });
       } catch (err: any) {
         if (!cancelled) {
@@ -382,9 +394,17 @@ const PlacementCompanyEditor: React.FC<PlacementCompanyEditorProps> = ({
       field === "subject" ||
       field === "intro" ||
       field === "about" ||
-      field === "to"
+      field === "to" ||
+      field === "eligibility_criteria" ||
+      field === "skill_required"
     ) {
-      setManualNoticeEdits((prev) => ({ ...prev, [field]: true }));
+      setManualNoticeEdits((prev) => ({
+        ...prev,
+        [field]:
+          field === "eligibility_criteria" || field === "skill_required"
+            ? Boolean(value.trim())
+            : true,
+      }));
     }
     setFormData((prev) => ({
       ...prev,
@@ -543,10 +563,14 @@ const PlacementCompanyEditor: React.FC<PlacementCompanyEditorProps> = ({
           ? `All eligible students are informed about the upcoming placement drive by ${formData.name}.`
           : "All eligible students are hereby informed of the upcoming campus placement opportunity."),
       eligibility_criteria:
-        formData.notice.eligibility_criteria?.trim() || derivedEligibility,
+        (manualNoticeEdits.eligibility_criteria
+          ? formData.notice.eligibility_criteria?.trim()
+          : "") || derivedEligibility,
       about: formData.notice.about || "",
       skill_required:
-        formData.notice.skill_required?.trim() || derivedSkills || "",
+        (manualNoticeEdits.skill_required
+          ? formData.notice.skill_required?.trim()
+          : "") || derivedSkills || "",
       Walk_in_interview: formData.notice.walk_in_interview || "",
       Company_registration_Link:
         formData.notice.company_registration_link || "",
@@ -638,11 +662,15 @@ const PlacementCompanyEditor: React.FC<PlacementCompanyEditorProps> = ({
         date: formData.notice.date || todayIso(),
         intro: formData.notice.intro.trim(),
         eligibility_criteria:
-          formData.notice.eligibility_criteria?.trim() || derivedEligibility,
+          (manualNoticeEdits.eligibility_criteria
+            ? formData.notice.eligibility_criteria?.trim()
+            : "") || derivedEligibility,
         roles: rolesPayload,
         about: formData.notice.about.trim(),
         skill_required:
-          formData.notice.skill_required?.trim() || derivedSkills,
+          (manualNoticeEdits.skill_required
+            ? formData.notice.skill_required?.trim()
+            : "") || derivedSkills,
         walk_in_interview: formData.notice.walk_in_interview?.trim() || "",
         company_registration_link:
           formData.notice.company_registration_link.trim(),
@@ -1285,7 +1313,11 @@ const PlacementCompanyEditor: React.FC<PlacementCompanyEditorProps> = ({
               <Grid item xs={12}>
                 <TextField
                   label="Eligibility Criteria Override (optional)"
-                  value={formData.notice.eligibility_criteria || ""}
+                  value={
+                    manualNoticeEdits.eligibility_criteria
+                      ? formData.notice.eligibility_criteria || ""
+                      : derivedEligibility
+                  }
                   onChange={(e) =>
                     handleNoticeChange("eligibility_criteria", e.target.value)
                   }
@@ -1294,7 +1326,31 @@ const PlacementCompanyEditor: React.FC<PlacementCompanyEditorProps> = ({
                   rows={2}
                   size="small"
                   placeholder={derivedEligibility.replace(/\n/g, " | ")}
-                  helperText="Leave blank to auto-generate from Academic Eligibility above"
+                  helperText={
+                    manualNoticeEdits.eligibility_criteria ? (
+                      <span>
+                        Custom override active.{" "}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setManualNoticeEdits((prev) => ({
+                              ...prev,
+                              eligibility_criteria: false,
+                            }));
+                            setFormData((prev) => ({
+                              ...prev,
+                              notice: { ...prev.notice, eligibility_criteria: "" },
+                            }));
+                          }}
+                          className="text-[#153f74] underline font-medium"
+                        >
+                          Sync from Academic Eligibility
+                        </button>
+                      </span>
+                    ) : (
+                      "Auto-synced from Academic Eligibility & Target Departments above (edit to override)"
+                    )
+                  }
                 />
               </Grid>
               <Grid item xs={12}>

@@ -113,7 +113,12 @@ export default function SendPlacementMessage() {
         }
       );
       if (res.status === 201 || res.status === 200) {
-        toast.success("Notifications sent successfully.");
+        const count = res.data?.recipients_count;
+        toast.success(
+          typeof count === "number"
+            ? `Notifications sent to ${count} student${count === 1 ? "" : "s"}.`
+            : "Notifications sent successfully."
+        );
         setTitle("");
         setSendTo("");
         setContent("");
