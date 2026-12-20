@@ -1,8 +1,5 @@
 import { apiFetch } from "@/lib/api";
-import {
-  InterestedStudentApplication,
-  PaginatedResponse,
-} from "../../types/index";
+import { PaginatedResponse } from "../../types/index";
 import { useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { XCircle } from "lucide-react";
@@ -14,7 +11,17 @@ import {
 } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table";
 
-const notInterestedStudentColumns: ColumnDef<InterestedStudentApplication>[] = [
+interface EligibleStudent {
+  id: string;
+  uid: string;
+  full_name: string;
+  email?: string;
+  personal_email?: string;
+  department: string;
+  cgpa: number | null;
+}
+
+const eligibleStudentColumns: ColumnDef<EligibleStudent>[] = [
   {
     accessorKey: "uid",
     header: "UID",
@@ -24,8 +31,9 @@ const notInterestedStudentColumns: ColumnDef<InterestedStudentApplication>[] = [
     accessorKey: "full_name",
   },
   {
-    accessorKey: "personal_email",
+    id: "email",
     header: "Email",
+    accessorFn: (row) => row.personal_email || row.email || "—",
   },
   {
     accessorKey: "department",
@@ -40,11 +48,11 @@ const fetchStudents = async (
   companyId: string,
   page: number,
   pageSize: number
-): Promise<PaginatedResponse<InterestedStudentApplication>> => {
+): Promise<PaginatedResponse<EligibleStudent>> => {
   const response = await apiFetch(
     `/api/staff/company/${companyId}/eligible-not-registered/?page=${
       page + 1
-    }&page_size=${pageSize}/`
+    }&page_size=${pageSize}`
   );
   if (!response.ok) {
     throw new Error("Network response was not ok");
@@ -82,7 +90,7 @@ const EligibleStudentsTab = ({ companyId }: { companyId: string }) => {
         </Alert>
       )}
       <DataTable
-        columns={notInterestedStudentColumns}
+        columns={eligibleStudentColumns}
         data={data?.results || []}
         isLoading={isLoading}
         manualPagination

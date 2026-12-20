@@ -118,20 +118,33 @@ def _passes_hard_gates(student, company):
     return True
 
 
+def _normalize_category(raw_category):
+    """Normalize category labels like 'Category_1' or ' category 1 ' -> 'Category 1'."""
+    text = str(raw_category or "").replace("_", " ").strip()
+    return re.sub(r"\s+", " ", text)
+
+
 def _category_allows(student, job_offers):
     """The category ladder: may this student take one of these offers?
 
-    ⚠️ Branches on `Category 1/2/3` only. A student whose `current_category` is
-    the default "No category" — or anything the rule engine wrote, which uses
-    underscores — falls off the end and is refused every drive. T-29.
+    Normalizes underscore variants ('Category_1' -> 'Category 1') written by
+    the rule engine. Uncategorized students ('No category', 'Category NA',
+    empty) are allowed if they have not already accepted/joined an offer —
+    they are still gated by all academic, KT, consent, and department checks.
     """
-    category = student.current_category
+    category = _normalize_category(student.current_category)
     accepted_offers = student.student_offers.filter(status__in=["accepted", "joined"])
+    is_uncategorized = category.lower() in ("", "no category", "category na", "none")
 
     for job_offer in job_offers:
         salary = _parse_offer_salary_lpa(job_offer.salary)
         if salary is None:
             continue
+
+        if is_uncategorized:
+            if accepted_offers.exists():
+                continue
+            return True
 
         if category == "Category 3":
             if salary > 5:
@@ -197,7 +210,9 @@ def is_student_eligible(student, company):
 
     job_offers = company.job_offers.all()
     if not job_offers.exists():
-        return False
+        # When a company has no job offers listed yet, evaluate eligibility
+        # strictly by the academic/KT/consent/blacklist hard gates.
+        return True
     return _category_allows(student, job_offers)
 
 
@@ -212,9 +227,15 @@ def eligible_student_ids(company):
     if Student.objects.filter(batch=company.batch, academic_year="BE").exists():
         students = students.filter(academic_year="BE")
 
-    if company.selected_departments:
+    dept_mode = (company.departments or "").strip().lower()
+    selected = [
+        d.strip()
+        for d in (company.selected_departments or [])
+        if str(d).strip() and str(d).strip().lower() not in ("all", "all departments")
+    ]
+    if dept_mode != "all" and selected:
         dept_q = Q()
-        for d in company.selected_departments:
+        for d in selected:
             for v in get_db_department_variants(d):
                 dept_q |= Q(department__iexact=v) | Q(department__istartswith=f"{v}-")
         students = students.filter(dept_q)

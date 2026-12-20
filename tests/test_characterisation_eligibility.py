@@ -156,14 +156,28 @@ def test_category_1_student_with_a_10_plus_offer_is_done():
 
 
 def test_no_category_student_is_ineligible_for_everything():
-    """⚠️ Pinned, and almost certainly not intended. `current_category`
-    defaults to "No category", and the ladder has no branch for it - so a
-    student who has never been categorised falls off the end of the loop and is
-    refused every drive. Audit §6.7 (three competing category systems)."""
+    """Uncategorized students ('No category') are now allowed through the
+    category ladder as long as they pass academic/KT/consent hard gates and
+    have not already accepted/joined an offer."""
     student = _student(current_category="No category")
     company, offer = _company_with_offer(salary="4")
 
+    assert eligible_for_offer(student, company, offer) is True
+    assert eligible_any_offer(student, company) is True
+
+    # Already-placed uncategorized student is still blocked.
+    factories.StudentOfferFactory(student=student, status="accepted", salary=3.0)
     assert eligible_for_offer(student, company, offer) is False
+    assert eligible_any_offer(student, company) is False
+
+
+def test_underscore_category_labels_are_normalized():
+    cat1 = _student(current_category="Category_1")
+    cat3 = _student(current_category="Category_3")
+    high_company, high_offer = _company_with_offer(salary="12")
+
+    assert eligible_for_offer(cat1, high_company, high_offer) is True
+    assert eligible_for_offer(cat3, high_company, high_offer) is False
 
 
 def test_unparseable_salary_is_skipped_not_rejected():
@@ -194,10 +208,15 @@ def test_the_two_implementations_disagree_on_joined_students():
 
 
 def test_staff_implementation_requires_the_company_to_have_offers():
+    """Companies without job offers listed yet still evaluate eligibility
+    using the academic/KT/consent/blacklist hard gates."""
     student = _student(current_category="Category 1")
-    company = factories.CompanyRegistrationFactory()  # no JobOffer
+    company = factories.CompanyRegistrationFactory(min_cgpa="6.0")  # no JobOffer
 
-    assert eligible_any_offer(student, company) is False
+    assert eligible_any_offer(student, company) is True
+
+    below_cgpa = _student(current_category="Category 1", cgpa=5.0)
+    assert eligible_any_offer(below_cgpa, company) is False
 
 
 def test_get_eligible_students_filters_by_batch_and_academic_year():
