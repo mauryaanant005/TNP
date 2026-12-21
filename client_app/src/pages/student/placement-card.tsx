@@ -1,5 +1,5 @@
+import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
-import { useState, useEffect } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Card,
@@ -8,155 +8,153 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Loader2, AlertCircle,  } from "lucide-react";
-import { ApplicationsTable } from './components/placement-card/ApplicationsTable';
-import { OffersTable } from './components/placement-card/OffersTable';
+import { ApplicationsTable } from "./components/placement-card/ApplicationsTable";
+import { OffersTable } from "./components/placement-card/OffersTable";
+
+interface PlacementCardPayload {
+  applications: any[];
+  offers: any[];
+  academic_year: string;
+}
+
 export default function PlacementCard() {
-  const [data, setData] = useState({ applications: [], offers: [], academic_year: '' });
+  const [data, setData] = useState<PlacementCardPayload>({
+    applications: [],
+    offers: [],
+    academic_year: "",
+  });
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     async function fetchDashboardData() {
       setLoading(true);
       setError(null);
       try {
         const response = await apiFetch("/api/student/placement-card/", {
-          headers: {
-            "Content-Type": "application/json",
-          },
+          credentials: "include",
+          headers: { Accept: "application/json" },
         });
-
         if (!response.ok) {
-          if (response.status === 401) {
-            throw new Error("Unauthorized: Invalid or expired token. Please log in again.");
-          }
-          throw new Error(`Failed to fetch data: ${response.statusText}`);
+          throw new Error(
+            response.status === 401
+              ? "Your session expired. Please sign in again."
+              : `Failed to load placement card (${response.status}).`
+          );
         }
-
         const result = await response.json();
-
-        if (result.applications?.length === 0 && result.offers?.length === 0 && result.academic_year === 'BE') {
-           result.applications = [
-             {
-               application_id: 1,
-               company_id: 101,
-               company_name: "TCS",
-               job_offer: { id: 1, role: "Software Engineer" },
-               interested: true,
-               not_interested_reason: "",
-               application_date: new Date().toISOString(),
-               progress: {
-                 id: 1,
-                 registered: true,
-                 aptitude_test: true,
-                 coding_test: true,
-                 technical_interview: false,
-                 hr_interview: false,
-                 gd: false,
-                 final_result: "Pending",
-               }
-             }
-           ];
-           result.offers = [
-             {
-               offer_id: 1,
-               company_id: 102,
-               company_name: "Infosys",
-               job_offer: { id: 2, role: "System Engineer" },
-               offer_type: "Full Time",
-               status: "Accepted",
-               salary: 3.6,
-               role: "System Engineer",
-               offer_date: new Date().toISOString(),
-               is_aedp_pli: false,
-               is_aedp_ojt: false,
-             }
-           ];
-           result.isDummy = true;
+        if (!cancelled) {
+          setData({
+            applications: Array.isArray(result.applications) ? result.applications : [],
+            offers: Array.isArray(result.offers) ? result.offers : [],
+            academic_year: result.academic_year || "",
+          });
         }
-
-        setData(result);
-
-      } catch (err:any) {
-        setError(err.message);
+      } catch (err: unknown) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load placement card.");
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
     fetchDashboardData();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-64">
-        <Loader2 className="h-16 w-16 animate-spin" />
+      <div className="py-16 text-center text-sm text-zinc-500">
+        Loading placement card...
       </div>
     );
   }
 
   if (error) {
     return (
-      <Alert variant="destructive" className="my-4">
-        <AlertCircle className="h-4 w-4" />
-        <AlertTitle>Error</AlertTitle>
-        <AlertDescription>{error}</AlertDescription>
-      </Alert>
+      <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        {error}
+      </div>
     );
   }
-  if (data.academic_year != 'BE') return (
-    <div className='md:mx-[40dvw]'>
-    <Alert variant={'destructive'} >
-      <AlertCircle className="h-4 w-4" />
-      <AlertTitle>Access Restricted</AlertTitle>
-      <AlertDescription>
-        Placement Card is only available for BE students.
-      </AlertDescription>
-    </Alert>
-    </div>
-  )
+
   return (
-    <div className="w-[100dvw] flex flex-col items-center p-4 md:p-8 ">
-      {(data as any).isDummy && (
-        <div className="w-full md:w-2/3 mb-4 bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4 rounded shadow-sm" role="alert">
-          <p className="font-bold">Displaying Sample Data</p>
-          <p>You have no placement applications or offers yet. Showing fallback content for demonstration.</p>
+    <div className="space-y-5">
+      <div className="border-b border-zinc-200 pb-4">
+        <h1 className="text-xl font-semibold text-zinc-900">Placement Card</h1>
+        <p className="text-sm text-zinc-500 mt-0.5">
+          Track your placement drive applications, selection rounds, and received offers.
+        </p>
+      </div>
+
+      {/* Summary counts */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div className="rounded-lg border border-zinc-200 bg-white px-4 py-3">
+          <p className="text-xs font-medium text-zinc-500">Applications</p>
+          <p className="text-xl font-semibold text-zinc-900 mt-1">
+            {data.applications.length}
+          </p>
         </div>
-      )}
-      <Tabs defaultValue="applications" className='w-full md:w-2/3'>
-        <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="applications">
+        <div className="rounded-lg border border-zinc-200 bg-white px-4 py-3">
+          <p className="text-xs font-medium text-zinc-500">Offers Received</p>
+          <p className="text-xl font-semibold text-[#153f74] mt-1">
+            {data.offers.length}
+          </p>
+        </div>
+        <div className="rounded-lg border border-zinc-200 bg-white px-4 py-3 col-span-2 sm:col-span-1">
+          <p className="text-xs font-medium text-zinc-500">Academic Year</p>
+          <p className="text-xl font-semibold text-zinc-900 mt-1">
+            {data.academic_year || "—"}
+          </p>
+        </div>
+      </div>
+
+      <Tabs defaultValue="applications" className="w-full space-y-4">
+        <TabsList className="grid w-full max-w-md grid-cols-2 bg-zinc-100 border border-zinc-200">
+          <TabsTrigger
+            value="applications"
+            className="data-[state=active]:bg-white data-[state=active]:text-zinc-900"
+          >
             My Applications ({data.applications.length})
           </TabsTrigger>
-          <TabsTrigger value="offers">
+          <TabsTrigger
+            value="offers"
+            className="data-[state=active]:bg-white data-[state=active]:text-zinc-900"
+          >
             My Offers ({data.offers.length})
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="applications">
-          <Card>
-            <CardHeader>
-              <CardTitle>My Applications</CardTitle>
-              <CardDescription>
-                All companies you have applied to and your current progress.
+          <Card className="border border-zinc-200 shadow-none">
+            <CardHeader className="border-b border-zinc-200 py-4">
+              <CardTitle className="text-base font-semibold text-zinc-900">
+                My Applications
+              </CardTitle>
+              <CardDescription className="text-xs text-zinc-500">
+                Companies you have responded to and your round-by-round progress.
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-0 overflow-x-auto">
               <ApplicationsTable applications={data.applications} />
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="offers">
-          <Card>
-            <CardHeader>
-              <CardTitle>My Offers</CardTitle>
-              <CardDescription>
-                All offers you have received from companies.
+          <Card className="border border-zinc-200 shadow-none">
+            <CardHeader className="border-b border-zinc-200 py-4">
+              <CardTitle className="text-base font-semibold text-zinc-900">
+                My Offers
+              </CardTitle>
+              <CardDescription className="text-xs text-zinc-500">
+                Official placement offers recorded against your profile.
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-0 overflow-x-auto">
               <OffersTable offers={data.offers} />
             </CardContent>
           </Card>
@@ -165,5 +163,3 @@ export default function PlacementCard() {
     </div>
   );
 }
-
-

@@ -1,35 +1,16 @@
+import React, { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
-import React, { useState, useEffect } from "react";
-import toast from "react-hot-toast";
 import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
+  TableFooter,
   TableHead,
+  TableHeader,
   TableRow,
-  Paper,
-  CircularProgress,
-  Typography,
-  Box,
-  TableFooter, // Import TableFooter
-} from "@mui/material";
-import { createTheme, ThemeProvider } from "@mui/material/styles";
+} from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
 
-const theme = createTheme({
-  palette: {
-    primary: { main: "#153f74" }, // TCET navy
-    secondary: { main: "#0059b3" }, // TCET mid blue
-    success: { main: "#2e7d32" }, // green - average at or above 75
-    // Below-75 averages are rendered in `warning.main`. Navy here would make
-    // them indistinguishable from ordinary text, so this stays a distinct
-    // attention colour - red rather than the college's orange, which the
-    // portal's palette deliberately excludes.
-    warning: { main: "#c0392b" },
-  },
-});
-
-// --- Interface Updates ---
 interface Category {
   category_name: string;
   marks: number;
@@ -38,8 +19,8 @@ interface Category {
 interface TrainingTypeData {
   training_type: string;
   categories: Category[];
-  semester: string; // Added semester
-  date: string; // Added date
+  semester: string;
+  date?: string | null;
 }
 
 interface StudentPerformance {
@@ -47,26 +28,33 @@ interface StudentPerformance {
   training_performance: TrainingTypeData[];
 }
 
-// --- Helper Function for Insights ---
 const calculateAverage = (categories: Category[]): number => {
-  if (!categories || categories.length === 0) {
-    return 0;
-  }
-  const total = categories.reduce((sum, cat) => sum + cat.marks, 0);
-  const average = total / categories.length;
-  return parseFloat(average.toFixed(2)); // Round to 2 decimal places
+  if (!categories || categories.length === 0) return 0;
+  const total = categories.reduce((sum, cat) => sum + Number(cat.marks || 0), 0);
+  return parseFloat((total / categories.length).toFixed(2));
+};
+
+const formatDate = (dateString?: string | null) => {
+  if (!dateString) return "—";
+  const d = new Date(dateString);
+  if (Number.isNaN(d.getTime())) return dateString;
+  return d.toLocaleDateString("en-IN", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
 };
 
 const StudentTrainingPerformance: React.FC = () => {
-  const [performance, setPerformance] = useState<StudentPerformance | null>(
-    null
-  );
-  const [loading, setLoading] = useState(false);
+  const [performance, setPerformance] = useState<StudentPerformance | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchPerformance = async () => {
       setLoading(true);
-
+      setError(null);
       try {
         const res = await apiFetch("/api/student/training-performance/", {
           method: "GET",
@@ -75,222 +63,142 @@ const StudentTrainingPerformance: React.FC = () => {
         });
 
         if (!res.ok) {
-          let errMsg = `Server Error: ${res.status}`;
-          try {
-            const errData = await res.json();
-            errMsg = errData.error || errMsg;
-          } catch {}
-          throw new Error(errMsg);
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || `Failed to load performance (${res.status})`);
         }
 
-        let data: StudentPerformance;
-        try {
-          data = await res.json();
-        } catch {
-          throw new Error("Invalid response format from server.");
+        const data = await res.json();
+        if (!cancelled) {
+          if (data && Array.isArray(data.training_performance) && data.training_performance.length > 0) {
+            setPerformance(data);
+          } else {
+            setPerformance({ uid: data?.uid || "", training_performance: [] });
+          }
         }
-        
-        if (!data || !data.training_performance || data.training_performance.length === 0) {
-          throw new Error("EmptyData");
+      } catch (err: unknown) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load training performance."
+          );
+          setPerformance(null);
         }
-        (data as any).isDummy = false;
-        setPerformance(data);
-      } catch (err: any) {
-        console.error("Training performance fetch error:", err);
-        
-        // Dummy data injection
-        const dummyPerformance: StudentPerformance = {
-          uid: "DUMMY-2026-001",
-          training_performance: [
-            {
-              training_type: "Aptitude",
-              semester: "Sem 5",
-              date: "2026-08-01",
-              categories: [
-                { category_name: "Quantitative", marks: 85 },
-                { category_name: "Logical Reasoning", marks: 90 },
-                { category_name: "Verbal", marks: 80 }
-              ]
-            },
-            {
-              training_type: "Technical",
-              semester: "Sem 5",
-              date: "2026-08-10",
-              categories: [
-                { category_name: "Python", marks: 95 },
-                { category_name: "DBMS", marks: 88 },
-                { category_name: "Data Structures", marks: 82 }
-              ]
-            }
-          ]
-        };
-        (dummyPerformance as any).isDummy = true;
-        setPerformance(dummyPerformance);
-        toast.error("No training performance records found. Displaying sample data.");
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     fetchPerformance();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // Helper to format date
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    });
-  };
-
   return (
-    <ThemeProvider theme={theme}>
-      <Box p={4} bgcolor="#f0f4ff" minHeight="100vh">
-        <Box
-          maxWidth={800}
-          mx="auto"
-          p={3}
-          bgcolor="#ffffff"
-          borderRadius={2}
-          boxShadow={3}
-        >
-          <Typography
-            variant="h5"
-            fontWeight="bold"
-            color="primary"
-            textAlign="center"
-            mb={3}
-          >
-            Training Performance
-          </Typography>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-zinc-200 pb-4">
+        <div>
+          <h1 className="text-xl font-semibold text-zinc-900">Training Performance</h1>
+          <p className="text-sm text-zinc-500 mt-0.5">
+            Category-wise scores across Aptitude, Technical, and Coding assessments.
+          </p>
+        </div>
+        {performance?.uid && (
+          <Badge variant="outline" className="border-zinc-200 text-zinc-700 font-medium">
+            UID: {performance.uid}
+          </Badge>
+        )}
+      </div>
 
-          {(performance as any)?.isDummy && (
-            <div className="mb-4 bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4 rounded shadow-sm" role="alert">
-              <p className="font-bold">Displaying Sample Data</p>
-              <p>You have no training performance records yet. Showing fallback content for demonstration.</p>
-            </div>
-          )}
-          {loading ? (
-            <Box display="flex" justifyContent="center" mt={3}>
-              <CircularProgress color="primary" />
-            </Box>
-          ) : !performance || performance.training_performance.length === 0 ? (
-            <Typography textAlign="center" color="textSecondary" mt={2}>
-              No data available.
-            </Typography>
-          ) : (
-            <>
-              <Box textAlign="center" mb={3}>
-                <Typography variant="h6">
-                  UID: <strong>{performance.uid}</strong>
-                </Typography>
-              </Box>
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
 
-              {performance.training_performance.map((type, index) => {
-                // --- Insight Calculation ---
-                const average = calculateAverage(type.categories);
-                const averageColor =
-                  average >= 75 ? "success.main" : "warning.main";
+      {loading ? (
+        <div className="rounded-lg border border-zinc-200 py-12 text-center text-sm text-zinc-500">
+          Loading training performance...
+        </div>
+      ) : !performance || performance.training_performance.length === 0 ? (
+        <div className="rounded-lg border border-zinc-200 py-12 text-center bg-white">
+          <p className="text-sm font-medium text-zinc-800">
+            No training performance records yet
+          </p>
+          <p className="text-xs text-zinc-500 mt-1">
+            Your scores will appear here once uploaded by your program coordinator.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {performance.training_performance.map((item, idx) => {
+            const avg = calculateAverage(item.categories);
+            const passing = avg >= 75;
+            return (
+              <div
+                key={idx}
+                className="rounded-lg border border-zinc-200 bg-white overflow-hidden"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-zinc-200 bg-zinc-50/70">
+                  <div>
+                    <h2 className="text-sm font-semibold text-zinc-900 uppercase tracking-wide">
+                      {item.training_type} Assessment
+                    </h2>
+                    <p className="text-xs text-zinc-500 mt-0.5">
+                      {item.semester || "Semester N/A"} · {formatDate(item.date)}
+                    </p>
+                  </div>
+                  <Badge
+                    variant="outline"
+                    className={
+                      passing
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold"
+                        : "bg-red-50 text-red-700 border-red-200 font-semibold"
+                    }
+                  >
+                    Avg: {avg}%
+                  </Badge>
+                </div>
 
-                return (
-                  // --- Replaced Box with Paper for better grouping ---
-                  <Paper key={index} sx={{ mb: 4, p: 3 }} elevation={2}>
-                    <Typography
-                      variant="h6"
-                      color="primary"
-                      fontWeight="bold"
-                      mb={2} // Added more margin
-                      textAlign="center"
-                      sx={{ textTransform: "uppercase" }}
-                    >
-                      {type.training_type} Performance
-                    </Typography>
-
-                    {/* --- NEW: Insight Summary Box --- */}
-                    <Box
-                      display="flex"
-                      justifyContent="space-around"
-                      mb={3}
-                      p={2}
-                      bgcolor="grey.100"
-                      borderRadius={1}
-                    >
-                      <Box textAlign="center">
-                        <Typography variant="caption" color="textSecondary">
-                          Semester
-                        </Typography>
-                        <Typography fontWeight="bold">
-                          {type.semester}
-                        </Typography>
-                      </Box>
-                      <Box textAlign="center">
-                        <Typography variant="caption" color="textSecondary">
-                          Date
-                        </Typography>
-                        <Typography fontWeight="bold">
-                          {formatDate(type.date)}
-                        </Typography>
-                      </Box>
-                      <Box textAlign="center">
-                        <Typography variant="caption" color="textSecondary">
-                          Average Score
-                        </Typography>
-                        <Typography fontWeight="bold" color={averageColor}>
-                          {average}%
-                        </Typography>
-                      </Box>
-                    </Box>
-
-                    <TableContainer component={Paper} variant="outlined">
-                      <Table>
-                        <TableHead>
-                          <TableRow sx={{ backgroundColor: "#153f74" }}>
-                            <TableCell
-                              sx={{ color: "black", fontWeight: "bold" }}
-                            >
-                              Category
-                            </TableCell>
-                            <TableCell
-                              sx={{ color: "black", fontWeight: "bold" }}
-                              align="center"
-                            >
-                              Marks
-                            </TableCell>
-                          </TableRow>
-                        </TableHead>
-                        <TableBody>
-                          {type.categories.map((cat, idx) => (
-                            <TableRow key={idx}>
-                              <TableCell>{cat.category_name}</TableCell>
-                              <TableCell align="center">{cat.marks}</TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                        {/* --- NEW: Table Footer for Average --- */}
-                        <TableFooter>
-                          <TableRow sx={{ backgroundColor: "grey.50" }}>
-                            <TableCell sx={{ fontWeight: "bold" }}>
-                              Average
-                            </TableCell>
-                            <TableCell
-                              align="center"
-                              sx={{ fontWeight: "bold", color: averageColor }}
-                            >
-                              {average}%
-                            </TableCell>
-                          </TableRow>
-                        </TableFooter>
-                      </Table>
-                    </TableContainer>
-                  </Paper>
-                );
-              })}
-            </>
-          )}
-        </Box>
-      </Box>
-    </ThemeProvider>
+                <Table>
+                  <TableHeader className="bg-white">
+                    <TableRow className="border-b border-zinc-200">
+                      <TableHead className="font-semibold text-zinc-700">Category</TableHead>
+                      <TableHead className="font-semibold text-zinc-700 text-right w-32">
+                        Marks
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {item.categories.map((cat, cIdx) => (
+                      <TableRow key={cIdx} className="border-b border-zinc-100 last:border-b-0">
+                        <TableCell className="text-zinc-800">{cat.category_name}</TableCell>
+                        <TableCell className="text-right font-medium text-zinc-900">
+                          {cat.marks}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                  <TableFooter className="bg-zinc-50">
+                    <TableRow>
+                      <TableCell className="font-semibold text-zinc-900">Average</TableCell>
+                      <TableCell
+                        className={`text-right font-semibold ${
+                          passing ? "text-emerald-700" : "text-red-700"
+                        }`}
+                      >
+                        {avg}%
+                      </TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 };
 

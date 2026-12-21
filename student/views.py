@@ -37,7 +37,10 @@ from .serializers import (
 from program_coordinator_api.models import (
     AttendanceData,
 )
-from .utils import is_student_eligible
+from placements.services import (
+    is_student_eligible as is_student_eligible_for_company,
+    is_student_eligible_for_offer,
+)
 from placements.models import CompanyRegistration, JobOffer
 from internship_api.models import InternshipAcceptance
 from program_coordinator_api.models import TrainingPerformance, TrainingPerformanceCategory
@@ -320,13 +323,18 @@ class PlacementCompanyAPIView(APIView):
                 )
 
             data = request.data
-            interest = data.get("interest", "").strip().lower()
+            interest = str(data.get("interest") or "").strip().lower()
             company_id = data.get("company_id")
 
             if not company_id:
                 return Response(
                     {"message": "Company ID is required"},
                     status=status.HTTP_400_BAD_REQUEST
+                )
+            if interest not in ["yes", "no", "true", "false"]:
+                return Response(
+                    {"message": "Please select whether you are interested in applying."},
+                    status=status.HTTP_400_BAD_REQUEST,
                 )
 
             company = get_object_or_404(CompanyRegistration, id=company_id)
@@ -336,7 +344,7 @@ class PlacementCompanyAPIView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
             if interest in ["no", "false"]:
-                reason = data.get("reason", "").strip()
+                reason = str(data.get("reason") or "").strip()
                 if not reason:
                     return Response(
                         {"message": "Please provide a reason"},
@@ -350,31 +358,39 @@ class PlacementCompanyAPIView(APIView):
                     interested=False,
                     not_interested_reason=reason
                 )
+                cache.delete(f"placement_card_{request.user.id}")
 
                 return Response(
                     {"message": "Response recorded"},
                     status=status.HTTP_201_CREATED
                 )
-            offer_role = data.get("offer_role", "").strip()
-            if not offer_role:
-                return Response(
-                    {"message": "Offer role is required"},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            try:
-                offer = JobOffer.objects.get(form=company, role=offer_role)
-            except JobOffer.DoesNotExist:
-                return Response(
-                    {"message": "Invalid job offer role"},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            is_eligible = is_student_eligible(student, company,offer)
+
+            company_offers = JobOffer.objects.filter(form=company)
+            offer = None
+            if company_offers.exists():
+                offer_id = data.get("offer_id")
+                offer_role = str(data.get("offer_role") or "").strip()
+                if offer_id:
+                    offer = company_offers.filter(id=offer_id).first()
+                if offer is None and offer_role:
+                    offer = company_offers.filter(role__iexact=offer_role).first()
+                if offer is None and not offer_role and company_offers.count() == 1:
+                    offer = company_offers.first()
+                if offer is None:
+                    return Response(
+                        {"message": "Please select a valid job offer role."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                is_eligible = is_student_eligible_for_offer(student, company, offer)
+            else:
+                is_eligible = is_student_eligible_for_company(student, company)
+
             if not is_eligible:
                 return Response(
                     {"message": "You are not eligible for this company"},
                     status=status.HTTP_400_BAD_REQUEST
                 )
-            applied=StudentPlacementAppliedCompany.objects.create(
+            applied = StudentPlacementAppliedCompany.objects.create(
                 student=student,
                 company=company,
                 job_offer=offer,
@@ -384,6 +400,7 @@ class PlacementCompanyAPIView(APIView):
             PlacementCompanyProgress.objects.get_or_create(
                 application=applied
             )
+            cache.delete(f"placement_card_{request.user.id}")
             return Response(
                 {"message": "You are registered"},
                 status=status.HTTP_201_CREATED

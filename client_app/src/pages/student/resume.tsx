@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/api";
+import { apiFetch, getMediaUrl } from "@/lib/api";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useForm, useFieldArray } from "react-hook-form";
 import { useState, useEffect } from "react";
@@ -13,7 +13,6 @@ import ReactQuill from "react-quill";
 import "react-quill/dist/quill.snow.css";
 import { getCookie } from "@/utils";
 import { useNavigate } from "react-router";
-import { SERVER_URL } from "@/constant";
 const resumeSchema = z.object({
   name: z.string().min(1, "Name required"),
   email: z.string().email("Invalid email"),
@@ -219,7 +218,19 @@ export default function ResumeBuilderForm() {
           body: formData,
         });
       }
-      if (!res.ok) throw new Error("Failed to save resume");
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        const detail =
+          errData?.message ||
+          errData?.error ||
+          (typeof errData === "object" && Object.keys(errData).length
+            ? Object.entries(errData)
+                .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : String(v)}`)
+                .join(" | ")
+            : "Failed to save resume.");
+        throw new Error(detail);
+      }
+      setIsUpdate(true);
       toast.success("Resume saved successfully!");
     } catch (err: any) {
       toast.error(err.message); // Use toast.error for errors
@@ -231,13 +242,29 @@ export default function ResumeBuilderForm() {
   };
 
   return (
-    <div className="w-full md:w-[50dvw] mx-auto py-10">
-      <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-6 p-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Personal Information</CardTitle>
+    <div className="max-w-4xl mx-auto space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4">
+        <div>
+          <h1 className="text-xl font-semibold text-zinc-900">Resume Builder</h1>
+          <p className="text-sm text-zinc-500 mt-0.5">
+            Create or update your TCET placement resume and preview it before printing.
+          </p>
+        </div>
+        <Button
+          onClick={handlePreview}
+          type="button"
+          variant="outline"
+          className="border-zinc-200 text-zinc-800"
+        >
+          Show Preview
+        </Button>
+      </div>
+      <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-5">
+        <Card className="border border-zinc-200 shadow-none">
+          <CardHeader className="border-b border-zinc-100 py-4">
+            <CardTitle className="text-base font-semibold text-zinc-900">Personal Information</CardTitle>
           </CardHeader>
-          <CardContent className="grid gap-4">
+          <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4">
             <div>
               <Label>Name <span className="text-red-500">*</span></Label>
               <Input {...register("name")} />
@@ -259,9 +286,13 @@ export default function ResumeBuilderForm() {
               />
               {preview && (
                 <img
-                  src={`${SERVER_URL}${preview}`}
+                  src={
+                    preview.startsWith("blob:") || preview.startsWith("http")
+                      ? preview
+                      : getMediaUrl(preview)
+                  }
                   alt="Profile preview"
-                  className="mt-2 w-24 h-24 rounded-full object-cover"
+                  className="mt-2 w-20 h-20 rounded-full object-cover border border-zinc-200"
                 />
               )}
             </div>
@@ -269,7 +300,7 @@ export default function ResumeBuilderForm() {
         </Card>
 
         {/* Contacts */}
-        <Card>
+        <Card className="border border-zinc-200 shadow-none">
           <CardHeader>
             <CardTitle>Contact Links <span className="text-sm font-normal text-red-500">* (At least 1)</span></CardTitle>
           </CardHeader>
@@ -296,7 +327,7 @@ export default function ResumeBuilderForm() {
         </Card>
 
         {/* Skills */}
-        <Card>
+        <Card className="border border-zinc-200 shadow-none">
           <CardHeader>
             <CardTitle>Skills <span className="text-sm font-normal text-red-500">* (At least 1)</span></CardTitle>
           </CardHeader>
@@ -323,7 +354,7 @@ export default function ResumeBuilderForm() {
         </Card>
 
         {/* Education */}
-        <Card>
+        <Card className="border border-zinc-200 shadow-none">
           <CardHeader>
             <CardTitle>Education <span className="text-sm font-normal text-red-500">*</span></CardTitle>
           </CardHeader>
@@ -386,7 +417,7 @@ export default function ResumeBuilderForm() {
             </Button>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="border border-zinc-200 shadow-none">
           <CardHeader>
             <CardTitle>Work Experience</CardTitle>
           </CardHeader>
@@ -454,7 +485,7 @@ export default function ResumeBuilderForm() {
         </Card>
 
         {/* Projects */}
-        <Card>
+        <Card className="border border-zinc-200 shadow-none">
           <CardHeader>
             <CardTitle>Projects</CardTitle>
           </CardHeader>
@@ -493,7 +524,7 @@ export default function ResumeBuilderForm() {
             </Button>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="border border-zinc-200 shadow-none">
           <CardHeader>
             <CardTitle>Activities & Achievements</CardTitle>
           </CardHeader>
@@ -537,15 +568,20 @@ export default function ResumeBuilderForm() {
             </Button>
           </CardContent>
         </Card>
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-3 pt-2">
           <Button
             onClick={handlePreview}
             type="button"
-            className="mr-4"
+            variant="outline"
+            className="border-zinc-200 text-zinc-800"
           >
             Show Preview
           </Button>
-          <Button type="submit" disabled={isSubmitting}>
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            className="bg-[#153f74] hover:bg-[#10325d] text-white"
+          >
             {isSubmitting ? "Saving..." : "Save Resume"}
           </Button>
         </div>

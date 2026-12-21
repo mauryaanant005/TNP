@@ -145,22 +145,28 @@ export default function StudentDashboard() {
   if (!student) return <p className="p-6">Loading your dashboard...</p>;
 
   return (
-    <div className="p-8 space-y-6">
+    <div className="space-y-5">
+      <div className="border-b border-zinc-200 pb-4">
+        <h1 className="text-xl font-semibold text-zinc-900">Personal Info</h1>
+        <p className="text-sm text-zinc-500 mt-0.5">
+          Your academic profile, saved resume, and placement eligibility attributes.
+        </p>
+      </div>
       {isDummy && (
-        <div className="bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4 rounded shadow-sm" role="alert">
-          <p className="font-bold">Displaying Sample Data</p>
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-lg text-sm" role="alert">
+          <p className="font-semibold">Displaying Sample Data</p>
           <p>Your actual student profile has not been created yet. Showing fallback content for demonstration.</p>
         </div>
       )}
 
       {/* Profile Info */}
-      <Card className="shadow-md">
-        <CardHeader>
-          <CardTitle className="text-xl font-bold">
+      <Card className="border border-zinc-200 shadow-none">
+        <CardHeader className="border-b border-zinc-100 py-4">
+          <CardTitle className="text-base font-semibold text-zinc-900">
             Profile Information
           </CardTitle>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-4 text-sm">
           <p>
             <strong>UID:</strong> {student.uid}
           </p>
@@ -214,11 +220,11 @@ export default function StudentDashboard() {
       <Separator className="my-4" />
 
       {/* Resume Upload */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Resume</CardTitle>
+      <Card className="border border-zinc-200 shadow-none">
+        <CardHeader className="border-b border-zinc-100 py-4">
+          <CardTitle className="text-base font-semibold text-zinc-900">Resume</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-3 pt-4">
           {isDummy ? (
             <p className="text-sm text-muted-foreground">
               Resume upload will be available once your student profile is activated.
@@ -297,12 +303,12 @@ export default function StudentDashboard() {
       </Card>
 
       {/* Academic Performance */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Academic Performance</CardTitle>
+      <Card className="border border-zinc-200 shadow-none">
+        <CardHeader className="border-b border-zinc-100 py-4">
+          <CardTitle className="text-base font-semibold text-zinc-900">Academic Performance</CardTitle>
         </CardHeader>
-        <CardContent>
-          <ul className="list-disc ml-6">
+        <CardContent className="pt-4">
+          <ul className="list-disc ml-6 text-sm text-zinc-800 space-y-1">
             {student.academic_performance.map((item) => (
               <li key={item.semester}>
                 {item.semester}: {item.performance}
@@ -312,12 +318,12 @@ export default function StudentDashboard() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Academic Attendance</CardTitle>
+      <Card className="border border-zinc-200 shadow-none">
+        <CardHeader className="border-b border-zinc-100 py-4">
+          <CardTitle className="text-base font-semibold text-zinc-900">Academic Attendance</CardTitle>
         </CardHeader>
-        <CardContent>
-          <ul className="list-disc ml-6">
+        <CardContent className="pt-4">
+          <ul className="list-disc ml-6 text-sm text-zinc-800 space-y-1">
             {student.academic_attendance.map((item) => (
               <li key={item.semester}>
                 {item.semester}: {item.attendance}%

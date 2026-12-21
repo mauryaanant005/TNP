@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, apiFetch, getMediaUrl, toList } from "@/lib/api";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -136,25 +136,22 @@ export default function StudentInternships() {
   };
 
   return (
-    <div className="flex flex-col items-center justify-center bg-muted/30 p-6 min-h-[calc(100vh-80px)]">
-      <Card className="w-full max-w-6xl shadow-md border-border/60">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4 border-b">
-          <div>
-            <CardTitle className="text-2xl font-bold text-foreground">
-              My Internship Records
-            </CardTitle>
-            <p className="text-sm text-muted-foreground mt-1">
-              View your completed, ongoing, and verified internship records or upload a new offer letter.
-            </p>
-          </div>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4">
+        <div>
+          <h1 className="text-xl font-semibold text-zinc-900">Internship Summary</h1>
+          <p className="text-sm text-zinc-500 mt-0.5">
+            View your internship records or submit a new offer letter for verification.
+          </p>
+        </div>
 
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-            <DialogTrigger asChild>
-              <Button className="bg-primary text-primary-foreground gap-2">
-                <PlusCircle className="h-4 w-4" />
-                Upload Offer Letter
-              </Button>
-            </DialogTrigger>
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <DialogTrigger asChild>
+            <Button className="bg-[#153f74] hover:bg-[#10325d] text-white gap-2">
+              <PlusCircle className="h-4 w-4" />
+              Upload Offer Letter
+            </Button>
+          </DialogTrigger>
             <DialogContent className="sm:max-w-lg">
               <DialogHeader>
                 <DialogTitle className="text-xl font-bold">
@@ -310,26 +307,27 @@ export default function StudentInternships() {
                 </div>
               </form>
             </DialogContent>
-          </Dialog>
-        </CardHeader>
+        </Dialog>
+      </div>
 
-        <CardContent className="pt-6">
+      <Card className="border border-zinc-200 shadow-none overflow-hidden">
+        <CardContent className="p-0 overflow-x-auto">
           {loading ? (
             <div className="text-center py-10 text-muted-foreground">
               Loading your internship records...
             </div>
           ) : internships.length > 0 ? (
             <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="font-bold">Company</TableHead>
-                  <TableHead className="font-bold">Domain</TableHead>
-                  <TableHead className="font-bold">Academic Year</TableHead>
-                  <TableHead className="font-bold">Start Date</TableHead>
-                  <TableHead className="font-bold">End Date</TableHead>
-                  <TableHead className="font-bold">Monthly Stipend</TableHead>
-                  <TableHead className="font-bold">Offer Letter</TableHead>
-                  <TableHead className="font-bold">Verification Status</TableHead>
+              <TableHeader className="bg-zinc-50">
+                <TableRow className="border-b border-zinc-200">
+                  <TableHead className="font-semibold text-zinc-700">Company</TableHead>
+                  <TableHead className="font-semibold text-zinc-700">Domain</TableHead>
+                  <TableHead className="font-semibold text-zinc-700">Academic Year</TableHead>
+                  <TableHead className="font-semibold text-zinc-700">Start Date</TableHead>
+                  <TableHead className="font-semibold text-zinc-700">End Date</TableHead>
+                  <TableHead className="font-semibold text-zinc-700">Monthly Stipend</TableHead>
+                  <TableHead className="font-semibold text-zinc-700">Offer Letter</TableHead>
+                  <TableHead className="font-semibold text-zinc-700">Verification Status</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

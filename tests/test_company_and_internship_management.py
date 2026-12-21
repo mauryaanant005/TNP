@@ -488,3 +488,75 @@ def test_company_repeated_edits_and_send_message_to_eligible_students(api_client
     assert visible_to(it_student.user).filter(id=notif_id).exists()
     assert not visible_to(comp_student.user).filter(id=notif_id).exists()
     assert not visible_to(staff).filter(id=notif_id).exists()
+
+
+def test_student_register_without_offers_and_with_rupee_salary(api_client):
+    student = factories.StudentFactory(
+        uid="24-IT-A10-28",
+        department="IT",
+        academic_year="TE",
+        current_category="No category",
+        tenth_grade=80.0,
+        higher_secondary_grade=80.0,
+        cgpa=8.0,
+        consent="placement",
+    )
+    api_client.force_login(student.user)
+
+    # 1) Warm placement card cache first
+    card_before = api_client.get("/api/student/placement-card/")
+    assert card_before.status_code == 200
+    assert card_before.data["applications"] == []
+
+    # 2) Company with no job offers listed yet -> student can still register
+    no_offer_company = factories.CompanyRegistrationFactory(
+        name="NoOfferCorp",
+        batch="2028",
+        min_tenth_marks="60",
+        min_higher_secondary_marks="60",
+        min_cgpa="6.5",
+        selected_departments=["IT"],
+    )
+    reg1 = api_client.post(
+        "/api/student/company/register",
+        {"company_id": no_offer_company.id, "interest": "yes", "offer_role": "", "reason": ""},
+        format="json",
+    )
+    assert reg1.status_code == 201, reg1.content[:300]
+
+    # Placement card cache was invalidated and immediately reflects the new application
+    card_after = api_client.get("/api/student/placement-card/")
+    assert card_after.status_code == 200
+    assert len(card_after.data["applications"]) == 1
+    assert card_after.data["applications"][0]["company_name"] == "NoOfferCorp"
+
+    # 3) Company with rupee salary string ("350000") -> uncategorized student passes via shared service
+    rupee_company = factories.CompanyRegistrationFactory(
+        name="RupeeSalaryCorp",
+        batch="2028",
+        min_tenth_marks="60",
+        min_higher_secondary_marks="60",
+        min_cgpa="6.5",
+        selected_departments=["IT"],
+    )
+    factories.JobOfferFactory(form=rupee_company, role="Software Trainee", salary="350000")
+    reg2 = api_client.post(
+        "/api/student/company/register",
+        {
+            "company_id": rupee_company.id,
+            "interest": "yes",
+            "offer_role": "Software Trainee",
+            "reason": "",
+        },
+        format="json",
+    )
+    assert reg2.status_code == 201, reg2.content[:300]
+
+    # Duplicate submission rejected cleanly with 400
+    dup = api_client.post(
+        "/api/student/company/register",
+        {"company_id": rupee_company.id, "interest": "yes", "offer_role": "Software Trainee"},
+        format="json",
+    )
+    assert dup.status_code == 400
+

@@ -1,8 +1,8 @@
 import { apiFetch } from "@/lib/api";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState, useRef } from "react";
-import { useLocation } from "react-router";
-import { PrinterIcon } from "lucide-react";
+import { useNavigate, useLocation } from "react-router";
+import { ArrowLeft, PrinterIcon } from "lucide-react";
 import { useReactToPrint } from "react-to-print";
 import { Button } from "@/components/ui/button";
 import { getCookie } from "../../utils";
@@ -11,6 +11,7 @@ import ResumeDisplay from "./components/resume/ResumeDisplay";
 
 const ResumePreview = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const stateResumeData = location.state?.resumeData as ResumeData | undefined;
 
   const [resumeData, setResume] = useState<ResumeData | null>(stateResumeData || null);
@@ -50,90 +51,71 @@ const ResumePreview = () => {
           setResume(safeData);
           (safeData as any).isDummy = false;
         } else {
-          throw new Error("Failed to fetch resume");
+          setResume(null);
         }
       } catch (error) {
         console.error(error);
-        
-        // Dummy data injection
-        const dummyResume: ResumeData = {
-          name: "John Doe",
-          email: "john.doe@example.com",
-          phone_no: "+91 9876543210",
-          profile_image: "",
-          contacts: ["https://linkedin.com/in/johndoe", "https://github.com/johndoe"],
-          skills: ["React.js", "TypeScript", "Node.js", "Python"],
-          education: [
-            {
-              id: "1",
-              institution: "Demo University",
-              degree: "B.Tech Computer Science",
-              start_date: "2022-08-01",
-              end_date: "2026-05-30",
-              percentage: "8.5 CGPA"
-            }
-          ],
-          workExperience: [
-            {
-              id: "1",
-              company: "Tech Solutions Inc.",
-              position: "Frontend Intern",
-              start_date: "2025-05-01",
-              end_date: "2025-07-31",
-              description: "<p>Worked on building responsive UI components using React and Tailwind CSS.</p>"
-            }
-          ],
-          projects: [
-            {
-              id: "1",
-              title: "E-commerce Dashboard",
-              description: "<p>A full-stack dashboard for managing products and orders.</p>"
-            }
-          ],
-          activitiesAndAchievements: [
-            {
-              id: "1",
-              title: "Hackathon Winner",
-              description: "<p>Secured 1st place in the university hackathon.</p>"
-            }
-          ]
-        };
-        (dummyResume as any).isDummy = true;
-        setResume(dummyResume);
+        setResume(null);
       } finally {
         setLoading(false);
       }
     };
 
     fetchResume();
-  }, []);
+  }, [stateResumeData]);
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center min-h-screen">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-gray-900"></div>
+      <div className="py-16 text-center text-sm text-zinc-500">
+        Loading resume preview...
       </div>
     );
   }
 
-  if (!resumeData) return null;
+  if (!resumeData) {
+    return (
+      <div className="py-12 text-center space-y-3">
+        <p className="text-sm font-medium text-zinc-800">No saved resume found</p>
+        <p className="text-xs text-zinc-500">
+          Build and save your resume first to preview or download it as PDF.
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => navigate("/student/resume")}
+          className="border-zinc-200"
+        >
+          Go to Resume Builder
+        </Button>
+      </div>
+    );
+  }
 
   return (
-    <div className="bg-gray-100 min-h-screen py-8">
-      <div className="max-w-3xl mx-auto px-4">
-        {(resumeData as any).isDummy && (
-          <div className="mb-6 bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4 rounded shadow-sm" role="alert">
-            <p className="font-bold">Displaying Sample Data</p>
-            <p>You have not created a resume yet. Showing a sample resume template.</p>
-          </div>
-        )}
-        <Button onClick={() => handlePrint()} className="mb-6">
-          <PrinterIcon className="mr-2 h-4 w-4" />
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => navigate("/student/resume")}
+          className="gap-1.5 border-zinc-200 text-zinc-800"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to Editor
+        </Button>
+        <Button
+          onClick={() => handlePrint()}
+          size="sm"
+          className="gap-1.5 bg-[#153f74] hover:bg-[#10325d] text-white"
+        >
+          <PrinterIcon className="h-4 w-4" />
           Download PDF
         </Button>
+      </div>
 
+      <div className="max-w-3xl mx-auto border border-zinc-200 rounded-lg p-4 bg-white overflow-x-auto">
         <div ref={componentRef}>
-          <ResumeDisplay resumeData={resumeData as any} />
+          <ResumeDisplay resumeData={resumeData} />
         </div>
       </div>
     </div>

@@ -63,7 +63,19 @@ const StudentLayout = () => {
           <Typography variant="h3" gutterBottom>
             <u>Student Dashboard</u>
           </Typography>
-          <div className="staff-content-surface">
+          <div
+            className="staff-content-surface"
+            style={{
+              backgroundColor: "#ffffff",
+              color: "#18181b",
+              border: "1px solid #e4e4e7",
+              borderRadius: "16px",
+              padding: "24px",
+              marginTop: "8px",
+              minHeight: "420px",
+              boxShadow: "0 1px 3px rgba(0, 0, 0, 0.06)",
+            }}
+          >
             <Outlet />
           </div>
         </main>

@@ -553,6 +553,8 @@ def create_job_acceptance(request):
                 start_date=start_date,
                 completion_date=completion_date,
             )
+        from django.core.cache import cache
+        cache.delete(f"student_internships_{user.id}_page_1")
         return JsonResponse(
             {"message": "Internship offer letter uploaded successfully and submitted for verification."},
             status=status.HTTP_201_CREATED,
