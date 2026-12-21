@@ -55,4 +55,9 @@ urlpatterns = [
         views.AggregateAnalyticsView.as_view(),
         name="aggregate-analytics",
     ),
+    path(
+        "analytics-filters/",
+        views.AnalyticsFilterOptionsView.as_view(),
+        name="analytics-filters",
+    ),
 ]

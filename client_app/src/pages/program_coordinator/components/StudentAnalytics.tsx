@@ -1,22 +1,22 @@
+import React, { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
-import { useEffect, useState } from "react";
 import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Users, Calendar, AlertCircle } from "lucide-react";
-import Loader from "./Loader";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
+import { ChevronDown, ChevronRight } from "lucide-react";
 
 interface AttendanceSummary {
   attendance_percentage: number;
@@ -39,7 +39,7 @@ interface PerformanceItem {
   categories: PerformanceCategory[];
 }
 
-interface Student {
+interface StudentRow {
   uid: string;
   name: string;
   batch: string;
@@ -48,241 +48,334 @@ interface Student {
   performance_summary: PerformanceItem[];
 }
 
-function StudentAnalytics({
-  batch,
-  department,
-  semester,
-}: {
+interface Props {
   batch: string;
   department: string;
   semester: string;
-}) {
-  const [students, setStudents] = useState<Student[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
+  search: string;
+}
+
+export default function StudentAnalytics({
+  batch,
+  department,
+  semester,
+  search,
+}: Props) {
+  const [students, setStudents] = useState<StudentRow[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [expandedUid, setExpandedUid] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Reset to page 1 when filters change
   useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchData();
-    }, 500);
+    setPage(1);
+  }, [batch, department, semester, search, pageSize]);
 
-    const fetchData = async () => {
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(async () => {
       setLoading(true);
       setError(null);
       try {
-        const params = new URLSearchParams();
+        const params = new URLSearchParams({
+          page: String(page),
+          page_size: String(pageSize),
+        });
         if (batch) params.append("batch", batch);
         if (department) params.append("department", department);
         if (semester) params.append("semester", semester);
+        if (search.trim()) params.append("search", search.trim());
 
         const response = await apiFetch(
-          `/api/program_coordinator/student-analytics/?${params}`
+          `/api/program_coordinator/student-analytics/?${params}`,
+          { credentials: "include" }
         );
-        if (!response.ok) throw new Error("Network response was not ok");
+        if (!response.ok) {
+          throw new Error(`Failed to fetch students (${response.status})`);
+        }
         const result = await response.json();
-        setStudents(result.results || result);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      } catch (err: any) {
-        setError("Failed to fetch student data. " + (err.message || ""));
+        if (cancelled) return;
+        if (Array.isArray(result)) {
+          setStudents(result);
+          setTotalCount(result.length);
+        } else {
+          setStudents(Array.isArray(result.results) ? result.results : []);
+          setTotalCount(Number(result.count || 0));
+        }
+      } catch (err: unknown) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error ? err.message : "Failed to load students."
+          );
+          setStudents([]);
+          setTotalCount(0);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-      setLoading(false);
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
     };
+  }, [batch, department, semester, search, page, pageSize]);
 
-    return () => clearTimeout(timer);
-  }, [batch, department, semester]);
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const startIdx = totalCount === 0 ? 0 : (page - 1) * pageSize + 1;
+  const endIdx = Math.min(totalCount, page * pageSize);
 
-  if (loading) return <Loader />;
-  if (error)
-    return (
-      <Alert variant="destructive">
-        <AlertCircle className="h-4 w-4" />
-        <AlertDescription>{error}</AlertDescription>
-      </Alert>
-    );
+  const avgScoreForStudent = (row: StudentRow) => {
+    const items = row.performance_summary || [];
+    if (items.length === 0) return null;
+    const sum = items.reduce((acc, p) => acc + Number(p.average_marks || 0), 0);
+    return (sum / items.length).toFixed(1);
+  };
 
   return (
-    <Card className="border border-zinc-200 shadow-none">
-      <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-base font-semibold text-zinc-900">
-          <Users className="h-4 w-4 text-zinc-500" />
-          Student Drill-Down
-        </CardTitle>
-        <CardDescription className="text-xs text-zinc-500">
-          Detailed attendance and training performance for individual students
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {students.length === 0 ? (
-          <div className="p-12 text-center border-2 border-dashed rounded-lg bg-gray-50 mt-4">
-            <AlertCircle className="h-10 w-10 text-gray-400 mx-auto mb-3" />
-            <h3 className="text-lg font-medium text-gray-900 mb-1">No students found</h3>
-            <p className="text-gray-500">
-              No students match the selected filters or you do not have permission to view students in this department.
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-zinc-900">Students</h2>
+          <p className="text-xs text-zinc-500">
+            Click a row to inspect attendance and assessment breakdown.
+          </p>
+        </div>
+        <span className="text-xs font-medium text-zinc-600">
+          {totalCount} {totalCount === 1 ? "student" : "students"}
+        </span>
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      <div className="rounded-lg border border-zinc-200 bg-white overflow-x-auto">
+        {loading ? (
+          <div className="py-12 text-center text-sm text-zinc-500">
+            Loading students...
+          </div>
+        ) : students.length === 0 ? (
+          <div className="py-12 text-center">
+            <p className="text-sm font-medium text-zinc-800">
+              No students match the selected filters
+            </p>
+            <p className="text-xs text-zinc-500 mt-1">
+              Adjust your search, batch, department, or semester filters.
             </p>
           </div>
         ) : (
-          <Accordion type="single" collapsible className="space-y-2">
-            {students.map((student) => (
-              <AccordionItem
-                key={student.uid}
-                value={student.uid}
-                className="border rounded-lg"
-              >
-                <AccordionTrigger className="px-4 hover:no-underline hover:bg-gray-50">
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <span className="font-semibold text-lg">
-                      {student.name}
-                    </span>
-                    <Badge variant="secondary">UID: {student.uid}</Badge>
-                    <Badge variant="outline">Batch: {student.batch}</Badge>
-                    <Badge variant="outline">Dept: {student.department}</Badge>
-                  </div>
-                </AccordionTrigger>
-                <AccordionContent className="px-4 pb-4">
-                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-4">
-                    {/* Attendance Summary */}
-                    <Card className="border-2">
-                      <CardHeader className="pb-3">
-                        <CardTitle className="text-base">Attendance</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <div className="flex flex-col items-center space-y-4">
-                          <div className="relative inline-flex">
-                            <svg className="w-32 h-32">
-                              <circle
-                                className="text-gray-200"
-                                strokeWidth="8"
-                                stroke="currentColor"
-                                fill="transparent"
-                                r="56"
-                                cx="64"
-                                cy="64"
-                              />
-                              <circle
-                                className="text-blue-600"
-                                strokeWidth="8"
-                                strokeDasharray={2 * Math.PI * 56}
-                                strokeDashoffset={
-                                  2 *
-                                  Math.PI *
-                                  56 *
-                                  (1 -
-                                    student.attendance_summary
-                                      .attendance_percentage /
-                                      100)
-                                }
-                                strokeLinecap="round"
-                                stroke="currentColor"
-                                fill="transparent"
-                                r="56"
-                                cx="64"
-                                cy="64"
-                                transform="rotate(-90 64 64)"
-                              />
-                            </svg>
-                            <span className="absolute inset-0 flex items-center justify-center text-2xl font-bold text-gray-700">
-                              {Math.round(
-                                student.attendance_summary.attendance_percentage
-                              )}
-                              %
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-2 gap-3 w-full text-sm">
-                            <div className="text-center p-2 bg-gray-50 rounded">
-                              <p className="text-gray-500">Sessions</p>
-                              <p className="font-semibold text-gray-900">
-                                {student.attendance_summary.total_sessions}
-                              </p>
-                            </div>
-                            <div className="text-center p-2 bg-green-50 rounded">
-                              <p className="text-gray-500">Present</p>
-                              <p className="font-semibold text-green-700">
-                                {student.attendance_summary.present_count}
-                              </p>
-                            </div>
-                            <div className="text-center p-2 bg-red-50 rounded">
-                              <p className="text-gray-500">Absent</p>
-                              <p className="font-semibold text-red-700">
-                                {student.attendance_summary.absent_count}
-                              </p>
-                            </div>
-                            <div className="text-center p-2 bg-yellow-50 rounded">
-                              <p className="text-gray-500">Late</p>
-                              <p className="font-semibold text-yellow-700">
-                                {student.attendance_summary.late_count}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-
-                    {/* Performance Summary */}
-                    <Card className="border-2 lg:col-span-2">
-                      <CardHeader className="pb-3">
-                        <CardTitle className="text-base">Performance</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        {!student.performance_summary || student.performance_summary.length === 0 ? (
-                          <p className="text-gray-500 text-center py-8">
-                            No performance data found.
-                          </p>
+          <Table>
+            <TableHeader className="bg-zinc-50">
+              <TableRow className="border-b border-zinc-200">
+                <TableHead className="w-8" />
+                <TableHead className="font-semibold text-zinc-700">UID</TableHead>
+                <TableHead className="font-semibold text-zinc-700">Name</TableHead>
+                <TableHead className="font-semibold text-zinc-700">Dept</TableHead>
+                <TableHead className="font-semibold text-zinc-700">Batch</TableHead>
+                <TableHead className="font-semibold text-zinc-700 text-right">
+                  Attendance
+                </TableHead>
+                <TableHead className="font-semibold text-zinc-700 text-right">
+                  Avg Score
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {students.map((student) => {
+                const isExpanded = expandedUid === student.uid;
+                const avgScore = avgScoreForStudent(student);
+                const att = student.attendance_summary;
+                return (
+                  <React.Fragment key={student.uid}>
+                    <TableRow
+                      onClick={() =>
+                        setExpandedUid(isExpanded ? null : student.uid)
+                      }
+                      className={`cursor-pointer border-b border-zinc-100 hover:bg-zinc-50/70 ${
+                        isExpanded ? "bg-slate-50" : ""
+                      }`}
+                    >
+                      <TableCell className="pr-0 text-zinc-400">
+                        {isExpanded ? (
+                          <ChevronDown className="h-4 w-4" />
                         ) : (
-                          <div className="space-y-3">
-                            {(student.performance_summary || []).map((perf, index) => (
-                              <div
-                                key={index}
-                                className="border rounded-lg p-4 bg-gradient-to-r from-gray-50 to-white"
-                              >
-                                <div className="flex justify-between items-start mb-2">
-                                  <h4 className="font-semibold text-gray-900">
-                                    {perf.training_type}
-                                  </h4>
-                                  <Badge className="flex items-center gap-1">
-                                    <Calendar className="h-3 w-3" />
-                                    {perf.semester}
-                                  </Badge>
+                          <ChevronRight className="h-4 w-4" />
+                        )}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-zinc-700 whitespace-nowrap">
+                        {student.uid}
+                      </TableCell>
+                      <TableCell className="font-medium text-zinc-900">
+                        {student.name === student.uid ? "—" : student.name}
+                      </TableCell>
+                      <TableCell className="text-zinc-700 whitespace-nowrap">
+                        {student.department}
+                      </TableCell>
+                      <TableCell className="text-zinc-700 whitespace-nowrap">
+                        {student.batch}
+                      </TableCell>
+                      <TableCell className="text-right text-zinc-800 whitespace-nowrap">
+                        {att.total_sessions > 0
+                          ? `${att.attendance_percentage}%`
+                          : "—"}
+                      </TableCell>
+                      <TableCell className="text-right font-medium text-zinc-900 whitespace-nowrap">
+                        {avgScore !== null ? avgScore : "—"}
+                      </TableCell>
+                    </TableRow>
+
+                    {isExpanded && (
+                      <TableRow className="bg-zinc-50/60 border-b border-zinc-200">
+                        <TableCell colSpan={7} className="p-4">
+                          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                            <div className="rounded-md border border-zinc-200 bg-white p-3 space-y-2">
+                              <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+                                Attendance Breakdown
+                              </p>
+                              <div className="grid grid-cols-2 gap-2 text-xs">
+                                <div className="rounded border border-zinc-100 bg-zinc-50 px-2.5 py-1.5">
+                                  <span className="text-zinc-500">Sessions</span>
+                                  <p className="font-semibold text-zinc-900">
+                                    {att.total_sessions}
+                                  </p>
                                 </div>
-                                <div className="flex gap-4 text-sm text-gray-600 mb-3">
-                                  <span>
-                                    Total:{" "}
-                                    <strong className="text-gray-900">
-                                      {perf.total_marks}
-                                    </strong>
-                                  </span>
-                                  <span>
-                                    Average:{" "}
-                                    <strong className="text-gray-900">
-                                      {perf.average_marks}
-                                    </strong>
-                                  </span>
+                                <div className="rounded border border-zinc-100 bg-zinc-50 px-2.5 py-1.5">
+                                  <span className="text-zinc-500">Present</span>
+                                  <p className="font-semibold text-emerald-700">
+                                    {att.present_count}
+                                  </p>
                                 </div>
-                                <div className="flex flex-wrap gap-2">
-                                  {(perf.categories || []).map((cat, i) => (
-                                    <Badge
-                                      key={i}
-                                      variant="outline"
-                                      className="text-xs"
-                                    >
-                                      {cat.category_name}: {cat.marks}
-                                    </Badge>
-                                  ))}
+                                <div className="rounded border border-zinc-100 bg-zinc-50 px-2.5 py-1.5">
+                                  <span className="text-zinc-500">Absent</span>
+                                  <p className="font-semibold text-red-700">
+                                    {att.absent_count}
+                                  </p>
+                                </div>
+                                <div className="rounded border border-zinc-100 bg-zinc-50 px-2.5 py-1.5">
+                                  <span className="text-zinc-500">Late</span>
+                                  <p className="font-semibold text-amber-700">
+                                    {att.late_count}
+                                  </p>
                                 </div>
                               </div>
-                            ))}
+                            </div>
+
+                            <div className="lg:col-span-2 rounded-md border border-zinc-200 bg-white p-3 space-y-2">
+                              <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+                                Training Performance
+                              </p>
+                              {!student.performance_summary ||
+                              student.performance_summary.length === 0 ? (
+                                <p className="text-xs text-zinc-500 py-3">
+                                  No assessment records found for this student.
+                                </p>
+                              ) : (
+                                <div className="space-y-2.5">
+                                  {student.performance_summary.map((perf, i) => (
+                                    <div
+                                      key={i}
+                                      className="rounded border border-zinc-200 p-2.5 text-xs"
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                                        <span className="font-semibold text-zinc-900">
+                                          {perf.training_type} · {perf.semester}
+                                        </span>
+                                        <span className="text-zinc-600">
+                                          Total:{" "}
+                                          <strong className="text-zinc-900">
+                                            {Number(perf.total_marks || 0).toFixed(1)}
+                                          </strong>{" "}
+                                          · Avg:{" "}
+                                          <strong className="text-zinc-900">
+                                            {Number(perf.average_marks || 0).toFixed(1)}
+                                          </strong>
+                                        </span>
+                                      </div>
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {(perf.categories || []).map((c, j) => (
+                                          <span
+                                            key={j}
+                                            className="px-2 py-0.5 rounded border border-zinc-200 bg-zinc-50 text-zinc-700"
+                                          >
+                                            {c.category_name}: {c.marks}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
                           </div>
-                        )}
-                      </CardContent>
-                    </Card>
-                  </div>
-                </AccordionContent>
-              </AccordionItem>
-            ))}
-          </Accordion>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </TableBody>
+          </Table>
         )}
-      </CardContent>
-    </Card>
+      </div>
+
+      {/* Pagination Footer */}
+      {totalCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-zinc-600">
+          <span>
+            Showing {startIdx}–{endIdx} of {totalCount} students
+          </span>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5">
+              <span>Rows:</span>
+              <Select
+                value={String(pageSize)}
+                onValueChange={(v) => setPageSize(Number(v))}
+              >
+                <SelectTrigger className="h-8 w-[72px] border-zinc-200 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="25">25</SelectItem>
+                  <SelectItem value="50">50</SelectItem>
+                  <SelectItem value="100">100</SelectItem>
+                  <SelectItem value="200">200</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={page <= 1 || loading}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="h-8 px-2.5 text-xs border-zinc-200"
+              >
+                Previous
+              </Button>
+              <span className="px-1.5 font-medium text-zinc-800">
+                Page {page} / {totalPages}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={page >= totalPages || loading}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="h-8 px-2.5 text-xs border-zinc-200"
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
-
-export default StudentAnalytics;

@@ -154,3 +154,77 @@ class TestPlacementReportBatches:
 
         assert response.status_code == 200
         assert response.json() == ["2026", "2024"]
+
+
+@pytest.mark.django_db
+class TestProgramCoordinatorAnalyticsFiltersAndGroupBy:
+    def test_analytics_filters_and_groupby_and_pagination(self, api_client):
+        from django.utils import timezone
+        from program_coordinator_api.models import (
+            AttendanceData,
+            TrainingPerformance,
+            TrainingPerformanceCategory,
+        )
+
+        s1 = factories.StudentFactory(uid="24-IT-A01-28", department="IT-A", batch="2028")
+        s2 = factories.StudentFactory(uid="24-IT-B01-28", department="IT-B", batch="2028")
+        s3 = factories.StudentFactory(uid="23-COMPA01-27", department="COMP-A", batch="2027")
+
+        p1 = TrainingPerformance.objects.create(student=s1, training_type="Aptitude", semester="Semester 5")
+        TrainingPerformanceCategory.objects.create(performance=p1, category_name="Arithmetic", marks=80)
+        p2 = TrainingPerformance.objects.create(student=s3, training_type="Aptitude", semester="Semester 7")
+        TrainingPerformanceCategory.objects.create(performance=p2, category_name="Arithmetic", marks=60)
+
+        now = timezone.now()
+        AttendanceData.objects.create(
+            uid=s1.uid, name="S1", batch="2028", program_name="Aptitude",
+            session="2026-08-01 - Session 1", present="Present", late="Not Late",
+            year="TE", semester="Semester 5", timestamp=now,
+        )
+        AttendanceData.objects.create(
+            uid=s3.uid, name="S3", batch="2027", program_name="Aptitude",
+            session="2026-08-01 - Session 1", present="Absent", late="Not Late",
+            year="BE", semester="Semester 7", timestamp=now,
+        )
+
+        client = _login_as(api_client, "training_officer")
+
+        # 1) Filter options reflect real student batches & departments
+        opts = client.get("/api/program_coordinator/analytics-filters/")
+        assert opts.status_code == 200
+        assert opts.data["batches"] == ["2028", "2027"]
+        assert set(opts.data["departments"]) == {"IT-A", "IT-B", "COMP-A"}
+
+        # 2) group_by=batch / department / semester produce distinct grouped rows
+        by_batch = client.get("/api/program_coordinator/aggregate-analytics/?group_by=batch")
+        assert by_batch.status_code == 200
+        assert {r["label"] for r in by_batch.data} == {"2028", "2027"}
+
+        by_dept = client.get("/api/program_coordinator/aggregate-analytics/?group_by=department")
+        assert by_dept.status_code == 200
+        assert {r["label"] for r in by_dept.data} == {"IT-A", "COMP-A"}
+
+        by_sem = client.get("/api/program_coordinator/aggregate-analytics/?group_by=semester")
+        assert by_sem.status_code == 200
+        assert {r["label"] for r in by_sem.data} == {"Semester 5", "Semester 7"}
+
+        # 3) department=IT matches IT-A & IT-B, batch=2028 filters strictly
+        dept_filtered = client.get(
+            "/api/program_coordinator/aggregate-analytics/?group_by=department&department=IT&semester=Sem%205"
+        )
+        assert dept_filtered.status_code == 200
+        assert len(dept_filtered.data) == 1
+        assert dept_filtered.data[0]["label"] == "IT-A"
+        assert dept_filtered.data[0]["attendance_summary"]["average_attendance"] == 100.0
+
+        # 4) Student pagination + search
+        p_resp = client.get("/api/program_coordinator/student-analytics/?page=1&page_size=2")
+        assert p_resp.status_code == 200
+        assert p_resp.data["count"] == 3
+        assert len(p_resp.data["results"]) == 2
+
+        s_resp = client.get("/api/program_coordinator/student-analytics/?department=IT&search=B01")
+        assert s_resp.status_code == 200
+        assert s_resp.data["count"] == 1
+        assert s_resp.data["results"][0]["uid"] == s2.uid
+

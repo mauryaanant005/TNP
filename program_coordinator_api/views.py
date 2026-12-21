@@ -22,6 +22,7 @@ from rest_framework.decorators import (
     authentication_classes,
     permission_classes,
 )
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import MultiPartParser, FormParser
 from django.utils import timezone
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
@@ -786,23 +787,96 @@ class CreateAttendanceRecord(APIView):
         )
 
 
+class StudentAnalyticsPagination(PageNumberPagination):
+    page_size = 25
+    page_size_query_param = "page_size"
+    max_page_size = 200
+
+
+def _department_filter_q(dept_value, field="department"):
+    from reports.department_utils import get_db_department_variants
+
+    cleaned = str(dept_value or "").strip()
+    if not cleaned:
+        return Q()
+    q = Q()
+    variants = set(get_db_department_variants(cleaned)) | {cleaned}
+    for v in variants:
+        v = str(v).strip()
+        if not v:
+            continue
+        q |= Q(**{f"{field}__iexact": v}) | Q(**{f"{field}__istartswith": f"{v}-"})
+    return q
+
+
+def _normalize_sem_label(sem_value):
+    text = str(sem_value or "").strip()
+    if not text:
+        return ""
+    if text.lower().startswith("sem ") and not text.lower().startswith("semester "):
+        return f"Semester {text.split()[-1]}"
+    return text
+
+
+class AnalyticsFilterOptionsView(DepartmentScopedMixin, views.APIView):
+    """Returns real filter dropdown values scoped to the caller's department."""
+
+    permission_classes = [HasRole.of(*ROLES.ANALYTICS)]
+
+    def get(self, request, *args, **kwargs):
+        students = self.scope_to_department(Student.objects.all())
+        batches = sorted(
+            {str(b).strip() for b in students.values_list("batch", flat=True) if b},
+            reverse=True,
+        )
+        departments = sorted(
+            {str(d).strip() for d in students.values_list("department", flat=True) if d}
+        )
+        perf_sems = {
+            _normalize_sem_label(s)
+            for s in TrainingPerformance.objects.filter(
+                student__in=students
+            ).values_list("semester", flat=True)
+            if s
+        }
+        default_sems = [f"Semester {i}" for i in range(1, 9)]
+        semesters = sorted(perf_sems | set(default_sems), key=lambda x: (
+            int(x.split()[-1]) if x.split() and x.split()[-1].isdigit() else 99, x
+        ))
+        return Response(
+            {
+                "batches": batches,
+                "departments": departments,
+                "semesters": semesters,
+            }
+        )
+
+
 class StudentAnalyticsViewSet(DepartmentScopedMixin, viewsets.ReadOnlyModelViewSet):
     permission_classes = [HasRole.of(*ROLES.ANALYTICS)]
     serializer_class = StudentAnalyticsSerializer
+    pagination_class = StudentAnalyticsPagination
 
     def get_queryset(self):
-        queryset = Student.objects.select_related("user").order_by("user__full_name")
+        queryset = Student.objects.select_related("user").order_by("uid")
 
         # Department scoping lives in one place now (T-10). It fails closed:
         # a caller with no FacultyResponsibility sees nothing.
         queryset = self.scope_to_department(queryset)
 
-        batch = self.request.query_params.get("batch")
-        department = self.request.query_params.get("department")
+        batch = (self.request.query_params.get("batch") or "").strip()
+        department = (self.request.query_params.get("department") or "").strip()
+        search = (self.request.query_params.get("search") or "").strip()
         if batch:
-            queryset = queryset.filter(batch__icontains=batch.strip())
+            queryset = queryset.filter(batch__iexact=batch)
         if department:
-            queryset = queryset.filter(department__icontains=department.strip())
+            queryset = queryset.filter(_department_filter_q(department, "department"))
+        if search:
+            queryset = queryset.filter(
+                Q(uid__icontains=search)
+                | Q(user__full_name__icontains=search)
+                | Q(department__icontains=search)
+            )
         queryset = queryset.prefetch_related(
             Prefetch(
                 "training_performance",
@@ -814,16 +888,16 @@ class StudentAnalyticsViewSet(DepartmentScopedMixin, viewsets.ReadOnlyModelViewS
     def list(self, request, *args, **kwargs):
         queryset = self.get_queryset()
         page = self.paginate_queryset(queryset)
-        
+
         # Optimize by only getting attendance for students on the current page
         students_to_process = page if page is not None else queryset
         student_uids = [student.uid for student in students_to_process]
-        
+
         attendance_query = AttendanceData.objects.filter(uid__in=student_uids)
 
-        semester = request.query_params.get("semester")
+        semester = _normalize_sem_label(request.query_params.get("semester"))
         if semester:
-            attendance_query = attendance_query.filter(semester__iexact=semester.strip())
+            attendance_query = attendance_query.filter(semester__iexact=semester)
 
         attendance_stats = attendance_query.values("uid").annotate(
             total_sessions=Count("id"),
@@ -845,114 +919,155 @@ class StudentAnalyticsViewSet(DepartmentScopedMixin, viewsets.ReadOnlyModelViewS
         serializer = self.get_serializer(queryset, many=True, context=context)
         return Response(serializer.data)
 
+
 class AggregateAnalyticsView(DepartmentScopedMixin, views.APIView):
     permission_classes = [HasRole.of(*ROLES.ANALYTICS)]
 
     def get(self, request, *args, **kwargs):
-        batch_filter = request.query_params.get("batch")
-        dept_filter = request.query_params.get("department")
-        sem_filter = request.query_params.get("semester")
+        group_by = (request.query_params.get("group_by") or "batch").strip().lower()
+        if group_by not in ("batch", "department", "semester"):
+            group_by = "batch"
+
+        batch_filter = (request.query_params.get("batch") or "").strip()
+        dept_filter = (request.query_params.get("department") or "").strip()
+        sem_filter = _normalize_sem_label(request.query_params.get("semester"))
+
         performance_qs = TrainingPerformance.objects.all()
         attendance_qs = AttendanceData.objects.all()
 
-        # Department scoping (T-10). Fails closed for a caller with no
-        # FacultyResponsibility.
-        # NOTE: AttendanceData has no department column - this filters its
-        # `program_name` against the department name, which only matches when a
-        # program happens to be named after a department. Pre-existing
-        # behaviour, preserved deliberately; T-18 gives attendance a real
-        # student FK and this filter goes away.
+        # Department scoping (T-10)
         performance_qs = self.scope_to_department(performance_qs, field="student__department")
-        attendance_qs = self.scope_to_department(attendance_qs, field="program_name")
+        scoped_student_uids = set(
+            self.scope_to_department(Student.objects.all()).values_list("uid", flat=True)
+        )
+        attendance_qs = attendance_qs.filter(uid__in=scoped_student_uids)
 
         if batch_filter:
-            performance_qs = performance_qs.filter(student__batch__icontains=batch_filter.strip())
-            attendance_qs = attendance_qs.filter(batch__icontains=batch_filter.strip())
+            performance_qs = performance_qs.filter(student__batch__iexact=batch_filter)
+            attendance_qs = attendance_qs.filter(batch__iexact=batch_filter)
         if dept_filter:
-            performance_qs = performance_qs.filter(student__department__icontains=dept_filter.strip())
-            attendance_qs = attendance_qs.filter(program_name__icontains=dept_filter.strip())
+            dept_q = _department_filter_q(dept_filter, "student__department")
+            performance_qs = performance_qs.filter(dept_q)
+            dept_uids = set(
+                self.scope_to_department(Student.objects.all())
+                .filter(_department_filter_q(dept_filter, "department"))
+                .values_list("uid", flat=True)
+            )
+            attendance_qs = attendance_qs.filter(uid__in=dept_uids)
         if sem_filter:
-            performance_qs = performance_qs.filter(semester__icontains=sem_filter.strip())
-            attendance_qs = attendance_qs.filter(semester__icontains=sem_filter.strip())
-        perf_group_fields = ["student__batch", "student__department", "semester"]
-        att_group_fields = ["batch", "program_name", "semester"]
+            performance_qs = performance_qs.filter(semester__iexact=sem_filter)
+            attendance_qs = attendance_qs.filter(semester__iexact=sem_filter)
+
+        # Map attendance UIDs -> student department when grouping by department
+        if group_by == "batch":
+            perf_group_field = "student__batch"
+            att_group_field = "batch"
+        elif group_by == "department":
+            perf_group_field = "student__department"
+            att_group_field = None  # resolved via Student map below
+        else:
+            perf_group_field = "semester"
+            att_group_field = "semester"
 
         performance_overview_aggs = (
-            performance_qs.values(*perf_group_fields)
+            performance_qs.values(perf_group_field)
             .annotate(
                 average_score=Avg("categories__marks"),
                 min_score=Min("categories__marks"),
                 max_score=Max("categories__marks"),
                 std_dev_score=StdDev("categories__marks"),
-                total_students_tested=Count("student", distinct=True)
+                total_students_tested=Count("student", distinct=True),
             )
-            .order_by(*perf_group_fields)
+            .order_by(perf_group_field)
         )
 
-        perf_overview_map = {
-            (item["student__batch"], item["student__department"], item["semester"]): {
-                "average_score": round(item["average_score"], 2) if item["average_score"] else 0,
-                "min_score": item["min_score"] or 0,
-                "max_score": item["max_score"] or 0,
-                "std_dev_score": round(item["std_dev_score"], 2) if item["std_dev_score"] else 0,
+        perf_overview_map = {}
+        for item in performance_overview_aggs:
+            key = str(item[perf_group_field] or "").strip()
+            if not key:
+                continue
+            perf_overview_map[key] = {
+                "average_score": round(item["average_score"], 2) if item["average_score"] is not None else 0,
+                "min_score": round(item["min_score"], 2) if item["min_score"] is not None else 0,
+                "max_score": round(item["max_score"], 2) if item["max_score"] is not None else 0,
+                "std_dev_score": round(item["std_dev_score"], 2) if item["std_dev_score"] is not None else 0,
                 "total_students_tested": item["total_students_tested"],
             }
-            for item in performance_overview_aggs
-        }
 
         category_aggs = (
-            performance_qs.values(*perf_group_fields, "categories__category_name")
+            performance_qs.values(perf_group_field, "categories__category_name")
             .annotate(average_score=Avg("categories__marks"))
             .filter(categories__category_name__isnull=False)
-            .order_by(*perf_group_fields, "categories__category_name")
+            .order_by(perf_group_field, "categories__category_name")
         )
         category_map = {}
         for item in category_aggs:
-            group_key = (item["student__batch"], item["student__department"], item["semester"])
-            category_name = item["categories__category_name"]
-            avg_score = round(item["average_score"], 2) if item["average_score"] else 0
+            key = str(item[perf_group_field] or "").strip()
+            if not key:
+                continue
+            cat_name = item["categories__category_name"]
+            avg_score = round(item["average_score"], 2) if item["average_score"] is not None else 0
+            category_map.setdefault(key, {})[cat_name] = avg_score
 
-            if group_key not in category_map:
-                category_map[group_key] = {}
-
-            category_map[group_key][category_name] = avg_score
-        attendance_aggs = (
-            attendance_qs.values(*att_group_fields)
-            .annotate(
-                total_sessions=Count("id"),
-                present_count=Count("id", filter=Q(present="Present")),
-                late_count=Count("id", filter=Q(late="Late")),
-                total_students_attended=Count("uid", distinct=True)
+        attendance_map = {}
+        if att_group_field:
+            attendance_aggs = (
+                attendance_qs.values(att_group_field)
+                .annotate(
+                    total_sessions=Count("id"),
+                    present_count=Count("id", filter=Q(present="Present")),
+                    late_count=Count("id", filter=Q(late="Late")),
+                    total_students_attended=Count("uid", distinct=True),
+                )
+                .order_by(att_group_field)
             )
-            .order_by(*att_group_fields)
-        )
+            for item in attendance_aggs:
+                key = str(item[att_group_field] or "").strip()
+                if key:
+                    attendance_map[key] = item
+        else:
+            uid_to_dept = dict(
+                self.scope_to_department(Student.objects.all()).values_list("uid", "department")
+            )
+            dept_buckets = {}
+            for row in attendance_qs.values("uid", "present", "late"):
+                dept = str(uid_to_dept.get(row["uid"]) or "").strip()
+                if not dept:
+                    continue
+                b = dept_buckets.setdefault(
+                    dept,
+                    {"total_sessions": 0, "present_count": 0, "late_count": 0, "uids": set()},
+                )
+                b["total_sessions"] += 1
+                if row["present"] == "Present":
+                    b["present_count"] += 1
+                if row["late"] == "Late":
+                    b["late_count"] += 1
+                b["uids"].add(row["uid"])
+            for dept, b in dept_buckets.items():
+                attendance_map[dept] = {
+                    "total_sessions": b["total_sessions"],
+                    "present_count": b["present_count"],
+                    "late_count": b["late_count"],
+                    "total_students_attended": len(b["uids"]),
+                }
 
-        attendance_map = {
-            (item["batch"], item["program_name"], item["semester"]): item
-            for item in attendance_aggs
-        }
-        all_keys = (
-            set(perf_overview_map.keys()) |
-            set(category_map.keys()) |
-            set(attendance_map.keys())
+        all_keys = sorted(
+            set(perf_overview_map.keys())
+            | set(category_map.keys())
+            | set(attendance_map.keys())
         )
 
         final_data = []
-        for group_key in all_keys:
-            batch, department, semester = group_key
-
-            if batch is None or department is None or semester is None:
-                continue
-
-            att_data = attendance_map.get(group_key)
-            perf_overview_stats = perf_overview_map.get(group_key, {})
-            category_stats = category_map.get(group_key, {})
+        for key in all_keys:
+            att_data = attendance_map.get(key)
+            perf_overview_stats = perf_overview_map.get(key, {})
+            category_stats = category_map.get(key, {})
             if att_data:
                 total = att_data.get("total_sessions", 0)
                 present = att_data.get("present_count", 0)
                 late = att_data.get("late_count", 0)
                 absent = total - present
-
                 attendance_summary = {
                     "average_attendance": round((present / total) * 100, 2) if total > 0 else 0,
                     "late_percentage": round((late / total) * 100, 2) if total > 0 else 0,
@@ -966,12 +1081,14 @@ class AggregateAnalyticsView(DepartmentScopedMixin, views.APIView):
                 attendance_summary = {}
 
             final_data.append({
-                "batch": batch,
-                "department": department,
-                "semester": semester,
+                "group_by": group_by,
+                "label": key,
+                "batch": key if group_by == "batch" else (batch_filter or "All"),
+                "department": key if group_by == "department" else (dept_filter or "All"),
+                "semester": key if group_by == "semester" else (sem_filter or "All"),
                 "attendance_summary": attendance_summary,
                 "performance_overview": perf_overview_stats,
-                "performance_by_category": category_stats
+                "performance_by_category": category_stats,
             })
 
         return Response(final_data)

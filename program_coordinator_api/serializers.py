@@ -83,8 +83,8 @@ class StudentAnalyticsSerializer(serializers.ModelSerializer):
 
     def get_name(self, obj):
         if obj.user:
-            return obj.user.full_name or obj.user.username
-        return "N/A"
+            return (obj.user.full_name or obj.user.username or "").strip() or obj.uid
+        return obj.uid
 
     def get_attendance_summary(self, obj):
         attendance_map = self.context.get("attendance_map", {})
@@ -120,10 +120,12 @@ class StudentAnalyticsSerializer(serializers.ModelSerializer):
         if not request:
             return data
 
-        semester = request.query_params.get("semester")
+        semester = (request.query_params.get("semester") or "").strip()
         if semester:
+            if semester.lower().startswith("sem ") and not semester.lower().startswith("semester "):
+                semester = f"Semester {semester.split()[-1]}"
             performances = instance.training_performance.filter(
-                semester__iexact=semester.strip()
+                semester__iexact=semester
             )
             data["performance_summary"] = TrainingPerformanceSerializer(
                 performances, many=True, context=self.context
