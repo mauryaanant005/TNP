@@ -40,9 +40,12 @@ export interface Student {
   year: string;
 }
 
-function TablePage() {
+function TablePage({ embedded = false }: { embedded?: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const backPath = embedded
+    ? "/program_coordinator/session-attendance"
+    : "/";
 
   const { program, dateSession, year } = location.state || {};
 
@@ -361,7 +364,7 @@ function TablePage() {
         </Alert>
         <Button
           variant="contained"
-          onClick={() => navigate("/")}
+          onClick={() => navigate(backPath)}
         >
           Go Back
         </Button>
@@ -370,15 +373,19 @@ function TablePage() {
   }
 
   return (
-    <Box sx={{ display: "flex" }}>
-      <Sidebar />
+    <Box sx={{ display: "flex", width: "100%" }}>
+      {!embedded && <Sidebar />}
       <Box
-        sx={{
-          p: 3,
-          bgcolor: "#f5f5f5",
-          minHeight: "100vh",
-          margin: 'auto'
-        }}
+        sx={
+          embedded
+            ? { width: "100%", py: 1 }
+            : {
+                p: 3,
+                bgcolor: "#f5f5f5",
+                minHeight: "100vh",
+                margin: "auto",
+              }
+        }
       >
         <Container maxWidth="xl">
           {saveSuccess && (
@@ -430,7 +437,7 @@ function TablePage() {
 
           <AttendanceActions
             onSave={saveData}
-            onBack={() => navigate("/")}
+            onBack={() => navigate(backPath)}
             onDownload={downloadCSV}
           />
         </Container>

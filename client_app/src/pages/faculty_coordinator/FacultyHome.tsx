@@ -34,7 +34,7 @@ interface ProgramData {
   phase?: string; // Assuming phase is part of the program data
 }
 
-function FacultyHome() {
+function FacultyHome({ embedded = false }: { embedded?: boolean }) {
   const [data, setData] = useState<ProgramData[]>([]);
   const [programs, setPrograms] = useState<string[]>([]);
   const [phases, setPhases] = useState<string[]>([]); // State for Phases
@@ -145,7 +145,10 @@ function FacultyHome() {
 
   const handleSubmit = () => {
     if (selectedProgram && selectedDateSession) {
-      navigate("/faculty_coordinator/attendance", {
+      const target = embedded
+        ? "/program_coordinator/session-attendance/table"
+        : "/faculty_coordinator/attendance";
+      navigate(target, {
         state: {
           program: selectedProgram,
           dateSession: selectedDateSession,
@@ -215,43 +218,61 @@ function FacultyHome() {
   });
 
   return (
-    <Box sx={{ display: "flex", minHeight: "80vh", bgcolor: "#fff5e6" }}>
+    <Box
+      sx={
+        embedded
+          ? { display: "flex", justifyContent: "center", py: 2 }
+          : { display: "flex", minHeight: "80vh", bgcolor: "#fff5e6" }
+      }
+    >
       {/* Sidebar */}
-      <Box
-        sx={{
-          width: "400px",
-          flexShrink: 0,
-          borderRight: "1px solid #FFE0B2",
-          bgcolor: "white",
-          position: "fixed",
-          height: "100vh",
-          left: 0,
-          top: 0,
-        }}
-      >
-        <Sidebar />
-      </Box>
+      {!embedded && (
+        <Box
+          sx={{
+            width: "400px",
+            flexShrink: 0,
+            borderRight: "1px solid #FFE0B2",
+            bgcolor: "white",
+            position: "fixed",
+            height: "100vh",
+            left: 0,
+            top: 0,
+          }}
+        >
+          <Sidebar />
+        </Box>
+      )}
 
       {/* Main Content */}
       <Box
-        sx={{
-          flexGrow: 1,
-          ml: "250px",
-          p: 3,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          minHeight: "100vh",
-        }}
+        sx={
+          embedded
+            ? {
+                width: "100%",
+                display: "flex",
+                justifyContent: "center",
+                alignItems: "flex-start",
+              }
+            : {
+                flexGrow: 1,
+                ml: "250px",
+                p: 3,
+                display: "flex",
+                justifyContent: "center",
+                alignItems: "center",
+                minHeight: "100vh",
+              }
+        }
       >
         <Card
+          elevation={0}
           sx={{
-            maxWidth: 600,
+            maxWidth: 640,
             width: "100%",
             borderRadius: 2,
-            boxShadow: "0 4px 6px rgba(0,0,0,0.1)",
+            border: embedded ? "1px solid #e4e4e7" : "1px solid #FFE0B2",
             background: "white",
-            border: "1px solid #FFE0B2",
+            boxShadow: embedded ? "none" : "0 4px 6px rgba(0,0,0,0.1)",
           }}
         >
           <CardContent sx={{ p: 4 }}>

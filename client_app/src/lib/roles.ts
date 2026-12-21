@@ -65,13 +65,16 @@ export function homePathForUser(
 ): string {
   if (!authUser?.role) return "/";
   if (
+    authUser.role === "program_coordinator" ||
+    (authUser.role === "faculty" && Boolean(authUser.program))
+  ) {
+    return "/program_coordinator";
+  }
+  if (
     authUser.role === "department_coordinator" ||
     (authUser.role === "faculty" && Boolean(authUser.department))
   ) {
     return "/department_coordinator";
-  }
-  if (authUser.role === "faculty" && Boolean(authUser.program)) {
-    return "/program_coordinator";
   }
   return homePathForRole(authUser.role);
 }

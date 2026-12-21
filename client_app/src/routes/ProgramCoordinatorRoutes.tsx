@@ -8,6 +8,8 @@ import Session from "../pages/program_coordinator/Session";
 import Upload from "../pages/program_coordinator/Upload";
 import Attendance from "../pages/program_coordinator/Attendance";
 import TrainingPerformanceUpload from "../pages/program_coordinator/TrainingPerformanceUpload";
+import FacultyHome from "../pages/faculty_coordinator/FacultyHome";
+import FacultyAttendanceTable from "../pages/faculty_coordinator/FacultyAttendanceTable";
 import MyProfile from "../components/MyProfile";
 
 const ProgramCoordinatorRoutes = () => {
@@ -15,6 +17,14 @@ const ProgramCoordinatorRoutes = () => {
     <Route element={<RequireRole allowed={ROLE_GROUPS.TRAINING_ALL} />}>
       <Route path="/program_coordinator" element={<ProgramCoordinatorLayout />}>
         <Route path="session-creation" element={<Session />} />
+        <Route
+          path="session-attendance"
+          element={<FacultyHome embedded />}
+        />
+        <Route
+          path="session-attendance/table"
+          element={<FacultyAttendanceTable embedded />}
+        />
         <Route path="attendance-and-marks" element={<Attendance />} />
         <Route path="update-attendance" element={<Update />} />
         <Route path="upload-file" element={<Upload />} />
