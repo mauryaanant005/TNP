@@ -1,363 +1,1094 @@
 {% extends "admin/base_site.html" %}
 {% load i18n static %}
 
-{% block title %}Placement (Import & Export) | {{ site_title|default:_('Django site admin') }}{% endblock %}
+{% block title %}Placement (Import &amp; Export) | {{ site_title|default:_('Django site admin') }}{% endblock %}
 
-{% block breadcrumbs %}
-<div style="padding: 12px 24px; background: #ffffff; border-bottom: 1px solid #e5e7eb; font-size: 14px; display: flex; align-items: center; gap: 8px;">
-    <a href="{% url 'admin:index' %}" style="color: #153f74; text-decoration: none; font-weight: 500;">{% translate 'Home' %}</a>
-    <span style="color: #9ca3af;">/</span>
-    <span style="color: #6b7280;">{% translate 'Placement' %}</span>
-    <span style="color: #9ca3af;">/</span>
-    <span style="color: #111827; font-weight: 600;">{% translate 'Import & Export' %}</span>
-</div>
+{% block extrahead %}
+{{ block.super }}
+<style>
+.pie-shell,
+.pie-shell * {
+    box-sizing: border-box;
+}
+
+.pie-shell {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 8px 4px 36px;
+    color: #111827;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+.pie-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.pie-title {
+    margin: 0 0 4px;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: #111827;
+}
+
+.pie-subtitle {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #6b7280;
+    max-width: 640px;
+}
+
+.pie-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.pie-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.25;
+    text-decoration: none;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    white-space: nowrap;
+}
+
+.pie-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.pie-btn-primary {
+    background-color: #153f74;
+    border-color: #153f74;
+    color: #ffffff;
+}
+
+.pie-btn-primary:hover:not(:disabled) {
+    background-color: #10325d;
+    border-color: #10325d;
+    color: #ffffff;
+}
+
+.pie-btn-secondary {
+    background-color: #ffffff;
+    border-color: #d1d5db;
+    color: #374151;
+}
+
+.pie-btn-secondary:hover:not(:disabled) {
+    background-color: #f9fafb;
+    border-color: #9ca3af;
+    color: #111827;
+}
+
+.pie-btn-danger {
+    background-color: #ffffff;
+    border-color: #fca5a5;
+    color: #b91c1c;
+}
+
+.pie-btn-danger:hover:not(:disabled) {
+    background-color: #fef2f2;
+    border-color: #ef4444;
+}
+
+.pie-btn-sm {
+    padding: 5px 10px;
+    font-size: 12px;
+}
+
+.pie-tabs {
+    display: flex;
+    gap: 24px;
+    border-bottom: 1px solid #e5e7eb;
+    margin-bottom: 20px;
+}
+
+.pie-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 2px;
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+    color: #6b7280;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+}
+
+.pie-tab:hover {
+    color: #111827;
+}
+
+.pie-tab.is-active {
+    color: #153f74;
+    border-bottom-color: #153f74;
+    font-weight: 600;
+}
+
+.pie-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.pie-card {
+    background-color: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 20px;
+}
+
+.pie-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding-bottom: 14px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.pie-card-title {
+    margin: 0 0 3px;
+    font-size: 16px;
+    font-weight: 600;
+    color: #111827;
+}
+
+.pie-card-desc {
+    margin: 0;
+    font-size: 13px;
+    color: #6b7280;
+}
+
+.pie-dropzone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 28px 20px;
+    border: 1px dashed #cbd5e1;
+    border-radius: 8px;
+    background-color: #f9fafb;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.pie-dropzone:hover,
+.pie-dropzone.is-dragover {
+    border-color: #153f74;
+    background-color: #f3f6fa;
+}
+
+.pie-dropzone-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: #111827;
+}
+
+.pie-dropzone-hint {
+    margin: 0;
+    font-size: 12px;
+    color: #6b7280;
+}
+
+.pie-file-pill {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 6px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    background-color: #ffffff;
+    font-size: 12px;
+    color: #111827;
+}
+
+.pie-file-pill.is-visible {
+    display: inline-flex;
+}
+
+.pie-file-error {
+    display: none;
+    margin-top: 8px;
+    font-size: 12px;
+    color: #b91c1c;
+}
+
+.pie-file-error.is-visible {
+    display: block;
+}
+
+.pie-upload-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+.pie-note {
+    margin: 0;
+    font-size: 12px;
+    color: #6b7280;
+    flex: 1 1 240px;
+}
+
+.pie-banner {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: 8px;
+    border: 1px solid #e5e7eb;
+    background-color: #f9fafb;
+    font-size: 13px;
+    color: #374151;
+}
+
+.pie-banner-success {
+    background-color: #f0fdf4;
+    border-color: #bbf7d0;
+    color: #166534;
+}
+
+.pie-banner-warning {
+    background-color: #fffbeb;
+    border-color: #fde68a;
+    color: #92400e;
+}
+
+.pie-banner-neutral {
+    background-color: #f9fafb;
+    border-color: #d1d5db;
+    color: #374151;
+}
+
+.pie-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.pie-stat {
+    padding: 12px 14px;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    background-color: #f9fafb;
+}
+
+.pie-stat-label {
+    font-size: 12px;
+    color: #6b7280;
+}
+
+.pie-stat-value {
+    margin-top: 2px;
+    font-size: 20px;
+    font-weight: 600;
+    color: #111827;
+    font-variant-numeric: tabular-nums;
+}
+
+.pie-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.pie-filter-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.pie-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    background-color: #ffffff;
+    font-size: 12px;
+    font-weight: 500;
+    color: #374151;
+    text-decoration: none;
+}
+
+.pie-pill:hover {
+    background-color: #f9fafb;
+}
+
+.pie-pill.is-active {
+    background-color: #153f74;
+    border-color: #153f74;
+    color: #ffffff;
+}
+
+.pie-search-form {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.pie-input {
+    padding: 6px 10px;
+    font-size: 13px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    background-color: #ffffff;
+    color: #111827;
+}
+
+.pie-table-wrap {
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    overflow-x: auto;
+}
+
+.pie-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    text-align: left;
+}
+
+.pie-table thead th {
+    padding: 8px 10px;
+    background-color: #f9fafb;
+    border-bottom: 1px solid #e5e7eb;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #6b7280;
+    white-space: nowrap;
+}
+
+.pie-table tbody td {
+    padding: 8px 10px;
+    border-bottom: 1px solid #f3f4f6;
+    color: #111827;
+    vertical-align: top;
+}
+
+.pie-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.pie-mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    color: #6b7280;
+}
+
+.pie-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.pie-badge-valid,
+.pie-badge-completed {
+    background-color: #dcfce7;
+    color: #166534;
+}
+
+.pie-badge-warning,
+.pie-badge-processing,
+.pie-badge-validating {
+    background-color: #fef3c7;
+    color: #92400e;
+}
+
+.pie-badge-duplicate,
+.pie-badge-validated,
+.pie-badge-parsed {
+    background-color: #dbeafe;
+    color: #1e40af;
+}
+
+.pie-badge-error,
+.pie-badge-failed {
+    background-color: #fee2e2;
+    color: #991b1b;
+}
+
+.pie-badge-cancelled,
+.pie-badge-expired,
+.pie-badge-pending {
+    background-color: #f3f4f6;
+    color: #4b5563;
+}
+
+.pie-msg-error {
+    color: #b91c1c;
+    font-size: 12px;
+}
+
+.pie-msg-warning {
+    color: #92400e;
+    font-size: 12px;
+}
+
+.pie-msg-info {
+    color: #1e40af;
+    font-size: 12px;
+}
+
+.pie-msg-ok {
+    color: #166534;
+    font-size: 12px;
+}
+
+.pie-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-top: 12px;
+    font-size: 12px;
+    color: #6b7280;
+}
+
+.pie-policy-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.pie-policy-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    background-color: #ffffff;
+    cursor: pointer;
+}
+
+.pie-policy-option strong {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: #111827;
+}
+
+.pie-policy-option span {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    color: #6b7280;
+}
+
+.pie-confirm-box {
+    margin-top: 16px;
+    padding: 16px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    background-color: #f9fafb;
+}
+
+.pie-confirm-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid #e5e7eb;
+}
+
+.pie-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 12px;
+    align-items: flex-end;
+}
+
+.pie-field label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #374151;
+}
+
+.pie-field select,
+.pie-field input {
+    width: 100%;
+    padding: 7px 10px;
+    font-size: 13px;
+}
+
+.pie-table-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background-color: #f9fafb;
+    border-bottom: 1px solid #e5e7eb;
+    font-size: 12px;
+    font-weight: 500;
+    color: #4b5563;
+}
+
+.pie-empty {
+    padding: 24px 16px;
+    text-align: center;
+    color: #6b7280;
+    font-size: 13px;
+}
+
+/* Dark mode support matching Unfold html.dark */
+html.dark .pie-shell { color: #f3f4f6; }
+html.dark .pie-header,
+html.dark .pie-tabs,
+html.dark .pie-card-header,
+html.dark .pie-confirm-footer,
+html.dark .pie-table-header { border-color: #374151; }
+html.dark .pie-title,
+html.dark .pie-card-title,
+html.dark .pie-stat-value,
+html.dark .pie-dropzone-title,
+html.dark .pie-policy-option strong,
+html.dark .pie-table tbody td { color: #f9fafb; }
+html.dark .pie-subtitle,
+html.dark .pie-card-desc,
+html.dark .pie-dropzone-hint,
+html.dark .pie-note,
+html.dark .pie-stat-label,
+html.dark .pie-pagination,
+html.dark .pie-policy-option span,
+html.dark .pie-field label,
+html.dark .pie-mono,
+html.dark .pie-empty { color: #9ca3af; }
+html.dark .pie-card,
+html.dark .pie-policy-option,
+html.dark .pie-pill,
+html.dark .pie-file-pill,
+html.dark .pie-btn-secondary {
+    background-color: #111827;
+    border-color: #374151;
+    color: #e5e7eb;
+}
+html.dark .pie-btn-secondary:hover:not(:disabled),
+html.dark .pie-pill:hover {
+    background-color: #1f2937;
+    color: #f9fafb;
+}
+html.dark .pie-dropzone,
+html.dark .pie-stat,
+html.dark .pie-confirm-box,
+html.dark .pie-table-header,
+html.dark .pie-table thead th,
+html.dark .pie-banner-neutral {
+    background-color: #1f2937;
+    border-color: #374151;
+}
+html.dark .pie-dropzone:hover,
+html.dark .pie-dropzone.is-dragover {
+    border-color: #60a5fa;
+    background-color: #1e293b;
+}
+html.dark .pie-table-wrap { border-color: #374151; }
+html.dark .pie-table thead th { color: #d1d5db; }
+html.dark .pie-table tbody td { border-bottom-color: #1f2937; }
+html.dark .pie-tab { color: #9ca3af; }
+html.dark .pie-tab.is-active { color: #93c5fd; border-bottom-color: #60a5fa; }
+html.dark .pie-banner-success { background-color: rgba(22, 101, 52, 0.25); border-color: #166534; color: #bbf7d0; }
+html.dark .pie-banner-warning { background-color: rgba(146, 64, 14, 0.25); border-color: #92400e; color: #fde68a; }
+html.dark .pie-banner-neutral { color: #d1d5db; }
+</style>
 {% endblock %}
 
 {% block content %}
-<div style="max-width: 1200px; margin: 24px auto; padding: 0 20px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+<div class="pie-shell">
 
-    <!-- Top Header -->
-    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; padding-bottom: 20px; border-bottom: 1px solid #e5e7eb;">
+    <!-- Header -->
+    <div class="pie-header">
         <div>
-            <h1 style="font-size: 24px; font-weight: 700; color: #111827; margin: 0 0 6px 0;">
-                Placement — Import &amp; Export
-            </h1>
-            <p style="font-size: 14px; color: #6b7280; margin: 0;">
-                Manage college-wide placement opportunities and company master records. Import 36-column Excel/CSV files with automated duplicate validation or export verified data.
+            <h1 class="pie-title">Placement Import &amp; Export</h1>
+            <p class="pie-subtitle">
+                Upload 36-column spreadsheets for validation before committing, or export existing placement opportunities.
             </p>
         </div>
-        <div style="display: flex; align-items: center; gap: 12px;">
-            <a href="{% url 'admin:placements_placement_import_export' %}?action=download_template"
-               style="background-color: #153f74; color: #ffffff; padding: 10px 18px; border-radius: 8px; font-weight: 600; font-size: 13px; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; border: 1px solid #10325d; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
-                </svg>
-                <span>Download Official Template (.xlsx)</span>
+        <div class="pie-actions">
+            <a href="{% url 'admin:placements_placement_import_export' %}?action=download_template" class="pie-btn pie-btn-primary">
+                Download Template (.xlsx)
             </a>
-            <a href="{% url 'admin:placements_company_changelist' %}"
-               style="background-color: #f3f4f6; color: #374151; padding: 10px 18px; border-radius: 8px; font-weight: 600; font-size: 13px; text-decoration: none; border: 1px solid #d1d5db;">
-                <span>View Company Directory</span>
+            <a href="{% url 'admin:placements_company_changelist' %}" class="pie-btn pie-btn-secondary">
+                Company Directory
+            </a>
+            <a href="{% url 'admin:placements_importsession_changelist' %}" class="pie-btn pie-btn-secondary">
+                Import Sessions
             </a>
         </div>
     </div>
 
-    <!-- Tab Bar -->
-    <div style="border-bottom: 2px solid #e5e7eb; margin-top: 16px; margin-bottom: 24px;">
-        <nav style="display: flex; gap: 28px;">
-            <a href="?tab=import"
-               style="padding: 12px 4px; font-size: 15px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; border-bottom: 3px solid {% if active_tab == 'import' %}#153f74{% else %}transparent{% endif %}; color: {% if active_tab == 'import' %}#153f74{% else %}#6b7280{% endif %};">
-                <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
-                </svg>
-                <span>Import Placement Data</span>
-            </a>
-            <a href="?tab=export"
-               style="padding: 12px 4px; font-size: 15px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; border-bottom: 3px solid {% if active_tab == 'export' %}#153f74{% else %}transparent{% endif %}; color: {% if active_tab == 'export' %}#153f74{% else %}#6b7280{% endif %};">
-                <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
-                </svg>
-                <span>Export Placement Data</span>
-            </a>
-        </nav>
-    </div>
+    <!-- Tabs -->
+    <nav class="pie-tabs" aria-label="Import and export sections">
+        <a href="?tab=import" class="pie-tab {% if active_tab == 'import' %}is-active{% endif %}">
+            Import Data
+        </a>
+        <a href="?tab=export" class="pie-tab {% if active_tab == 'export' %}is-active{% endif %}">
+            Export Data
+        </a>
+    </nav>
 
-    <!-- ========================================================================= -->
-    <!-- TAB 1: IMPORT PLACEMENT DATA -->
-    <!-- ========================================================================= -->
+    <!-- =================================================================== -->
+    <!-- TAB 1: IMPORT                                                       -->
+    <!-- =================================================================== -->
     {% if active_tab == 'import' %}
-    <div style="display: flex; flex-direction: column; gap: 24px;">
+    <div class="pie-stack">
 
-        <!-- 1. COMMITTED SUCCESS REPORT -->
+        <!-- 1. COMPLETED REPORT -->
         {% if committed_session %}
-        <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-            <div style="display: flex; align-items: center; gap: 12px; color: #166534;">
-                <svg width="28" height="28" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                </svg>
+        <section class="pie-card">
+            <div class="pie-card-header">
                 <div>
-                    <h3 style="margin: 0; font-size: 18px; font-weight: 700;">Import Successfully Committed to Database!</h3>
-                    <p style="margin: 4px 0 0 0; font-size: 14px; color: #15803d;">
-                        Spreadsheet <strong>{{ committed_session.file_name }}</strong> was committed with zero data loss.
+                    <h2 class="pie-card-title">Import Completed</h2>
+                    <p class="pie-card-desc">
+                        <strong>{{ committed_session.file_name }}</strong>
+                        {% if committed_session.completed_at %}
+                        &middot; Committed {{ committed_session.completed_at|date:"d M Y, H:i" }}
+                        {% endif %}
                     </p>
                 </div>
+                <span class="pie-badge pie-badge-completed">Completed</span>
             </div>
 
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 16px; margin-top: 20px;">
-                <div style="background: #ffffff; border: 1px solid #dcfce7; border-radius: 8px; padding: 14px; text-align: center;">
-                    <div style="font-size: 12px; color: #6b7280; font-weight: 500;">Total Rows</div>
-                    <div style="font-size: 24px; font-weight: 700; color: #111827; margin-top: 4px;">{{ committed_session.total_rows }}</div>
+            <div class="pie-stats">
+                <div class="pie-stat">
+                    <div class="pie-stat-label">Total Rows</div>
+                    <div class="pie-stat-value">{{ committed_session.total_rows }}</div>
                 </div>
-                <div style="background: #ffffff; border: 1px solid #dcfce7; border-radius: 8px; padding: 14px; text-align: center;">
-                    <div style="font-size: 12px; color: #15803d; font-weight: 500;">Valid Records</div>
-                    <div style="font-size: 24px; font-weight: 700; color: #16a34a; margin-top: 4px;">{{ committed_session.valid_rows }}</div>
+                <div class="pie-stat">
+                    <div class="pie-stat-label">Companies Created</div>
+                    <div class="pie-stat-value">{{ committed_session.summary.created_companies|default:0 }}</div>
                 </div>
-                <div style="background: #ffffff; border: 1px solid #dcfce7; border-radius: 8px; padding: 14px; text-align: center;">
-                    <div style="font-size: 12px; color: #6b21a8; font-weight: 500;">Duplicates Handled</div>
-                    <div style="font-size: 24px; font-weight: 700; color: #7c3aed; margin-top: 4px;">{{ committed_session.duplicate_rows }}</div>
+                <div class="pie-stat">
+                    <div class="pie-stat-label">Opportunities Created</div>
+                    <div class="pie-stat-value">{{ committed_session.summary.created_opportunities|default:0 }}</div>
                 </div>
-                <div style="background: #ffffff; border: 1px solid #dcfce7; border-radius: 8px; padding: 14px; text-align: center;">
-                    <div style="font-size: 12px; color: #991b1b; font-weight: 500;">Errors</div>
-                    <div style="font-size: 24px; font-weight: 700; color: #dc2626; margin-top: 4px;">{{ committed_session.error_rows }}</div>
+                <div class="pie-stat">
+                    <div class="pie-stat-label">Opportunities Updated</div>
+                    <div class="pie-stat-value">{{ committed_session.summary.updated_opportunities|default:0 }}</div>
+                </div>
+                <div class="pie-stat">
+                    <div class="pie-stat-label">Skipped</div>
+                    <div class="pie-stat-value">{{ committed_session.summary.skipped_count|default:0 }}</div>
+                </div>
+                <div class="pie-stat">
+                    <div class="pie-stat-label">Errors</div>
+                    <div class="pie-stat-value">{{ committed_session.error_rows }}</div>
                 </div>
             </div>
 
-            <div style="margin-top: 20px; display: flex; gap: 12px;">
-                <a href="?tab=import"
-                   style="background-color: #16a34a; color: #ffffff; padding: 10px 20px; border-radius: 8px; font-weight: 600; font-size: 14px; text-decoration: none;">
-                    Import Another File
+            <div class="pie-actions">
+                <a href="?tab=import" class="pie-btn pie-btn-primary">Import Another File</a>
+                <a href="{% url 'admin:placements_placementopportunity_changelist' %}" class="pie-btn pie-btn-secondary">
+                    View Opportunities
                 </a>
-                <a href="{% url 'admin:placements_placementopportunity_changelist' %}"
-                   style="background-color: #ffffff; color: #374151; padding: 10px 20px; border-radius: 8px; font-weight: 600; font-size: 14px; text-decoration: none; border: 1px solid #d1d5db;">
-                    View Placement Opportunities
+                <a href="{% url 'admin:placements_importsession_change' committed_session.id %}" class="pie-btn pie-btn-secondary">
+                    Session Details
                 </a>
             </div>
+        </section>
+        {% endif %}
+
+        <!-- 2. CANCELLED NOTICE -->
+        {% if cancelled_session %}
+        <div class="pie-banner pie-banner-neutral">
+            <div>
+                Session <strong>{{ cancelled_session.file_name }}</strong> was cancelled and its staged rows were cleared.
+            </div>
+            <a href="?tab=import" class="pie-btn pie-btn-secondary pie-btn-sm">Upload New File</a>
         </div>
         {% endif %}
 
-        <!-- 2. STAGING PREVIEW & CONFIRMATION -->
+        <!-- 3. STAGING PREVIEW & CONFIRM -->
         {% if staging_session %}
-        <div style="background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
-            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid #e5e7eb;">
+        <section class="pie-card">
+            <div class="pie-card-header">
                 <div>
-                    <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #153f74; letter-spacing: 0.5px; background: #eef4fb; padding: 3px 8px; border-radius: 4px;">
-                        Zero-Write Staging Preview
-                    </span>
-                    <h2 style="font-size: 20px; font-weight: 700; color: #111827; margin: 8px 0 4px 0;">
-                        Review Parsed Data: {{ staging_session.file_name }}
-                    </h2>
-                    <p style="font-size: 13px; color: #6b7280; margin: 0;">
-                        Verify validation status and duplicate matches below before confirming commit.
+                    <h2 class="pie-card-title">Review Import: {{ staging_session.file_name }}</h2>
+                    <p class="pie-card-desc">
+                        Uploaded by {{ staging_session.uploaded_by.email|default:"Staff" }}
+                        &middot; {{ staging_session.created_at|date:"d M Y, H:i" }}
+                        &middot; No permanent database records are written until you confirm.
                     </p>
                 </div>
-                <form method="post" action="{% url 'admin:placements_placement_import_export' %}" style="margin: 0;">
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="cancel">
+                <div class="pie-actions">
+                    {% if session_expired %}
+                        <span class="pie-badge pie-badge-expired">Expired</span>
+                    {% else %}
+                        <span class="pie-badge pie-badge-{{ staging_session.status|lower }}">{{ staging_session.get_status_display }}</span>
+                    {% endif %}
+                    <form method="post" action="{% url 'admin:placements_placement_import_export' %}" style="margin: 0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="cancel">
+                        <input type="hidden" name="session_id" value="{{ staging_session.id }}">
+                        <button type="submit" class="pie-btn pie-btn-danger pie-btn-sm"
+                                onclick="return confirm('Cancel this staging session and clear temporary rows?');">
+                            Cancel Session
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            {% if session_expired %}
+            <div class="pie-banner pie-banner-warning" style="margin-bottom: 16px;">
+                <span>This staging session has expired. Upload the spreadsheet again to create a fresh session.</span>
+                <a href="?tab=import" class="pie-btn pie-btn-secondary pie-btn-sm">Upload Again</a>
+            </div>
+            {% endif %}
+
+            <!-- Counts -->
+            <div class="pie-stats">
+                <div class="pie-stat">
+                    <div class="pie-stat-label">Total Rows</div>
+                    <div class="pie-stat-value">{{ staging_session.total_rows }}</div>
+                </div>
+                <div class="pie-stat">
+                    <div class="pie-stat-label">Valid</div>
+                    <div class="pie-stat-value">{{ staging_session.valid_rows }}</div>
+                </div>
+                <div class="pie-stat">
+                    <div class="pie-stat-label">Warnings</div>
+                    <div class="pie-stat-value">{{ staging_session.warning_rows }}</div>
+                </div>
+                <div class="pie-stat">
+                    <div class="pie-stat-label">Duplicates</div>
+                    <div class="pie-stat-value">{{ staging_session.duplicate_rows }}</div>
+                </div>
+                <div class="pie-stat">
+                    <div class="pie-stat-label">Errors (excluded)</div>
+                    <div class="pie-stat-value">{{ staging_session.error_rows }}</div>
+                </div>
+            </div>
+
+            <!-- Filter & Search -->
+            <div class="pie-toolbar">
+                <div class="pie-filter-pills">
+                    <a href="?tab=import&amp;session_id={{ staging_session.id }}&amp;row_status=ALL&amp;row_q={{ row_search|urlencode }}"
+                       class="pie-pill {% if row_status_filter == 'ALL' %}is-active{% endif %}">All ({{ staging_session.total_rows }})</a>
+                    <a href="?tab=import&amp;session_id={{ staging_session.id }}&amp;row_status=VALID&amp;row_q={{ row_search|urlencode }}"
+                       class="pie-pill {% if row_status_filter == 'VALID' %}is-active{% endif %}">Valid ({{ staging_session.valid_rows }})</a>
+                    <a href="?tab=import&amp;session_id={{ staging_session.id }}&amp;row_status=WARNING&amp;row_q={{ row_search|urlencode }}"
+                       class="pie-pill {% if row_status_filter == 'WARNING' %}is-active{% endif %}">Warnings ({{ staging_session.warning_rows }})</a>
+                    <a href="?tab=import&amp;session_id={{ staging_session.id }}&amp;row_status=DUPLICATE&amp;row_q={{ row_search|urlencode }}"
+                       class="pie-pill {% if row_status_filter == 'DUPLICATE' %}is-active{% endif %}">Duplicates ({{ staging_session.duplicate_rows }})</a>
+                    <a href="?tab=import&amp;session_id={{ staging_session.id }}&amp;row_status=ERROR&amp;row_q={{ row_search|urlencode }}"
+                       class="pie-pill {% if row_status_filter == 'ERROR' %}is-active{% endif %}">Errors ({{ staging_session.error_rows }})</a>
+                </div>
+
+                <form method="get" action="{% url 'admin:placements_placement_import_export' %}" class="pie-search-form">
+                    <input type="hidden" name="tab" value="import">
                     <input type="hidden" name="session_id" value="{{ staging_session.id }}">
-                    <button type="submit" onclick="return confirm('Cancel this session and discard uploaded data?')"
-                            style="background: #ffffff; color: #dc2626; border: 1px solid #fca5a5; padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;">
-                        Cancel &amp; Discard
-                    </button>
+                    <input type="hidden" name="row_status" value="{{ row_status_filter }}">
+                    <input type="text" name="row_q" value="{{ row_search }}" placeholder="Filter company or role..." class="pie-input">
+                    <button type="submit" class="pie-btn pie-btn-secondary pie-btn-sm">Filter</button>
                 </form>
             </div>
 
-            <!-- Stats Counters -->
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin: 20px 0;">
-                <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px; text-align: center;">
-                    <div style="font-size: 12px; color: #6b7280; font-weight: 600;">Total Rows</div>
-                    <div style="font-size: 24px; font-weight: 700; color: #111827; margin-top: 4px;">{{ staging_session.total_rows }}</div>
-                </div>
-                <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 14px; text-align: center;">
-                    <div style="font-size: 12px; color: #15803d; font-weight: 600;">Valid Records</div>
-                    <div style="font-size: 24px; font-weight: 700; color: #16a34a; margin-top: 4px;">{{ staging_session.valid_rows }}</div>
-                </div>
-                <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 14px; text-align: center;">
-                    <div style="font-size: 12px; color: #b45309; font-weight: 600;">Warnings / Duplicates</div>
-                    <div style="font-size: 24px; font-weight: 700; color: #d97706; margin-top: 4px;">{{ staging_session.warning_rows|add:staging_session.duplicate_rows }}</div>
-                </div>
-                <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 14px; text-align: center;">
-                    <div style="font-size: 12px; color: #b91c1c; font-weight: 600;">Errors</div>
-                    <div style="font-size: 24px; font-weight: 700; color: #dc2626; margin-top: 4px;">{{ staging_session.error_rows }}</div>
-                </div>
-            </div>
-
-            <!-- Preview Table -->
-            <div style="border: 1px solid #e5e7eb; border-radius: 8px; overflow-x: auto; margin-bottom: 24px;">
-                <table style="width: 100%; border-collapse: collapse; font-size: 13px; text-align: left;">
+            <!-- Staged Rows Table -->
+            <div class="pie-table-wrap">
+                <table class="pie-table">
                     <thead>
-                        <tr style="background: #f9fafb; border-bottom: 1px solid #e5e7eb; color: #4b5563; font-weight: 600; text-transform: uppercase; font-size: 11px;">
-                            <th style="padding: 10px 14px;">Row #</th>
-                            <th style="padding: 10px 14px;">Company Name</th>
-                            <th style="padding: 10px 14px;">Batch</th>
-                            <th style="padding: 10px 14px;">Designation</th>
-                            <th style="padding: 10px 14px;">Type</th>
-                            <th style="padding: 10px 14px;">CTC</th>
-                            <th style="padding: 10px 14px;">Status</th>
-                            <th style="padding: 10px 14px;">Validation Details</th>
+                        <tr>
+                            <th>Row</th>
+                            <th>Company</th>
+                            <th>Batch</th>
+                            <th>Designation</th>
+                            <th>Type</th>
+                            <th>CTC</th>
+                            <th>Status</th>
+                            <th>Validation Notes</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for row in preview_rows %}
-                        <tr style="border-bottom: 1px solid #f3f4f6;">
-                            <td style="padding: 10px 14px; font-mono; font-weight: 600; color: #6b7280;">{{ row.row_number }}</td>
-                            <td style="padding: 10px 14px; font-weight: 600; color: #111827;">{{ row.normalized_data.company_name|default:"-" }}</td>
-                            <td style="padding: 10px 14px;">{{ row.normalized_data.batch|default:"-" }}</td>
-                            <td style="padding: 10px 14px;">{{ row.normalized_data.designation|default:"-" }}</td>
-                            <td style="padding: 10px 14px;">{{ row.normalized_data.placement_internship|default:"-" }}</td>
-                            <td style="padding: 10px 14px;">{{ row.normalized_data.emolument_raw|default:"-" }}</td>
-                            <td style="padding: 10px 14px;">
-                                {% if row.status == 'VALID' %}
-                                    <span style="background: #dcfce7; color: #15803d; border: 1px solid #86efac; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 11px;">VALID</span>
-                                {% elif row.status == 'WARNING' %}
-                                    <span style="background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 11px;">WARNING</span>
-                                {% elif row.status == 'DUPLICATE' %}
-                                    <span style="background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 11px;">DUPLICATE</span>
-                                {% else %}
-                                    <span style="background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 11px;">ERROR</span>
-                                {% endif %}
+                        <tr>
+                            <td class="pie-mono">{{ row.row_number }}</td>
+                            <td style="font-weight: 500;">{{ row.normalized_data.company_name|default:"-" }}</td>
+                            <td>{{ row.normalized_data.batch|default:"-" }}</td>
+                            <td>{{ row.normalized_data.designation|default:"-" }}</td>
+                            <td>{{ row.normalized_data.placement_internship|default:"-" }}</td>
+                            <td>{{ row.normalized_data.emolument_raw|default:"-" }}</td>
+                            <td>
+                                <span class="pie-badge pie-badge-{{ row.status|lower }}">{{ row.status }}</span>
                             </td>
-                            <td style="padding: 10px 14px; font-size: 12px; color: #4b5563;">
+                            <td>
                                 {% if row.validation_messages %}
                                     {% for msg in row.validation_messages %}
-                                        <div style="color: {% if msg.severity == 'error' %}#dc2626{% else %}#d97706{% endif %};">
-                                            • {{ msg.message }}
+                                        <div class="{% if msg.severity == 'error' %}pie-msg-error{% elif msg.severity == 'warning' %}pie-msg-warning{% else %}pie-msg-info{% endif %}">
+                                            {{ msg.message }}
                                         </div>
                                     {% endfor %}
-                                {% elif row.duplicate_info.is_duplicate %}
-                                    <span style="color: #7c3aed;">{{ row.duplicate_info.message }}</span>
-                                {% else %}
-                                    <span style="color: #16a34a; font-weight: 500;">Ready for commit</span>
+                                {% endif %}
+                                {% if row.duplicate_info.is_duplicate and row.duplicate_info.message %}
+                                    <div class="pie-msg-info">{{ row.duplicate_info.message }}</div>
+                                {% endif %}
+                                {% if not row.validation_messages and not row.duplicate_info.is_duplicate %}
+                                    <span class="pie-msg-ok">Ready</span>
                                 {% endif %}
                             </td>
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="8" style="padding: 24px; text-align: center; color: #6b7280;">No rows found in this staging session.</td>
+                            <td colspan="8" class="pie-empty">No staged rows match the current filter.</td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
 
-            <!-- Confirmation & Duplicate Policy Box -->
-            <form method="post" action="{% url 'admin:placements_placement_import_export' %}"
-                  style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 18px;">
+            <!-- Pagination -->
+            {% if preview_page and preview_page.paginator.num_pages > 1 %}
+            <div class="pie-pagination">
+                <span>
+                    Showing rows {{ preview_page.start_index }}–{{ preview_page.end_index }} of {{ preview_page.paginator.count }}
+                </span>
+                <div class="pie-actions">
+                    {% if preview_page.has_previous %}
+                        <a href="?tab=import&amp;session_id={{ staging_session.id }}&amp;row_status={{ row_status_filter }}&amp;row_q={{ row_search|urlencode }}&amp;page={{ preview_page.previous_page_number }}"
+                           class="pie-btn pie-btn-secondary pie-btn-sm">Previous</a>
+                    {% endif %}
+                    <span>Page {{ preview_page.number }} of {{ preview_page.paginator.num_pages }}</span>
+                    {% if preview_page.has_next %}
+                        <a href="?tab=import&amp;session_id={{ staging_session.id }}&amp;row_status={{ row_status_filter }}&amp;row_q={{ row_search|urlencode }}&amp;page={{ preview_page.next_page_number }}"
+                           class="pie-btn pie-btn-secondary pie-btn-sm">Next</a>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Confirmation -->
+            <form method="post" action="{% url 'admin:placements_placement_import_export' %}" class="pie-confirm-box">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="confirm">
                 <input type="hidden" name="session_id" value="{{ staging_session.id }}">
 
-                <div>
-                    <label style="display: block; font-size: 14px; font-weight: 700; color: #111827; margin-bottom: 8px;">
-                        Select Duplicate Handling Policy
+                <div style="font-size: 13px; font-weight: 600;">Duplicate Handling Policy</div>
+                <div class="pie-policy-grid">
+                    <label class="pie-policy-option">
+                        <input type="radio" name="duplicate_policy" value="skip" checked style="margin-top: 2px;">
+                        <div>
+                            <strong>Skip duplicates</strong>
+                            <span>Keep existing matching records unchanged.</span>
+                        </div>
                     </label>
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px;">
-                        <label style="display: flex; gap: 10px; padding: 12px; background: #ffffff; border: 1px solid #d1d5db; border-radius: 8px; cursor: pointer;">
-                            <input type="radio" name="duplicate_policy" value="skip" checked style="margin-top: 3px;">
-                            <div>
-                                <span style="font-size: 13px; font-weight: 600; color: #111827;">Skip Duplicates (Recommended)</span>
-                                <p style="font-size: 11px; color: #6b7280; margin: 2px 0 0 0;">Existing company opportunities matching same batch will not be overwritten.</p>
-                            </div>
-                        </label>
-                        <label style="display: flex; gap: 10px; padding: 12px; background: #ffffff; border: 1px solid #d1d5db; border-radius: 8px; cursor: pointer;">
-                            <input type="radio" name="duplicate_policy" value="update" style="margin-top: 3px;">
-                            <div>
-                                <span style="font-size: 13px; font-weight: 600; color: #111827;">Update Existing Records</span>
-                                <p style="font-size: 11px; color: #6b7280; margin: 2px 0 0 0;">Safely update non-critical opportunity details (CTC, skills) without altering applications.</p>
-                            </div>
-                        </label>
-                        <label style="display: flex; gap: 10px; padding: 12px; background: #ffffff; border: 1px solid #d1d5db; border-radius: 8px; cursor: pointer;">
-                            <input type="radio" name="duplicate_policy" value="keep_separate" style="margin-top: 3px;">
-                            <div>
-                                <span style="font-size: 13px; font-weight: 600; color: #111827;">Keep Separate</span>
-                                <p style="font-size: 11px; color: #6b7280; margin: 2px 0 0 0;">Insert all records as new opportunities even if matching company records exist.</p>
-                            </div>
-                        </label>
-                    </div>
+                    <label class="pie-policy-option">
+                        <input type="radio" name="duplicate_policy" value="update" style="margin-top: 2px;">
+                        <div>
+                            <strong>Update existing</strong>
+                            <span>Refresh opportunity details without touching applications.</span>
+                        </div>
+                    </label>
+                    <label class="pie-policy-option">
+                        <input type="radio" name="duplicate_policy" value="keep_separate" style="margin-top: 2px;">
+                        <div>
+                            <strong>Keep separate</strong>
+                            <span>Create new records even when matches exist.</span>
+                        </div>
+                    </label>
                 </div>
 
-                <div style="display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding-top: 10px; border-top: 1px solid #e5e7eb;">
-                    <button type="submit"
-                            style="background-color: #16a34a; color: #ffffff; padding: 14px 32px; font-size: 15px; font-weight: 700; border-radius: 8px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 10px; box-shadow: 0 4px 6px -1px rgba(22,163,74,0.3);">
-                        <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                        </svg>
-                        <span>Confirm &amp; Commit {{ staging_session.valid_rows }} Records to Database</span>
+                <div class="pie-confirm-footer">
+                    <p class="pie-note">
+                        {{ committable_rows_count }} selected row{{ committable_rows_count|pluralize }} will be processed.
+                        {% if staging_session.error_rows %}
+                        {{ staging_session.error_rows }} error row{{ staging_session.error_rows|pluralize }} are excluded automatically.
+                        {% endif %}
+                    </p>
+                    <button type="submit" class="pie-btn pie-btn-primary"
+                            {% if session_expired or committable_rows_count == 0 %}disabled{% endif %}>
+                        Commit {{ committable_rows_count }} Row{{ committable_rows_count|pluralize }} to Database
                     </button>
                 </div>
             </form>
-        </div>
-        {% else %}
+        </section>
+        {% elif not committed_session %}
 
-        <!-- 3. INITIAL UPLOAD FORM -->
-        <div style="background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 36px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); max-width: 760px; margin: 0 auto;">
-            <div style="text-align: center; margin-bottom: 24px;">
-                <div style="width: 54px; height: 54px; margin: 0 auto 12px auto; background: #eef4fb; color: #153f74; border-radius: 12px; display: flex; align-items: center; justify-content: center;">
-                    <svg width="28" height="28" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                    </svg>
+        <!-- 4. UPLOAD FORM -->
+        <section class="pie-card">
+            <div class="pie-card-header">
+                <div>
+                    <h2 class="pie-card-title">Upload Spreadsheet</h2>
+                    <p class="pie-card-desc">
+                        Accepted formats: .xlsx, .xls, or .csv (max 15 MB, up to 5,000 rows). Uses the 36-column placement template.
+                    </p>
                 </div>
-                <h3 style="font-size: 20px; font-weight: 700; color: #111827; margin: 0 0 6px 0;">Upload Placement Spreadsheet</h3>
-                <p style="font-size: 14px; color: #6b7280; margin: 0;">
-                    Upload your completed 36-column Excel (.xlsx, .xls) or CSV file. All rows are validated and staged for review before any permanent database writes.
-                </p>
             </div>
 
-            <form method="post" enctype="multipart/form-data" action="{% url 'admin:placements_placement_import_export' %}" style="display: flex; flex-direction: column; gap: 20px;">
+            <form method="post" enctype="multipart/form-data" action="{% url 'admin:placements_placement_import_export' %}" id="pie-upload-form">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="upload">
 
-                <!-- Drag & Drop / File Input Box -->
-                <div id="drop-zone"
-                     style="border: 2px dashed #93c5fd; background: #f8fafc; border-radius: 12px; padding: 32px 20px; text-align: center; cursor: pointer; transition: all 0.2s;"
+                <div id="drop-zone" class="pie-dropzone" role="button" tabindex="0"
                      onclick="document.getElementById('placement_file').click();"
-                     ondragover="event.preventDefault(); this.style.borderColor='#153f74'; this.style.background='#eff6ff';"
-                     ondragleave="this.style.borderColor='#93c5fd'; this.style.background='#f8fafc';"
-                     ondrop="event.preventDefault(); this.style.borderColor='#93c5fd'; this.style.background='#f8fafc'; if(event.dataTransfer.files.length){ document.getElementById('placement_file').files = event.dataTransfer.files; updateFileBadge(event.dataTransfer.files[0]); }">
+                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('placement_file').click();}"
+                     ondragover="event.preventDefault(); this.classList.add('is-dragover');"
+                     ondragleave="this.classList.remove('is-dragover');"
+                     ondrop="event.preventDefault(); this.classList.remove('is-dragover'); if(event.dataTransfer.files.length){ setSelectedFile(event.dataTransfer.files[0], event.dataTransfer.files); }">
 
                     <input type="file" name="file" id="placement_file" accept=".xlsx,.xls,.csv" required style="display: none;"
-                           onchange="if(this.files.length) updateFileBadge(this.files[0]);">
+                           onchange="if(this.files.length){ setSelectedFile(this.files[0]); }">
 
-                    <svg width="40" height="40" style="margin: 0 auto 10px auto; color: #3b82f6;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                    <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" style="color: #6b7280;">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0L8 8m4-4l4 4M4 17v1a2 2 0 002 2h12a2 2 0 002-2v-1"/>
                     </svg>
+                    <p class="pie-dropzone-title">Drop a spreadsheet here or click to browse</p>
+                    <p class="pie-dropzone-hint">Excel (.xlsx, .xls) or CSV &middot; 15 MB limit</p>
 
-                    <p style="font-size: 15px; font-weight: 600; color: #1e3a8a; margin: 0;">
-                        Drag and drop your spreadsheet here, or <span style="text-decoration: underline; color: #153f74;">browse files</span>
-                    </p>
-                    <p style="font-size: 12px; color: #64748b; margin: 4px 0 0 0;">
-                        Supports Excel (.xlsx, .xls) and CSV (up to 15MB)
-                    </p>
-
-                    <!-- Selected File Pill -->
-                    <div id="file-info-pill" style="display: none; margin-top: 14px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 8px 16px; color: #065f46; font-size: 13px; font-weight: 600; align-items: center; justify-content: center; gap: 8px;">
-                        <span>📄 Selected: <strong id="file-name-text"></strong> (<span id="file-size-text"></span>)</span>
+                    <div id="file-info-pill" class="pie-file-pill" onclick="event.stopPropagation();">
+                        <strong id="file-name-text"></strong>
+                        <span id="file-size-text" class="pie-mono"></span>
+                        <button type="button" onclick="clearSelectedFile()"
+                                style="border:none;background:none;color:#6b7280;cursor:pointer;font-size:12px;padding:0 2px;">Clear</button>
                     </div>
+                    <div id="file-error-msg" class="pie-file-error"></div>
                 </div>
 
-                <!-- Guarantee Notice -->
-                <div style="background: #f0f7ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 14px; font-size: 12px; color: #1e40af; display: flex; gap: 10px; align-items: flex-start;">
-                    <svg width="18" height="18" style="color: #2563eb; flex-shrink: 0; margin-top: 1px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                    </svg>
-                    <div>
-                        <strong style="color: #1e3a8a; display: block; margin-bottom: 2px;">Zero Database Write Guarantee</strong>
-                        Uploading a file parses headers and validates data against canonical TCET rules. Records will only be written to production tables after your explicit confirmation on the preview screen.
-                    </div>
-                </div>
-
-                <!-- Submit / Upload Button -->
-                <div style="display: flex; justify-content: center; margin-top: 8px;">
-                    <button type="submit" id="submit-upload-btn"
-                            style="all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; background: #153f74 !important; color: #ffffff !important; padding: 16px 36px; font-size: 16px; font-weight: 800; border-radius: 10px; border: 3px solid #0f2d54 !important; cursor: pointer; box-shadow: 0 6px 16px rgba(21,63,116,0.45); letter-spacing: 0.3px;">
-                        <svg width="22" height="22" fill="none" stroke="#ffffff" viewBox="0 0 24 24" style="flex-shrink:0;">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
-                        </svg>
-                        <span style="color: #ffffff !important;">🚀 Upload &amp; Validate Spreadsheet</span>
+                <div class="pie-upload-footer">
+                    <p class="pie-note">
+                        Files are validated in a temporary staging session first. Nothing is saved to company or opportunity tables until you confirm.
+                    </p>
+                    <button type="submit" id="submit-upload-btn" class="pie-btn pie-btn-primary">
+                        Upload &amp; Validate
                     </button>
                 </div>
             </form>
-        </div>
+        </section>
         {% endif %}
+
+        <!-- 5. RECENT IMPORT SESSIONS -->
+        <section class="pie-card">
+            <div class="pie-card-header">
+                <div>
+                    <h2 class="pie-card-title">Recent Import Sessions</h2>
+                    <p class="pie-card-desc">Resume pending previews, inspect completed commits, or review failed uploads.</p>
+                </div>
+                <a href="{% url 'admin:placements_importsession_changelist' %}" class="pie-btn pie-btn-secondary pie-btn-sm">
+                    View All Sessions
+                </a>
+            </div>
+
+            <div class="pie-table-wrap">
+                <table class="pie-table">
+                    <thead>
+                        <tr>
+                            <th>File</th>
+                            <th>Uploaded By</th>
+                            <th>Status</th>
+                            <th>Rows</th>
+                            <th>Created</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for rs in recent_sessions %}
+                        <tr>
+                            <td style="font-weight: 500;">{{ rs.file_name }}</td>
+                            <td>{{ rs.uploaded_by.email|default:"-" }}</td>
+                            <td>
+                                {% if rs.is_expired %}
+                                    <span class="pie-badge pie-badge-expired">Expired</span>
+                                {% else %}
+                                    <span class="pie-badge pie-badge-{{ rs.status|lower }}">{{ rs.get_status_display }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="pie-mono">
+                                {{ rs.total_rows }} total ({{ rs.valid_rows }} ok, {{ rs.duplicate_rows }} dup, {{ rs.error_rows }} err)
+                            </td>
+                            <td class="pie-mono">{{ rs.created_at|date:"d M Y, H:i" }}</td>
+                            <td>
+                                {% if rs.status == 'COMPLETED' %}
+                                    <a href="?tab=import&amp;committed=1&amp;session_id={{ rs.id }}" class="pie-btn pie-btn-secondary pie-btn-sm">View Report</a>
+                                {% elif rs.status == 'CANCELLED' %}
+                                    <span class="pie-note">Cancelled</span>
+                                {% elif rs.is_expired %}
+                                    <a href="?tab=import&amp;session_id={{ rs.id }}" class="pie-btn pie-btn-secondary pie-btn-sm">View</a>
+                                {% else %}
+                                    <a href="?tab=import&amp;session_id={{ rs.id }}" class="pie-btn pie-btn-primary pie-btn-sm">Open Preview</a>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="pie-empty">No import sessions yet. Upload a spreadsheet above to get started.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
 
     </div>
     {% endif %}
 
-    <!-- ========================================================================= -->
-    <!-- TAB 2: EXPORT PLACEMENT DATA -->
-    <!-- ========================================================================= -->
+    <!-- =================================================================== -->
+    <!-- TAB 2: EXPORT                                                       -->
+    <!-- =================================================================== -->
     {% if active_tab == 'export' %}
-    <div style="display: flex; flex-direction: column; gap: 24px;">
+    <div class="pie-stack">
 
-        <!-- Filter Card -->
-        <div style="background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
-            <h2 style="font-size: 16px; font-weight: 700; color: #111827; margin: 0 0 16px 0;">Filter Opportunities for Export</h2>
-            <form method="get" action="{% url 'admin:placements_placement_import_export' %}"
-                  style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; align-items: flex-end;">
+        <section class="pie-card">
+            <div class="pie-card-header">
+                <div>
+                    <h2 class="pie-card-title">Filter Opportunities</h2>
+                    <p class="pie-card-desc">Narrow records before downloading the 36-column Excel or CSV export.</p>
+                </div>
+            </div>
+            <form method="get" action="{% url 'admin:placements_placement_import_export' %}" class="pie-filter-grid">
                 <input type="hidden" name="tab" value="export">
 
-                <!-- Batch Filter -->
-                <div>
-                    <label style="display: block; font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 6px;">Batch</label>
-                    <select name="batch" style="width: 100%; padding: 8px 12px; background: #ffffff; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; color: #111827;">
+                <div class="pie-field">
+                    <label for="exp-batch">Batch</label>
+                    <select id="exp-batch" name="batch">
                         <option value="">All Batches</option>
                         {% for b in available_batches %}
                             <option value="{{ b }}" {% if selected_batch == b %}selected{% endif %}>{{ b }}</option>
@@ -365,107 +1096,84 @@
                     </select>
                 </div>
 
-                <!-- Type Filter -->
-                <div>
-                    <label style="display: block; font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 6px;">Placement / Internship</label>
-                    <select name="type" style="width: 100%; padding: 8px 12px; background: #ffffff; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; color: #111827;">
+                <div class="pie-field">
+                    <label for="exp-type">Type</label>
+                    <select id="exp-type" name="type">
                         <option value="">All Types</option>
                         <option value="Placement" {% if selected_type == 'Placement' %}selected{% endif %}>Placement</option>
                         <option value="Internship" {% if selected_type == 'Internship' %}selected{% endif %}>Internship</option>
-                        <option value="Placement & Internship" {% if selected_type == 'Placement & Internship' %}selected{% endif %}>Placement &amp; Internship</option>
+                        <option value="Both" {% if selected_type == 'Both' %}selected{% endif %}>Both</option>
                     </select>
                 </div>
 
-                <!-- Search Query -->
-                <div>
-                    <label style="display: block; font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 6px;">Company / Designation</label>
-                    <input type="text" name="q" value="{{ search_query }}" placeholder="Search company or role..."
-                           style="width: 100%; padding: 8px 12px; background: #ffffff; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; color: #111827; box-sizing: border-box;">
+                <div class="pie-field">
+                    <label for="exp-q">Company / Designation</label>
+                    <input id="exp-q" type="text" name="q" value="{{ search_query }}" placeholder="Search company or role...">
                 </div>
 
-                <!-- Submit Filter -->
-                <div style="display: flex; gap: 8px;">
-                    <button type="submit"
-                            style="flex: 1; padding: 9px 16px; background-color: #153f74; color: #ffffff; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer;">
-                        Apply Filter
-                    </button>
-                    <a href="?tab=export"
-                       style="padding: 9px 14px; background: #f3f4f6; color: #4b5563; text-decoration: none; border: 1px solid #d1d5db; border-radius: 8px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center;">
-                        Reset
-                    </a>
+                <div class="pie-actions">
+                    <button type="submit" class="pie-btn pie-btn-primary">Apply Filter</button>
+                    <a href="?tab=export" class="pie-btn pie-btn-secondary">Reset</a>
                 </div>
             </form>
-        </div>
+        </section>
 
-        <!-- Export Summary & Actions -->
-        <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 20px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;">
+        <div class="pie-banner">
             <div>
-                <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: #1e293b;">
-                    Found {{ total_export_count }} Opportunity Records Ready for Export
-                </h3>
-                <p style="margin: 4px 0 0 0; font-size: 13px; color: #64748b;">
-                    Exports contain all 36 canonical columns: 11 department flags, CTC, skillset, and selection process.
-                </p>
+                <strong>{{ total_export_count }}</strong> matching opportunit{{ total_export_count|pluralize:"y,ies" }} ready for export (36 columns).
             </div>
-            <div style="display: flex; gap: 12px;">
-                <a href="?tab=export&batch={{ selected_batch }}&type={{ selected_type }}&q={{ search_query }}&action=export_excel"
-                   style="background-color: #15803d; color: #ffffff; padding: 10px 20px; font-size: 14px; font-weight: 700; border-radius: 8px; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                    </svg>
-                    <span>Export to Excel (.xlsx)</span>
+            <div class="pie-actions">
+                <a href="?tab=export&amp;batch={{ selected_batch|urlencode }}&amp;type={{ selected_type|urlencode }}&amp;q={{ search_query|urlencode }}&amp;action=export_excel"
+                   class="pie-btn pie-btn-primary">
+                    Export Excel (.xlsx)
                 </a>
-                <a href="?tab=export&batch={{ selected_batch }}&type={{ selected_type }}&q={{ search_query }}&action=export_csv"
-                   style="background-color: #153f74; color: #ffffff; padding: 10px 20px; font-size: 14px; font-weight: 700; border-radius: 8px; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
-                    </svg>
-                    <span>Export to CSV (.csv)</span>
+                <a href="?tab=export&amp;batch={{ selected_batch|urlencode }}&amp;type={{ selected_type|urlencode }}&amp;q={{ search_query|urlencode }}&amp;action=export_csv"
+                   class="pie-btn pie-btn-secondary">
+                    Export CSV (.csv)
                 </a>
             </div>
         </div>
 
-        <!-- Export Preview Table -->
-        <div style="background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
-            <div style="padding: 14px 20px; background: #f9fafb; border-bottom: 1px solid #e5e7eb; display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; color: #4b5563;">
-                <span>Data Preview (Showing top 25 records)</span>
-                <span>Total Matches: {{ total_export_count }}</span>
+        <section class="pie-card" style="padding: 0; overflow: hidden;">
+            <div class="pie-table-header">
+                <span>Preview (latest 25 records)</span>
+                <span>{{ total_export_count }} total matches</span>
             </div>
-            <div style="overflow-x: auto;">
-                <table style="width: 100%; border-collapse: collapse; font-size: 13px; text-align: left;">
+            <div class="pie-table-wrap" style="border: none; border-radius: 0;">
+                <table class="pie-table">
                     <thead>
-                        <tr style="background: #f9fafb; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-size: 11px; text-transform: uppercase;">
-                            <th style="padding: 10px 14px;">#</th>
-                            <th style="padding: 10px 14px;">Company</th>
-                            <th style="padding: 10px 14px;">Batch</th>
-                            <th style="padding: 10px 14px;">Designation</th>
-                            <th style="padding: 10px 14px;">Type</th>
-                            <th style="padding: 10px 14px;">CTC</th>
-                            <th style="padding: 10px 14px;">Eligible Departments</th>
-                            <th style="padding: 10px 14px;">Offers</th>
+                        <tr>
+                            <th>#</th>
+                            <th>Company</th>
+                            <th>Batch</th>
+                            <th>Designation</th>
+                            <th>Type</th>
+                            <th>CTC</th>
+                            <th>Eligible Departments</th>
+                            <th>Offers</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for opp in export_preview_rows %}
-                        <tr style="border-bottom: 1px solid #f3f4f6;">
-                            <td style="padding: 10px 14px; font-mono; color: #6b7280;">{{ forloop.counter }}</td>
-                            <td style="padding: 10px 14px; font-weight: 600; color: #111827;">{{ opp.company.name }}</td>
-                            <td style="padding: 10px 14px;">{{ opp.batch }}</td>
-                            <td style="padding: 10px 14px;">{{ opp.designation }}</td>
-                            <td style="padding: 10px 14px;">{{ opp.placement_internship }}</td>
-                            <td style="padding: 10px 14px;">{{ opp.emolument_raw|default:"-" }}</td>
-                            <td style="padding: 10px 14px; color: #4b5563;">{{ opp.eligible_departments|join:", "|default:"-" }}</td>
-                            <td style="padding: 10px 14px;">{{ opp.number_of_offers|default:"-" }}</td>
+                        <tr>
+                            <td class="pie-mono">{{ forloop.counter }}</td>
+                            <td style="font-weight: 500;">{{ opp.company.name }}</td>
+                            <td>{{ opp.batch }}</td>
+                            <td>{{ opp.designation }}</td>
+                            <td>{{ opp.placement_internship }}</td>
+                            <td>{{ opp.emolument_raw|default:"-" }}</td>
+                            <td>{{ opp.eligible_departments|join:", "|default:"-" }}</td>
+                            <td class="pie-mono">{{ opp.number_of_offers|default:"-" }}</td>
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="8" style="padding: 24px; text-align: center; color: #6b7280;">No placement opportunities match the filter criteria.</td>
+                            <td colspan="8" class="pie-empty">No placement opportunities match the current filter.</td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
-        </div>
+        </section>
 
     </div>
     {% endif %}
@@ -473,13 +1181,56 @@
 </div>
 
 <script>
-function updateFileBadge(file) {
-    if (!file) return;
-    document.getElementById('file-name-text').innerText = file.name;
-    var sizeStr = file.size < 1048576 ? (file.size / 1024).toFixed(1) + ' KB' : (file.size / 1048576).toFixed(1) + ' MB';
-    document.getElementById('file-size-text').innerText = sizeStr;
-    var pill = document.getElementById('file-info-pill');
-    pill.style.display = 'inline-flex';
-}
+(function() {
+    var MAX_BYTES = 15 * 1024 * 1024;
+    window.setSelectedFile = function(file, fileList) {
+        if (!file) return;
+        var input = document.getElementById('placement_file');
+        var err = document.getElementById('file-error-msg');
+        var pill = document.getElementById('file-info-pill');
+        var btn = document.getElementById('submit-upload-btn');
+        if (fileList && input) {
+            input.files = fileList;
+        }
+        if (file.size > MAX_BYTES) {
+            err.textContent = 'File exceeds the 15 MB limit (' + (file.size / 1048576).toFixed(1) + ' MB).';
+            err.classList.add('is-visible');
+            pill.classList.remove('is-visible');
+            if (btn) btn.disabled = true;
+            return;
+        }
+        err.textContent = '';
+        err.classList.remove('is-visible');
+        document.getElementById('file-name-text').textContent = file.name;
+        document.getElementById('file-size-text').textContent =
+            file.size < 1048576
+                ? (file.size / 1024).toFixed(1) + ' KB'
+                : (file.size / 1048576).toFixed(1) + ' MB';
+        pill.classList.add('is-visible');
+        if (btn) btn.disabled = false;
+    };
+
+    window.clearSelectedFile = function() {
+        var input = document.getElementById('placement_file');
+        var pill = document.getElementById('file-info-pill');
+        var err = document.getElementById('file-error-msg');
+        var btn = document.getElementById('submit-upload-btn');
+        if (input) input.value = '';
+        if (pill) pill.classList.remove('is-visible');
+        if (err) { err.textContent = ''; err.classList.remove('is-visible'); }
+        if (btn) btn.disabled = false;
+    };
+
+    var form = document.getElementById('pie-upload-form');
+    if (form) {
+        form.addEventListener('submit', function() {
+            var btn = document.getElementById('submit-upload-btn');
+            if (btn && !btn.disabled) {
+                btn.disabled = true;
+                btn.textContent = 'Validating...';
+            }
+        });
+    }
+})();
 </script>
 {% endblock %}

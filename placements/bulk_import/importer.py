@@ -41,22 +41,27 @@ def commit_import_session(
         duplicate_policy = "skip"
 
     # 1. State Verification
-    if session.status in ("COMPLETED", "PROCESSING"):
-        raise CommitImportError("This import session has already been processed or is currently executing.")
+    if session.status in ("COMPLETED", "PROCESSING", "CANCELLED"):
+        raise CommitImportError(
+            "This import session has already been processed, cancelled, or is currently executing."
+        )
 
     if session.expires_at and timezone.now() > session.expires_at:
         session.status = "FAILED"
         session.save(update_fields=["status"])
         raise CommitImportError("This import session has expired. Please upload the file again.")
 
+    rows_qs = session.rows.filter(is_selected=True).order_by("row_number")
+    if selected_row_ids:
+        rows_qs = rows_qs.filter(id__in=selected_row_ids)
+
+    if not rows_qs.exists():
+        raise CommitImportError("No valid rows are selected for import.")
+
     # Mark as processing
     session.status = "PROCESSING"
     session.duplicate_policy = duplicate_policy
     session.save(update_fields=["status", "duplicate_policy"])
-
-    rows_qs = session.rows.filter(is_selected=True).order_by("row_number")
-    if selected_row_ids:
-        rows_qs = rows_qs.filter(id__in=selected_row_ids)
 
     created_companies = 0
     updated_companies = 0
@@ -68,17 +73,17 @@ def commit_import_session(
     try:
         with transaction.atomic():
             for row in rows_qs:
-                norm = row.normalized_data
-                comp_name = norm.get("company_name", "").strip()[:255]
-                batch = norm.get("batch", "").strip()[:50]
-                designation = norm.get("designation", "").strip()[:500]
+                norm = row.normalized_data or {}
+                comp_name = (norm.get("company_name") or "").strip()[:255]
+                batch = (norm.get("batch") or "").strip()[:50]
+                designation = (norm.get("designation") or "").strip()[:500]
 
                 # Skip completely invalid rows missing required keys
                 if not comp_name or not batch or not designation:
                     error_count += 1
                     continue
 
-                is_dup = row.duplicate_info.get("is_duplicate", False)
+                is_dup = (row.duplicate_info or {}).get("is_duplicate", False)
 
                 # Check Duplicate Policy
                 if is_dup and duplicate_policy == "skip":

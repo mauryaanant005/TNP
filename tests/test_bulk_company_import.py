@@ -242,3 +242,176 @@ class TestUploadAndValidationWorkflow:
         # Double-confirmation must be rejected
         second_res = client.post(confirm_url, {"duplicate_policy": "skip", "async_mode": False}, format="json")
         assert second_res.status_code == status.HTTP_400_BAD_REQUEST
+
+
+@pytest.mark.django_db
+class TestAdminPlacementImportExport:
+    """Verify Django Admin Import/Export routing, ImportSessionAdmin guards, and full workflow."""
+
+    @pytest.fixture
+    def superuser(self, db):
+        return User.objects.create_superuser(
+            email="admin_importer@tcetmumbai.in",
+            full_name="Admin Importer",
+            password="AdminPassword123!",
+        )
+
+    def test_import_export_url_does_not_collide_with_company_changelist(self):
+        import_url = reverse("admin:placements_placement_import_export")
+        company_url = reverse("admin:placements_company_changelist")
+        assert import_url == "/admin/placements/import-export/"
+        assert not import_url.startswith(company_url)
+
+    def test_import_session_admin_permissions_and_views(self, client, superuser):
+        from django.contrib import admin as django_admin
+        from django.test import RequestFactory
+
+        rf = RequestFactory()
+        req = rf.get("/admin/placements/importsession/")
+        req.user = superuser
+
+        session_admin = django_admin.site._registry[ImportSession]
+        assert session_admin.has_add_permission(req) is False
+        assert session_admin.has_change_permission(req) is False
+
+        from datetime import timedelta
+        from django.utils import timezone
+
+        s = ImportSession.objects.create(
+            uploaded_by=superuser,
+            file_name="sample.xlsx",
+            file_type="xlsx",
+            status="VALIDATED",
+            total_rows=1,
+            valid_rows=1,
+            expires_at=timezone.now() + timedelta(hours=2),
+        )
+        ImportedRow.objects.create(
+            session=s,
+            row_number=1,
+            raw_data={"Name of the Company": "Acme"},
+            normalized_data={"company_name": "Acme", "batch": "2027", "designation": "Engineer"},
+            status="VALID",
+        )
+
+        client.force_login(superuser)
+        changelist_res = client.get(reverse("admin:placements_importsession_changelist"))
+        assert changelist_res.status_code == 200
+        assert "sample.xlsx" in changelist_res.content.decode()
+        assert "Open Preview" in changelist_res.content.decode()
+
+        detail_res = client.get(reverse("admin:placements_importsession_change", args=[s.id]))
+        assert detail_res.status_code == 200
+
+        add_res = client.get(reverse("admin:placements_importsession_add"))
+        assert add_res.status_code == 403
+
+    def test_admin_upload_preview_confirm_and_cancel_flow(self, client, superuser):
+        client.force_login(superuser)
+        url = reverse("admin:placements_placement_import_export")
+
+        # Malformed session_id must not raise HTTP 500 ValidationError
+        bad_res = client.get(f"{url}?tab=import&session_id=not-a-valid-uuid")
+        assert bad_res.status_code == 200
+        assert "could not be found" in bad_res.content.decode()
+
+        # Upload template workbook
+        buf = generate_company_import_template()
+        uploaded = SimpleUploadedFile(
+            "admin_test.xlsx",
+            buf.getvalue(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        upload_res = client.post(url, {"action": "upload", "file": uploaded}, follow=True)
+        assert upload_res.status_code == 200
+        session = ImportSession.objects.get(file_name="admin_test.xlsx")
+        assert session.status == "VALIDATED"
+        assert session.total_rows == 3
+        assert "Review Import: admin_test.xlsx" in upload_res.content.decode()
+
+        # Confirm commit
+        confirm_res = client.post(
+            url,
+            {"action": "confirm", "session_id": str(session.id), "duplicate_policy": "skip"},
+            follow=True,
+        )
+        assert confirm_res.status_code == 200
+        session.refresh_from_db()
+        assert session.status == "COMPLETED"
+        assert "Import Completed" in confirm_res.content.decode()
+
+        # Upload second session and cancel it (must mark CANCELLED and delete rows)
+        uploaded2 = SimpleUploadedFile(
+            "admin_cancel.xlsx",
+            buf.getvalue(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        client.post(url, {"action": "upload", "file": uploaded2})
+        s2 = ImportSession.objects.get(file_name="admin_cancel.xlsx")
+        assert s2.rows.count() == 3
+
+        cancel_res = client.post(
+            url,
+            {"action": "cancel", "session_id": str(s2.id)},
+            follow=True,
+        )
+        assert cancel_res.status_code == 200
+        s2.refresh_from_db()
+        assert s2.status == "CANCELLED"
+        assert s2.rows.count() == 0
+
+        # Committing a cancelled session must fail cleanly
+        with pytest.raises(Exception):
+            commit_import_session(s2, "skip")
+
+    def test_admin_upload_marks_error_rows_unselected(self, client, superuser):
+        import openpyxl
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.append(CANONICAL_COLUMNS)
+        # Missing company name & designation -> ERROR row
+        row_err = [""] * len(CANONICAL_COLUMNS)
+        row_err[1] = "2027"
+        ws.append(row_err)
+        # Valid row
+        row_ok = [""] * len(CANONICAL_COLUMNS)
+        row_ok[1] = "2027"
+        row_ok[2] = "Valid Corp"
+        row_ok[15] = "Software Engineer"
+        ws.append(row_ok)
+
+        out = io.BytesIO()
+        wb.save(out)
+        uploaded = SimpleUploadedFile(
+            "mixed_errors.xlsx",
+            out.getvalue(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+
+        client.force_login(superuser)
+        url = reverse("admin:placements_placement_import_export")
+        res = client.post(url, {"action": "upload", "file": uploaded}, follow=True)
+        assert res.status_code == 200
+
+        session = ImportSession.objects.get(file_name="mixed_errors.xlsx")
+        assert session.error_rows == 1
+        assert session.valid_rows == 1
+        err_row = session.rows.get(status="ERROR")
+        ok_row = session.rows.get(status="VALID")
+        assert err_row.is_selected is False
+        assert ok_row.is_selected is True
+
+        # Status filter works on staging preview
+        filtered_res = client.get(f"{url}?tab=import&session_id={session.id}&row_status=ERROR")
+        assert filtered_res.status_code == 200
+        html = filtered_res.content.decode()
+        assert "Company Name is required." in html
+        assert "Valid Corp" not in html
+
+    def test_admin_export_tab_renders(self, client, superuser):
+        client.force_login(superuser)
+        url = reverse("admin:placements_placement_import_export")
+        res = client.get(f"{url}?tab=export")
+        assert res.status_code == 200
+        assert "Filter Opportunities" in res.content.decode()

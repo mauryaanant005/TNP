@@ -1,13 +1,19 @@
 """Django Admin configuration and Custom Import/Export Tool for Placements."""
 
 import logging
+import uuid
+from datetime import timedelta
+
 from django.contrib import admin, messages
+from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse, HttpResponseRedirect
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import render
 from django.urls import path, reverse
+from django.utils import timezone
 from django.utils.html import format_html
-from django.utils.translation import gettext_lazy as _
 from unfold.admin import ModelAdmin, TabularInline
 
 from placements.bulk_import.constants import SESSION_EXPIRATION_HOURS
@@ -15,23 +21,50 @@ from placements.bulk_import.exporter import (
     export_opportunities_to_csv,
     export_opportunities_to_excel,
 )
-from placements.bulk_import.importer import commit_import_session, CommitImportError
-from placements.bulk_import.parser import parse_uploaded_file, FileValidationError
+from placements.bulk_import.importer import CommitImportError, commit_import_session
+from placements.bulk_import.parser import FileValidationError, parse_uploaded_file
 from placements.bulk_import.template import generate_company_import_template
 from placements.bulk_import.validator import ExistingCompaniesCache, validate_row
 from placements.models import (
     Company,
-    ImportSession,
     ImportedRow,
+    ImportSession,
     PlacementOpportunity,
 )
 
 logger = logging.getLogger(__name__)
 
+STAGING_PREVIEW_PAGE_SIZE = 50
+ADMIN_INLINE_ROW_LIMIT = 50
+
+
+def _get_session_by_id(session_id):
+    """Safely look up an ImportSession by UUID string without raising 500 on malformed IDs."""
+    if not session_id:
+        return None
+    try:
+        parsed_id = uuid.UUID(str(session_id).strip())
+    except (ValueError, TypeError, AttributeError):
+        return None
+    try:
+        return ImportSession.objects.select_related("uploaded_by").get(id=parsed_id)
+    except (ImportSession.DoesNotExist, ValidationError):
+        return None
+
+
+def _is_session_expired(session: ImportSession) -> bool:
+    """Return True if a non-finalized session has passed its expiration timestamp."""
+    if session.status in ("COMPLETED", "CANCELLED"):
+        return False
+    return bool(session.expires_at and timezone.now() > session.expires_at)
+
 
 def placement_import_export_view(request):
     """Custom 2-Tab Placement Import & Export Admin View."""
+    base_url = reverse("admin:placements_placement_import_export")
     active_tab = request.GET.get("tab", "import")
+    if active_tab not in ("import", "export"):
+        active_tab = "import"
     action = request.GET.get("action") or request.POST.get("action")
 
     # ---------------------------------------------------------
@@ -43,7 +76,9 @@ def placement_import_export_view(request):
             buf.getvalue(),
             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
-        response["Content-Disposition"] = 'attachment; filename="TCET_Company_Bulk_Import_Template.xlsx"'
+        response["Content-Disposition"] = (
+            'attachment; filename="TCET_Company_Bulk_Import_Template.xlsx"'
+        )
         return response
 
     # ---------------------------------------------------------
@@ -89,31 +124,41 @@ def placement_import_export_view(request):
         if action == "upload":
             uploaded_file = request.FILES.get("file")
             if not uploaded_file:
-                messages.error(request, "Please select an Excel (.xlsx, .xls) or CSV file to upload.")
-                return HttpResponseRedirect(f"{reverse('admin:placements_placement_import_export')}?tab=import")
+                messages.error(
+                    request,
+                    "Please select an Excel (.xlsx, .xls) or CSV file to upload.",
+                )
+                return HttpResponseRedirect(f"{base_url}?tab=import")
 
             try:
                 detected_headers, mapping, rows_dict = parse_uploaded_file(uploaded_file)
             except FileValidationError as e:
-                messages.error(request, f"File format validation error: {e}")
-                return HttpResponseRedirect(f"{reverse('admin:placements_placement_import_export')}?tab=import")
+                messages.error(request, f"File validation error: {e}")
+                return HttpResponseRedirect(f"{base_url}?tab=import")
             except Exception as e:
                 logger.exception("Spreadsheet parsing failed in admin")
                 messages.error(request, f"Could not read spreadsheet: {e}")
-                return HttpResponseRedirect(f"{reverse('admin:placements_placement_import_export')}?tab=import")
+                return HttpResponseRedirect(f"{base_url}?tab=import")
 
-            from datetime import timedelta
-            from django.utils import timezone
+            if not rows_dict:
+                messages.error(
+                    request,
+                    "The uploaded file contains no data rows. Please check the file and try again.",
+                )
+                return HttpResponseRedirect(f"{base_url}?tab=import")
 
-            ext = uploaded_file.name.rsplit(".", 1)[-1].lower() if "." in uploaded_file.name else "xlsx"
+            ext = (
+                uploaded_file.name.rsplit(".", 1)[-1].lower()
+                if "." in uploaded_file.name
+                else "xlsx"
+            )
             expires_at = timezone.now() + timedelta(hours=SESSION_EXPIRATION_HOURS)
 
-            # Create Staging Session
             session = ImportSession.objects.create(
                 uploaded_by=request.user,
                 file_name=uploaded_file.name,
                 file_type=ext,
-                file_size=uploaded_file.size,
+                file_size=getattr(uploaded_file, "size", 0),
                 column_mapping=mapping,
                 status="VALIDATING",
                 expires_at=expires_at,
@@ -152,49 +197,97 @@ def placement_import_export_view(request):
                         status=st,
                         validation_messages=val_res["validation_messages"],
                         duplicate_info=val_res["duplicate_info"],
+                        is_selected=(st != "ERROR"),
                     )
                 )
 
-            ImportedRow.objects.bulk_create(imported_rows, batch_size=500)
-            session.status = "VALIDATED"
-            session.total_rows = len(rows_dict)
-            session.valid_rows = valid_cnt
-            session.warning_rows = warning_cnt
-            session.duplicate_rows = duplicate_cnt
-            session.error_rows = error_cnt
-            session.save(update_fields=["status", "total_rows", "valid_rows", "warning_rows", "duplicate_rows", "error_rows"])
+            with transaction.atomic():
+                ImportedRow.objects.bulk_create(imported_rows, batch_size=500)
+                session.status = "VALIDATED"
+                session.total_rows = len(rows_dict)
+                session.valid_rows = valid_cnt
+                session.warning_rows = warning_cnt
+                session.duplicate_rows = duplicate_cnt
+                session.error_rows = error_cnt
+                session.save(
+                    update_fields=[
+                        "status",
+                        "total_rows",
+                        "valid_rows",
+                        "warning_rows",
+                        "duplicate_rows",
+                        "error_rows",
+                    ]
+                )
 
             messages.info(
                 request,
-                f"File '{uploaded_file.name}' processed: {valid_cnt} valid, {warning_cnt} warnings, {duplicate_cnt} duplicates, {error_cnt} errors.",
+                f"Staged '{uploaded_file.name}': {valid_cnt} valid, {warning_cnt} warnings, "
+                f"{duplicate_cnt} duplicates, {error_cnt} errors. No permanent records were written.",
             )
-            return HttpResponseRedirect(f"{reverse('admin:placements_placement_import_export')}?tab=import&session_id={session.id}")
+            return HttpResponseRedirect(f"{base_url}?tab=import&session_id={session.id}")
 
         elif action == "confirm":
             session_id = request.POST.get("session_id")
             duplicate_policy = request.POST.get("duplicate_policy", "skip")
-            session = get_object_or_404(ImportSession, id=session_id)
+            session = _get_session_by_id(session_id)
+            if not session:
+                messages.error(request, "Import session not found or invalid session ID.")
+                return HttpResponseRedirect(f"{base_url}?tab=import")
+
+            if session.status == "CANCELLED":
+                messages.error(request, "This import session was cancelled and cannot be committed.")
+                return HttpResponseRedirect(f"{base_url}?tab=import&session_id={session.id}")
+
+            if _is_session_expired(session):
+                messages.error(
+                    request,
+                    "This import session has expired. Please upload the spreadsheet again.",
+                )
+                return HttpResponseRedirect(f"{base_url}?tab=import&session_id={session.id}")
 
             try:
                 result = commit_import_session(session, duplicate_policy)
-                created_c = result.get('created_companies_count', result.get('created_companies', 0))
-                created_o = result.get('created_opportunities_count', result.get('created_opportunities', 0))
-                skipped = result.get('skipped_count', 0)
+                created_c = result.get("created_companies_count", result.get("created_companies", 0))
+                created_o = result.get("created_opportunities_count", result.get("created_opportunities", 0))
+                updated_o = result.get("updated_opportunities", 0)
+                skipped = result.get("skipped_count", 0)
                 messages.success(
                     request,
-                    f"Import successfully committed! {created_c} companies created, {created_o} opportunities created, {skipped} duplicates skipped.",
+                    f"Import committed: {created_c} companies created, {created_o} opportunities created, "
+                    f"{updated_o} updated, {skipped} skipped.",
                 )
-                return HttpResponseRedirect(f"{reverse('admin:placements_placement_import_export')}?tab=import&committed=1&session_id={session.id}")
+                return HttpResponseRedirect(
+                    f"{base_url}?tab=import&committed=1&session_id={session.id}"
+                )
             except CommitImportError as e:
                 messages.error(request, f"Import commit failed: {e}")
-                return HttpResponseRedirect(f"{reverse('admin:placements_placement_import_export')}?tab=import&session_id={session.id}")
+                return HttpResponseRedirect(f"{base_url}?tab=import&session_id={session.id}")
 
         elif action == "cancel":
             session_id = request.POST.get("session_id")
-            if session_id:
-                ImportSession.objects.filter(id=session_id).delete()
-                messages.info(request, "Staging session cancelled. Temporary upload data was safely discarded.")
-            return HttpResponseRedirect(f"{reverse('admin:placements_placement_import_export')}?tab=import")
+            session = _get_session_by_id(session_id)
+            if not session:
+                messages.error(request, "Import session not found or invalid session ID.")
+                return HttpResponseRedirect(f"{base_url}?tab=import")
+
+            if session.status in ("COMPLETED", "PROCESSING"):
+                messages.error(
+                    request,
+                    "Cannot cancel an import session that is currently processing or already completed.",
+                )
+                return HttpResponseRedirect(f"{base_url}?tab=import&session_id={session.id}")
+
+            with transaction.atomic():
+                session.rows.all().delete()
+                session.status = "CANCELLED"
+                session.save(update_fields=["status"])
+
+            messages.info(
+                request,
+                f"Import session '{session.file_name}' was cancelled and staged rows were cleared.",
+            )
+            return HttpResponseRedirect(f"{base_url}?tab=import")
 
     # ---------------------------------------------------------
     # RENDER CONTEXT
@@ -202,27 +295,60 @@ def placement_import_export_view(request):
     session_id = request.GET.get("session_id")
     staging_session = None
     committed_session = None
+    cancelled_session = None
+    session_expired = False
+    committable_rows_count = 0
+    preview_page = None
     preview_rows = []
+    row_status_filter = request.GET.get("row_status", "ALL").upper()
+    if row_status_filter not in ("ALL", "VALID", "WARNING", "DUPLICATE", "ERROR"):
+        row_status_filter = "ALL"
+    row_search = request.GET.get("row_q", "").strip()
 
     if session_id:
-        try:
-            s = ImportSession.objects.get(id=session_id)
-            # If committed=1 is in the URL or DB status is COMPLETED, show success report
-            if request.GET.get("committed") == "1" or s.status == "COMPLETED":
-                committed_session = s
-            elif s.status in ("PARSED", "VALIDATING", "VALIDATED", "staging", "PROCESSING", "FAILED"):
-                staging_session = s
-                preview_rows = s.rows.all().order_by("row_number")[:100]
-        except ImportSession.DoesNotExist:
-            pass
+        s = _get_session_by_id(session_id)
+        if not s:
+            messages.error(request, "The requested import session could not be found.")
+        elif s.status == "COMPLETED" or (request.GET.get("committed") == "1" and s.status == "COMPLETED"):
+            committed_session = s
+        elif s.status == "CANCELLED":
+            cancelled_session = s
+        else:
+            staging_session = s
+            session_expired = _is_session_expired(s)
+            rows_qs = s.rows.all().order_by("row_number")
+            committable_rows_count = rows_qs.filter(is_selected=True).count()
+            if row_status_filter != "ALL":
+                rows_qs = rows_qs.filter(status=row_status_filter)
+            if row_search:
+                rows_qs = rows_qs.filter(
+                    Q(normalized_data__company_name__icontains=row_search)
+                    | Q(normalized_data__designation__icontains=row_search)
+                    | Q(normalized_data__batch__icontains=row_search)
+                )
+            paginator = Paginator(rows_qs, STAGING_PREVIEW_PAGE_SIZE)
+            preview_page = paginator.get_page(request.GET.get("page", 1))
+            preview_rows = preview_page.object_list
 
-    available_batches = (
-        PlacementOpportunity.objects.exclude(batch__isnull=True)
-        .exclude(batch="")
-        .values_list("batch", flat=True)
-        .distinct()
-        .order_by("-batch")
-    )
+    available_batches = [
+        b
+        for b in (
+            PlacementOpportunity.objects.exclude(batch__isnull=True)
+            .exclude(batch="")
+            .values_list("batch", flat=True)
+            .distinct()
+            .order_by("-batch")
+        )
+        if str(b).strip().lower() not in ("nan", "none", "null")
+    ]
+
+    recent_sessions = []
+    now = timezone.now()
+    for rs in ImportSession.objects.select_related("uploaded_by").order_by("-created_at")[:10]:
+        rs.is_expired = rs.status not in ("COMPLETED", "CANCELLED") and bool(
+            rs.expires_at and now > rs.expires_at
+        )
+        recent_sessions.append(rs)
 
     context = {
         **admin.site.each_context(request),
@@ -230,7 +356,14 @@ def placement_import_export_view(request):
         "active_tab": active_tab,
         "staging_session": staging_session,
         "committed_session": committed_session,
+        "cancelled_session": cancelled_session,
+        "session_expired": session_expired,
+        "committable_rows_count": committable_rows_count,
+        "preview_page": preview_page,
         "preview_rows": preview_rows,
+        "row_status_filter": row_status_filter,
+        "row_search": row_search,
+        "recent_sessions": recent_sessions,
         # Export context
         "available_batches": list(available_batches),
         "selected_batch": batch_filter,
@@ -241,6 +374,27 @@ def placement_import_export_view(request):
     }
 
     return render(request, "admin/placements/placement_import_export.html", context)
+
+
+# ---------------------------------------------------------
+# REGISTER STANDALONE ADMIN URL (outside /placements/company/
+# so Unfold does not highlight both sidebar items as active)
+# ---------------------------------------------------------
+if not getattr(admin.site, "_placements_import_export_patched", False):
+    _original_get_urls = admin.site.get_urls
+
+    def _placements_get_urls():
+        custom_urls = [
+            path(
+                "placements/import-export/",
+                admin.site.admin_view(placement_import_export_view),
+                name="placements_placement_import_export",
+            ),
+        ]
+        return custom_urls + _original_get_urls()
+
+    admin.site.get_urls = _placements_get_urls
+    admin.site._placements_import_export_patched = True
 
 
 # ---------------------------------------------------------
@@ -257,17 +411,6 @@ class CompanyAdmin(ModelAdmin):
     search_fields = ("name", "website")
     list_filter = ("created_at",)
     readonly_fields = ("id", "created_at", "updated_at")
-
-    def get_urls(self):
-        urls = super().get_urls()
-        custom_urls = [
-            path(
-                "import-export/",
-                self.admin_site.admin_view(placement_import_export_view),
-                name="placements_placement_import_export",
-            ),
-        ]
-        return custom_urls + urls
 
 
 @admin.register(PlacementOpportunity)
@@ -290,19 +433,28 @@ class PlacementOpportunityAdmin(ModelAdmin):
 class ImportedRowInline(TabularInline):
     model = ImportedRow
     extra = 0
+    max_num = 0
     can_delete = False
-    fields = ("row_number", "source_sr_no", "status", "company_display", "designation_display")
-    readonly_fields = ("row_number", "source_sr_no", "status", "company_display", "designation_display")
+    fields = ("row_number", "source_sr_no", "status", "company_display", "designation_display", "is_selected")
+    readonly_fields = ("row_number", "source_sr_no", "status", "company_display", "designation_display", "is_selected")
+    verbose_name = "Staged Row (first 50 shown)"
+    verbose_name_plural = "Staged Rows (first 50 shown — open Import Tool for full review)"
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(row_number__lte=ADMIN_INLINE_ROW_LIMIT).order_by("row_number")
 
     def company_display(self, obj):
-        return obj.normalized_data.get("company_name", "-")
+        return (obj.normalized_data or {}).get("company_name") or "-"
     company_display.short_description = "Company"
 
     def designation_display(self, obj):
-        return obj.normalized_data.get("designation", "-")
+        return (obj.normalized_data or {}).get("designation") or "-"
     designation_display.short_description = "Designation"
 
     def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
         return False
 
 
@@ -311,7 +463,7 @@ class ImportSessionAdmin(ModelAdmin):
     list_display = (
         "file_name",
         "uploaded_by",
-        "status",
+        "status_badge",
         "total_rows",
         "valid_rows",
         "warning_rows",
@@ -322,13 +474,14 @@ class ImportSessionAdmin(ModelAdmin):
     )
     list_filter = ("status", "created_at")
     search_fields = ("file_name", "uploaded_by__email")
+    actions = ["cancel_selected_sessions"]
     readonly_fields = (
         "id",
         "uploaded_by",
         "file_name",
         "file_type",
         "file_size",
-        "status",
+        "status_badge",
         "total_rows",
         "valid_rows",
         "warning_rows",
@@ -343,39 +496,119 @@ class ImportSessionAdmin(ModelAdmin):
         "completed_at",
         "open_import_ui",
     )
+    exclude = ("status",)
     inlines = [ImportedRowInline]
 
-    def open_import_ui(self, obj):
-        if obj.status == "COMPLETED":
-            url = f"{reverse('admin:placements_placement_import_export')}?tab=import&committed=1&session_id={obj.id}"
-            label = "View Report"
-            color = "#16a34a"
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def status_badge(self, obj):
+        expired = _is_session_expired(obj)
+        display_label = "Expired" if expired else obj.get_status_display()
+        palette = {
+            "COMPLETED": ("#dcfce7", "#166534"),
+            "VALIDATED": ("#dbeafe", "#1e40af"),
+            "PARSED": ("#dbeafe", "#1e40af"),
+            "VALIDATING": ("#fef3c7", "#92400e"),
+            "PROCESSING": ("#fef3c7", "#92400e"),
+            "PENDING": ("#f3f4f6", "#374151"),
+            "FAILED": ("#fee2e2", "#991b1b"),
+            "CANCELLED": ("#f3f4f6", "#6b7280"),
+        }
+        if expired:
+            bg, fg = "#f3f4f6", "#6b7280"
         else:
-            url = f"{reverse('admin:placements_placement_import_export')}?tab=import&session_id={obj.id}"
-            label = "Open Preview / Commit"
-            color = "#153f74"
+            bg, fg = palette.get(obj.status, ("#f3f4f6", "#374151"))
         return format_html(
-            '<a href="{}" style="background-color: {}; color: #ffffff; padding: 5px 12px; border-radius: 6px; font-weight: 600; font-size: 12px; text-decoration: none; display: inline-block;">{}</a>',
+            '<span style="background-color:{};color:{};padding:2px 8px;border-radius:9999px;'
+            'font-size:11px;font-weight:600;display:inline-block;">{}</span>',
+            bg,
+            fg,
+            display_label,
+        )
+    status_badge.short_description = "Status"
+    status_badge.admin_order_field = "status"
+
+    def open_import_ui(self, obj):
+        base_url = reverse("admin:placements_placement_import_export")
+        if obj.status == "COMPLETED":
+            url = f"{base_url}?tab=import&committed=1&session_id={obj.id}"
+            label = "View Report"
+            bg, border, fg = "#ffffff", "#d1d5db", "#166534"
+        elif obj.status == "CANCELLED":
+            return format_html(
+                '<span style="color:#6b7280;font-size:12px;">No active preview</span>'
+            )
+        elif _is_session_expired(obj):
+            url = f"{base_url}?tab=import&session_id={obj.id}"
+            label = "View Expired"
+            bg, border, fg = "#f9fafb", "#d1d5db", "#4b5563"
+        elif obj.status == "FAILED":
+            url = f"{base_url}?tab=import&session_id={obj.id}"
+            label = "Inspect / Retry"
+            bg, border, fg = "#fef2f2", "#fca5a5", "#991b1b"
+        else:
+            url = f"{base_url}?tab=import&session_id={obj.id}"
+            label = "Open Preview"
+            bg, border, fg = "#153f74", "#153f74", "#ffffff"
+        return format_html(
+            '<a href="{}" style="background-color:{};color:{};border:1px solid {};padding:4px 10px;'
+            'border-radius:6px;font-weight:600;font-size:12px;text-decoration:none;display:inline-block;">{}</a>',
             url,
-            color,
+            bg,
+            fg,
+            border,
             label,
         )
     open_import_ui.short_description = "Import Tool"
 
+    @admin.action(description="Cancel selected staging sessions and clear staged rows")
+    def cancel_selected_sessions(self, request, queryset):
+        cancellable = queryset.exclude(status__in=("COMPLETED", "PROCESSING", "CANCELLED"))
+        count = 0
+        with transaction.atomic():
+            for session in cancellable:
+                session.rows.all().delete()
+                session.status = "CANCELLED"
+                session.save(update_fields=["status"])
+                count += 1
+        skipped = queryset.count() - count
+        msg = f"Cancelled {count} staging session(s) and cleared their temporary rows."
+        if skipped:
+            msg += f" Skipped {skipped} completed, processing, or already cancelled session(s)."
+        self.message_user(request, msg, level=messages.INFO)
+
 
 @admin.register(ImportedRow)
 class ImportedRowAdmin(ModelAdmin):
-    list_display = ("row_number", "session", "source_sr_no", "status", "company_display", "designation_display")
-    list_filter = ("status", "session__file_name")
+    list_display = (
+        "row_number",
+        "session",
+        "source_sr_no",
+        "status",
+        "is_selected",
+        "company_display",
+        "designation_display",
+    )
+    list_filter = ("status", "is_selected", "session__file_name")
     search_fields = ("source_sr_no", "session__file_name")
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("session")
+
     def company_display(self, obj):
-        return obj.normalized_data.get("company_name", "-")
+        return (obj.normalized_data or {}).get("company_name") or "-"
     company_display.short_description = "Company"
 
     def designation_display(self, obj):
-        return obj.normalized_data.get("designation", "-")
+        return (obj.normalized_data or {}).get("designation") or "-"
     designation_display.short_description = "Designation"
 
     def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
         return False
