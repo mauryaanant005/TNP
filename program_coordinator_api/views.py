@@ -722,6 +722,7 @@ class CreateAttendanceRecord(APIView):
                                         semester=data.get("semester"),
                                         session=session_name,
                                         present=present_val,
+                                        late="Not Late",
                                         timestamp=now
                                     )
                                 )

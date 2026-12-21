@@ -317,134 +317,224 @@ function Session() {
   };
 
   return (
-    <Box sx={{ p: { xs: 3, md: 5 }, backgroundColor: "white", borderRadius: "12px", boxShadow: "0px 4px 20px rgba(0,0,0,0.05)", mb: 4 }}>
-      <Typography variant="h4" fontWeight="bold" gutterBottom sx={{ color: "#222", mb: 3 }}>
-        Generate Session Table
-      </Typography>
-
-      <Box sx={{ mb: 3, display: "flex", alignItems: "center" }}>
-        <Button variant="outlined" component="label" sx={{ px: 3, py: 1 }}>
-          Upload File
-          <input
-            type="file"
-            hidden
-            onChange={handleFileUpload}
-            accept=".csv,.xlsx,.xls"
-          />
-        </Button>
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      <Box sx={{ borderBottom: "1px solid #e4e4e7", pb: 2 }}>
+        <Typography variant="h6" sx={{ fontWeight: 600, color: "#18181b" }}>
+          Session Creation
+        </Typography>
+        <Typography variant="body2" sx={{ color: "#71717a", mt: 0.25 }}>
+          Upload a student sheet and configure session dates to initialize attendance.
+        </Typography>
       </Box>
 
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
-        <FormControl fullWidth>
-          <InputLabel>Choose a Year</InputLabel>
-          <Select
-            value={formData.year}
-            onChange={(e) => setFormData({ ...formData, year: e.target.value })}
-            label="Choose a Year"
+      <Box
+        sx={{
+          p: 2.5,
+          borderRadius: "8px",
+          border: "1px solid #e4e4e7",
+          bgcolor: "#ffffff",
+          display: "flex",
+          flexDirection: "column",
+          gap: 2.5,
+        }}
+      >
+        <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
+          <Button
+            variant="outlined"
+            component="label"
+            size="small"
+            sx={{
+              textTransform: "none",
+              borderColor: "#d4d4d8",
+              color: "#18181b",
+              fontWeight: 500,
+              px: 2.5,
+              py: 0.85,
+              "&:hover": { bgcolor: "#f4f4f5", borderColor: "#a1a1aa" },
+            }}
           >
-            <MenuItem value="fe">First Year</MenuItem>
-            <MenuItem value="se">Second Year</MenuItem>
-            <MenuItem value="te">Third Year</MenuItem>
-            <MenuItem value="be">Final Year</MenuItem>
-          </Select>
-        </FormControl>
-
-        <FormControl fullWidth>
-          <InputLabel>Choose a Phase</InputLabel>
-          <Select
-            value={formData.phase}
-            onChange={(e) =>
-              setFormData({ ...formData, phase: e.target.value })
-            }
-            label="Choose a Phase"
-          >
-            <MenuItem value="Phase 1">Phase I</MenuItem>
-            <MenuItem value="Phase 2">Phase II</MenuItem>
-            <MenuItem value="Phase 3">Phase III</MenuItem>
-            <MenuItem value="Not Applicable">Not Applicable</MenuItem>
-          </Select>
-        </FormControl>
-
-        <FormControl fullWidth>
-          <InputLabel>Choose a Semester</InputLabel>
-          <Select
-            value={formData.semester}
-            onChange={(e) =>
-              setFormData({ ...formData, semester: e.target.value })
-            }
-            label="Choose a Semester"
-          >
-            {SEM_OPTIONS.map((sem) => (
-              <MenuItem key={sem} value={sem}>{sem}</MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-
-        <TextField
-          label="Number of Days"
-          type="number"
-          fullWidth
-          value={formData.numDays}
-          onChange={(e) =>
-            setFormData({
-              ...formData,
-              numDays: Math.max(Number(e.target.value), 1),
-            })
-          }
-        />
-
-        <TextField
-          label="Number of Sessions"
-          type="number"
-          fullWidth
-          value={formData.numSessions}
-          onChange={(e) =>
-            setFormData({
-              ...formData,
-              numSessions: Math.max(Number(e.target.value), 1),
-            })
-          }
-        />
-
-        <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-          <Button variant="outlined" onClick={generateDateInputs} sx={{ px: 3, py: 1 }}>
-            Generate Date Inputs
+            Upload Student Sheet (.csv / .xlsx)
+            <input
+              type="file"
+              hidden
+              onChange={handleFileUpload}
+              accept=".csv,.xlsx,.xls"
+            />
           </Button>
+          {formData.tableData.length > 0 && (
+            <Typography variant="body2" sx={{ color: "#15803d", fontWeight: 500 }}>
+              {formData.tableData.length} students loaded
+            </Typography>
+          )}
+        </Box>
+
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", md: "repeat(3, 1fr)" },
+            gap: 2,
+          }}
+        >
+          <FormControl fullWidth size="small">
+            <InputLabel>Year</InputLabel>
+            <Select
+              value={formData.year}
+              onChange={(e) => setFormData({ ...formData, year: e.target.value })}
+              label="Year"
+            >
+              <MenuItem value="fe">First Year</MenuItem>
+              <MenuItem value="se">Second Year</MenuItem>
+              <MenuItem value="te">Third Year</MenuItem>
+              <MenuItem value="be">Final Year</MenuItem>
+            </Select>
+          </FormControl>
+
+          <FormControl fullWidth size="small">
+            <InputLabel>Phase</InputLabel>
+            <Select
+              value={formData.phase}
+              onChange={(e) =>
+                setFormData({ ...formData, phase: e.target.value })
+              }
+              label="Phase"
+            >
+              <MenuItem value="Phase 1">Phase I</MenuItem>
+              <MenuItem value="Phase 2">Phase II</MenuItem>
+              <MenuItem value="Phase 3">Phase III</MenuItem>
+              <MenuItem value="Not Applicable">Not Applicable</MenuItem>
+            </Select>
+          </FormControl>
+
+          <FormControl fullWidth size="small">
+            <InputLabel>Semester</InputLabel>
+            <Select
+              value={formData.semester}
+              onChange={(e) =>
+                setFormData({ ...formData, semester: e.target.value })
+              }
+              label="Semester"
+            >
+              {SEM_OPTIONS.map((sem) => (
+                <MenuItem key={sem} value={sem}>{sem}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+
+          <TextField
+            label="Number of Days"
+            type="number"
+            size="small"
+            fullWidth
+            value={formData.numDays}
+            onChange={(e) =>
+              setFormData({
+                ...formData,
+                numDays: Math.max(Number(e.target.value), 1),
+              })
+            }
+          />
+
+          <TextField
+            label="Sessions per Day"
+            type="number"
+            size="small"
+            fullWidth
+            value={formData.numSessions}
+            onChange={(e) =>
+              setFormData({
+                ...formData,
+                numSessions: Math.max(Number(e.target.value), 1),
+              })
+            }
+          />
+
+          <Box sx={{ display: "flex", alignItems: "center" }}>
+            <Button
+              variant="outlined"
+              fullWidth
+              onClick={generateDateInputs}
+              sx={{
+                textTransform: "none",
+                borderColor: "#d4d4d8",
+                color: "#18181b",
+                fontWeight: 500,
+                height: "40px",
+                "&:hover": { bgcolor: "#f4f4f5", borderColor: "#a1a1aa" },
+              }}
+            >
+              Generate Date Inputs
+            </Button>
+          </Box>
         </Box>
       </Box>
 
       {formData.dates.length > 0 && (
-        <Box sx={{ mb: 3, display: "flex", flexDirection: "column", gap: 2 }}>
-          {formData.dates.map((date, index) => (
-            <Box key={index} sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-              <Typography sx={{ minWidth: "60px", fontWeight: "medium" }}>Day {index + 1}</Typography>
+        <Box
+          sx={{
+            p: 2.5,
+            borderRadius: "8px",
+            border: "1px solid #e4e4e7",
+            bgcolor: "#ffffff",
+            display: "flex",
+            flexDirection: "column",
+            gap: 2,
+          }}
+        >
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", md: "repeat(3, 1fr)" },
+              gap: 2,
+            }}
+          >
+            {formData.dates.map((date, index) => (
               <TextField
-                label="Date"
+                key={index}
+                label={`Day ${index + 1} Date`}
                 type="date"
+                size="small"
                 fullWidth
                 InputLabelProps={{ shrink: true }}
                 value={date.date}
                 onChange={(e) => handleDateChange(index, e.target.value)}
               />
-            </Box>
-          ))}
-          
-          <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 1 }}>
-            <Button variant="contained" color="primary" onClick={generateTable} sx={{ px: 4, py: 1 }}>
-              Generate Table
+            ))}
+          </Box>
+
+          <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
+            <Button
+              variant="contained"
+              onClick={generateTable}
+              sx={{
+                textTransform: "none",
+                bgcolor: "#153f74",
+                boxShadow: "none",
+                fontWeight: 500,
+                px: 3,
+                "&:hover": { bgcolor: "#10325d", boxShadow: "none" },
+              }}
+            >
+              Generate Preview Table
             </Button>
           </Box>
         </Box>
       )}
 
       {formData.tableData.length > 0 && (
-        <Box sx={{ width: "100%", overflow: "auto" }}>
-          <Table>
-            <TableHead>
+        <Box
+          sx={{
+            width: "100%",
+            overflow: "auto",
+            border: "1px solid #e4e4e7",
+            borderRadius: "8px",
+            bgcolor: "#ffffff",
+          }}
+        >
+          <Table size="small">
+            <TableHead sx={{ bgcolor: "#fafafa" }}>
               <TableRow>
                 {["Program", "Name", "Year", "UID", "Batch", "Phase"]
                   .concat(
-                    // Format headers as Date - Session X
                     formData.dates
                       .map((date) =>
                         Array.from(
@@ -453,10 +543,15 @@ function Session() {
                             `${date.date} - Session ${sessionIndex + 1}`
                         )
                       )
-                      .flat() // Flatten the array to get a flat list of headers
+                      .flat()
                   )
                   .map((header, index) => (
-                    <TableCell key={index}>{header}</TableCell>
+                    <TableCell
+                      key={index}
+                      sx={{ fontWeight: 600, color: "#3f3f46", whiteSpace: "nowrap" }}
+                    >
+                      {header}
+                    </TableCell>
                   ))}
               </TableRow>
             </TableHead>
@@ -465,8 +560,8 @@ function Session() {
                 <TableRow key={rowIndex}>
                   <TableCell>{formData.programName}</TableCell>
                   <TableCell>{row.fileData[1]}</TableCell>
-                  <TableCell>{formData.year}</TableCell>
-                  <TableCell>{row.fileData[0]}</TableCell>
+                  <TableCell sx={{ textTransform: "uppercase" }}>{formData.year}</TableCell>
+                  <TableCell sx={{ fontFamily: "monospace", fontSize: "12px" }}>{row.fileData[0]}</TableCell>
                   <TableCell>{row.batch}</TableCell>
                   <TableCell>{formData.phase}</TableCell>
                   {row.sessions.map((sessionsForDay, dayIndex) =>
@@ -505,19 +600,27 @@ function Session() {
       )}
 
       {errorMessage && (
-        <Alert severity="error" sx={{ mt: 2 }}>
+        <Alert severity="error">
           {errorMessage}
         </Alert>
       )}
 
-      <Box sx={{ mt: 2 }}>
+      <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
         <Button
           variant="contained"
-          color="primary"
           onClick={sendDataToApi}
           disabled={isLoading}
+          sx={{
+            textTransform: "none",
+            bgcolor: "#153f74",
+            boxShadow: "none",
+            fontWeight: 500,
+            px: 3.5,
+            py: 1,
+            "&:hover": { bgcolor: "#10325d", boxShadow: "none" },
+          }}
         >
-          {isLoading ? <CircularProgress size={24} /> : "Send Data to API"}
+          {isLoading ? <CircularProgress size={20} color="inherit" /> : "Create Session Record"}
         </Button>
       </Box>
     </Box>

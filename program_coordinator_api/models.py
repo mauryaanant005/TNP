@@ -6,7 +6,7 @@ from student.models import SEM_OPTIONS,Student
 # Model to store attendance data for a student
 class AttendanceData(models.Model):
     batch = models.CharField(max_length=100)
-    late = models.CharField(max_length=100, default="Late")
+    late = models.CharField(max_length=100, default="Not Late")
     name = models.CharField(max_length=100)
     present = models.CharField(max_length=100, default="Present")
     program_name = models.CharField(max_length=100)

@@ -111,8 +111,24 @@ def get_department_choices():
 
 def get_program_choices():
     choices = [("", "---------")]
+    seen = set()
     for code, label in PROGRAM_OPTIONS:
-        choices.append((code, label))
+        if code and code not in seen:
+            choices.append((code, label))
+            seen.add(code)
+    try:
+        existing_progs = list(
+            FacultyResponsibility.objects.exclude(program__isnull=True)
+            .exclude(program="")
+            .values_list("program", flat=True)
+            .distinct()
+        )
+        for p in sorted(existing_progs):
+            if p and p not in seen:
+                choices.append((p, p))
+                seen.add(p)
+    except Exception:
+        pass
     return choices
 
 
@@ -370,14 +386,25 @@ class FacultyStaffUserChangeForm(UserChangeForm):
         self.fields["program"].choices = get_program_choices()
         self.fields["role"].choices = NON_STUDENT_ROLES
         if self.instance and self.instance.pk:
-            resp = FacultyResponsibility.objects.filter(user=self.instance).first()
-            if resp:
-                if resp.department:
-                    self.fields["department"].initial = resp.department
-                if resp.designation:
-                    self.fields["designation"].initial = resp.designation
-                if resp.program:
-                    self.fields["program"].initial = resp.program
+            resps = list(FacultyResponsibility.objects.filter(user=self.instance).order_by("id"))
+            primary_desig = next((r.designation for r in resps if r.designation), "")
+            primary_dept = next((r.department for r in resps if r.department), "")
+            primary_prog = next((r.program for r in resps if r.program), "")
+            if primary_desig:
+                self.initial["designation"] = primary_desig
+                self.fields["designation"].initial = primary_desig
+                if primary_desig not in dict(self.fields["designation"].choices):
+                    self.fields["designation"].choices.append((primary_desig, primary_desig))
+            if primary_dept:
+                self.initial["department"] = primary_dept
+                self.fields["department"].initial = primary_dept
+                if primary_dept not in dict(self.fields["department"].choices):
+                    self.fields["department"].choices.append((primary_dept, primary_dept))
+            if primary_prog:
+                self.initial["program"] = primary_prog
+                self.fields["program"].initial = primary_prog
+                if primary_prog not in dict(self.fields["program"].choices):
+                    self.fields["program"].choices.append((primary_prog, primary_prog))
 
     def clean_role(self):
         role = self.cleaned_data.get("role")
@@ -391,41 +418,104 @@ class FacultyStaffUserChangeForm(UserChangeForm):
     def clean_password(self):
         return self.initial["password"]
 
+    @staticmethod
+    def _sync_primary_responsibility(user, desig, dept, prog):
+        """Ensure `user` has a primary FacultyResponsibility matching the dropdowns
+        while preserving any additional multi-program / multi-hat rows."""
+        if not (desig or dept or prog):
+            return
+
+        existing = list(FacultyResponsibility.objects.filter(user=user).order_by("id"))
+        if any(
+            (not dept or r.department == dept)
+            and (not desig or r.designation == desig)
+            and (not prog or r.program == prog)
+            for r in existing
+        ):
+            return
+
+        # Reuse completely blank rows left behind by old forms
+        for r in existing:
+            if not r.department and not r.designation and not r.program:
+                r.department = dept
+                r.designation = desig
+                r.program = prog
+                r.save()
+                return
+
+        if existing:
+            first = existing[0]
+            if desig is not None:
+                first.designation = desig
+            if dept is not None:
+                first.department = dept
+            if prog is not None:
+                first.program = prog
+            first.save()
+        else:
+            FacultyResponsibility.objects.create(
+                user=user,
+                designation=desig,
+                department=dept,
+                program=prog,
+            )
+
     def save(self, commit=True):
         with transaction.atomic():
             user = super().save(commit=commit)
-            dept = (self.cleaned_data.get("department") or "").strip() or None
-            desig = (self.cleaned_data.get("designation") or "").strip() or None
-            prog = (self.cleaned_data.get("program") or "").strip() or None
-
-            resp = FacultyResponsibility.objects.filter(user=user).first()
-            if dept or prog or desig:
-                if resp:
-                    resp.department = dept
-                    resp.designation = desig
-                    resp.program = prog
-                    resp.save()
-                else:
-                    FacultyResponsibility.objects.create(
-                        user=user,
-                        department=dept,
-                        designation=desig,
-                        program=prog,
-                    )
-            elif resp and not dept and not prog and not desig:
-                resp.department = None
-                resp.designation = None
-                resp.program = None
-                resp.save()
+            if commit:
+                dept = (self.cleaned_data.get("department") or "").strip() or None
+                desig = (self.cleaned_data.get("designation") or "").strip() or None
+                prog = (self.cleaned_data.get("program") or "").strip() or None
+                self._sync_primary_responsibility(user, desig, dept, prog)
             return user
+
+
+class FacultyResponsibilityInlineForm(forms.ModelForm):
+    designation = forms.ChoiceField(
+        required=False,
+        widget=UnfoldAdminSelectWidget(),
+    )
+    department = forms.ChoiceField(
+        required=False,
+        widget=UnfoldAdminSelectWidget(),
+    )
+    program = forms.ChoiceField(
+        required=False,
+        widget=UnfoldAdminSelectWidget(),
+    )
+
+    class Meta:
+        model = FacultyResponsibility
+        fields = ("designation", "department", "program")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["designation"].choices = get_designation_choices()
+        self.fields["department"].choices = get_department_choices()
+        self.fields["program"].choices = get_program_choices()
+        if self.instance and self.instance.pk:
+            for field in ("designation", "department", "program"):
+                val = getattr(self.instance, field, None)
+                if val:
+                    if val not in dict(self.fields[field].choices):
+                        self.fields[field].choices.append((val, val))
+                    self.initial[field] = val
+
+    def clean(self):
+        cleaned = super().clean()
+        for field in ("designation", "department", "program"):
+            cleaned[field] = (cleaned.get(field) or "").strip() or None
+        return cleaned
 
 
 class FacultyResponsibilityInline(TabularInline):
     model = FacultyResponsibility
-    extra = 0
+    form = FacultyResponsibilityInlineForm
+    extra = 1
     fields = ("designation", "department", "program")
     verbose_name = "Assigned Responsibility"
-    verbose_name_plural = "All Assigned Responsibilities (Multi-hat)"
+    verbose_name_plural = "All Assigned Responsibilities (Multi-hat / Multiple Programs)"
 
 
 @register(FacultyStaffUser)
@@ -506,6 +596,17 @@ class FacultyStaffUserAdmin(BaseUserAdmin, ModelAdmin):
             },
         ),
     )
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        if not change or not isinstance(form, FacultyStaffUserChangeForm):
+            return
+        dept = (form.cleaned_data.get("department") or "").strip() or None
+        desig = (form.cleaned_data.get("designation") or "").strip() or None
+        prog = (form.cleaned_data.get("program") or "").strip() or None
+        FacultyStaffUserChangeForm._sync_primary_responsibility(
+            form.instance, desig, dept, prog
+        )
 
     def get_queryset(self, request):
         return (

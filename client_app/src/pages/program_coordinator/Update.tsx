@@ -1,382 +1,335 @@
+import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { useState, useEffect } from "react";
+import { getCookie } from "@/utils";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import {
-  Button,
-  TextField,
-  Box,
-  Typography,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  CircularProgress,
-  Select,
-  MenuItem,
-  FormControl,
-  InputLabel,
-  Pagination,
-  Grid,
-} from "@mui/material";
+} from "@/components/ui/table";
+import toast from "react-hot-toast";
 
-// Mock getCookie function - replace with your actual implementation
-const getCookie = (name: string) => {
-  const value = `; ${document.cookie}`;
-  const parts = value.split(`; ${name}=`);
-  if (parts.length === 2) return parts.pop()?.split(';').shift();
-  return '';
-};
+interface AttendanceRecord {
+  uid: string | number;
+  name: string;
+  batch: string;
+  session: string;
+  present: string;
+  late?: string;
+}
 
 const Update = () => {
-  interface AttendanceRecord {
-    uid: number;
-    name: string;
-    batch: string;
-    session: string;
-    present: string;
-  }
-
   const [attendanceData, setAttendanceData] = useState<AttendanceRecord[]>([]);
-  const [filteredData, setFilteredData] = useState<AttendanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-
-  // Filter states
   const [selectedSession, setSelectedSession] = useState<string>("all");
   const [selectedBranch, setSelectedBranch] = useState<string>("all");
-
-  // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
-  const [rowsPerPage] = useState(10);
+  const [updatingKey, setUpdatingKey] = useState<string | null>(null);
+  const rowsPerPage = 25;
 
-  interface LastUpdate {
-    uid: number;
-    session: string;
-    newStatus: string;
-  }
-  const [lastUpdate, setLastUpdate] = useState<LastUpdate | null>(null);
-
-  // Extract unique sessions and branches for filters
-  const uniqueSessions = Array.from(new Set(attendanceData.map(record => record.session))).sort();
-  const uniqueBranches = Array.from(new Set(attendanceData.map(record => record.batch))).sort();
-
-  // Fetch attendance data from the API
   useEffect(() => {
-    apiFetch("/api/program_coordinator/attendance/attendance_data/")
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error(`HTTP error! Status: ${response.status}`);
-        }
-        return response.json();
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    apiFetch("/api/program_coordinator/attendance/attendance_data/", {
+      credentials: "include",
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+        return res.json();
       })
       .then((data) => {
-        setAttendanceData(data);
-        setFilteredData(data);
-        setLoading(false);
+        if (!cancelled) setAttendanceData(Array.isArray(data) ? data : []);
       })
-      .catch((error) => {
-        console.error("Error fetching attendance data:", error);
-        setError(error.message);
-        setLoading(false);
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(
+            err instanceof Error ? err.message : "Failed to load attendance records."
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // Apply all filters
+  const uniqueSessions = useMemo(
+    () =>
+      Array.from(
+        new Set(attendanceData.map((r) => r.session).filter(Boolean))
+      ).sort(),
+    [attendanceData]
+  );
+
+  const uniqueBranches = useMemo(
+    () =>
+      Array.from(
+        new Set(attendanceData.map((r) => r.batch).filter(Boolean))
+      ).sort(),
+    [attendanceData]
+  );
+
+  const filteredData = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return attendanceData
+      .filter((r) => selectedSession === "all" || r.session === selectedSession)
+      .filter((r) => selectedBranch === "all" || r.batch === selectedBranch)
+      .filter((r) => {
+        if (!q) return true;
+        return (
+          String(r.uid).toLowerCase().includes(q) ||
+          String(r.name || "").toLowerCase().includes(q) ||
+          String(r.batch || "").toLowerCase().includes(q) ||
+          String(r.present || "").toLowerCase().includes(q)
+        );
+      });
+  }, [attendanceData, selectedSession, selectedBranch, searchQuery]);
+
   useEffect(() => {
-    let filtered = attendanceData;
+    setCurrentPage(1);
+  }, [searchQuery, selectedSession, selectedBranch]);
 
-    // Apply search filter
-    if (searchQuery) {
-      filtered = filtered.filter(
-        (record) =>
-          record.uid.toString().toLowerCase().includes(searchQuery.toLowerCase()) ||
-          record.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          record.batch.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          record.present.toString().toLowerCase().includes(searchQuery.toLowerCase())
-      );
-    }
-
-    // Apply session filter
-    if (selectedSession !== "all") {
-      filtered = filtered.filter(record => record.session === selectedSession);
-    }
-
-    // Apply branch filter
-    if (selectedBranch !== "all") {
-      filtered = filtered.filter(record => record.batch === selectedBranch);
-    }
-
-    setFilteredData(filtered);
-    setCurrentPage(1); // Reset to first page when filters change
-  }, [searchQuery, selectedSession, selectedBranch, attendanceData]);
-
-  // Handle search input
-  const handleSearch = (e: any) => {
-    setSearchQuery(e.target.value);
-  };
-
-  // Handle pagination
-  const handlePageChange = (_event: any, value: number) => {
-    setCurrentPage(value);
-  };
-
-  // Calculate pagination
-  const totalPages = Math.ceil(filteredData.length / rowsPerPage);
+  const totalPages = Math.max(1, Math.ceil(filteredData.length / rowsPerPage));
   const startIndex = (currentPage - 1) * rowsPerPage;
-  const endIndex = startIndex + rowsPerPage;
-  const paginatedData = filteredData.slice(startIndex, endIndex);
+  const paginatedData = filteredData.slice(startIndex, startIndex + rowsPerPage);
 
-  // Handle attendance update
-  const handleUpdate = (
-    uid: number,
+  const handleUpdate = async (
+    uid: string | number,
     session: string,
     currentStatus: string
   ) => {
     const newStatus = currentStatus === "Present" ? "Absent" : "Present";
-
-    // Update data in the backend
-    apiFetch("/api/program_coordinator/update-attendance/attendance_data/", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-CSRFToken": getCookie("csrftoken") || "",
-      },
-      body: JSON.stringify({
-        uid,
-        session,
-        new_status: newStatus,
-      }),
-      credentials: "include",
-    })
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error(`HTTP error! Status: ${response.status}`);
+    const key = `${uid}__${session}`;
+    setUpdatingKey(key);
+    try {
+      const res = await apiFetch(
+        "/api/program_coordinator/update-attendance/attendance_data/",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCookie("csrftoken") || "",
+          },
+          body: JSON.stringify({ uid, session, new_status: newStatus }),
+          credentials: "include",
         }
-        return response.json();
-      })
-      .then(() => {
-        // Update the local state
-        const updatedData = attendanceData.map((record) =>
-          record.uid === uid && record.session === session
-            ? { ...record, present: newStatus }
-            : record
-        );
-
-        setAttendanceData(updatedData);
-
-        // Track the last update
-        setLastUpdate({ uid, session, newStatus });
-
-        // Show alert with updated information
-        alert(
-          `Attendance Updated Successfully!\nUID: ${uid}\nSession: ${session}\nNew Status: ${newStatus}`
-        );
-      })
-      .catch((error) => {
-        console.error("Error updating attendance:", error);
-      });
+      );
+      if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+      setAttendanceData((prev) =>
+        prev.map((r) =>
+          r.uid === uid && r.session === session
+            ? { ...r, present: newStatus }
+            : r
+        )
+      );
+      toast.success(`Marked ${uid} as ${newStatus}.`);
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to update attendance."
+      );
+    } finally {
+      setUpdatingKey(null);
+    }
   };
 
   return (
-    <Box
-      sx={{
-        padding: 4,
-        backgroundColor: "white",
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        borderRadius: "20px",
-        boxShadow: 3,
-        margin: "auto",
-        maxWidth: 1200,
-      }}
-    >
-      <Typography
-        variant="h4"
-        sx={{ textAlign: "center", marginBottom: 3, color: "primary.main" }}
-      >
-        Update Attendance
-      </Typography>
-      <Typography variant="body1" align="center" color="textSecondary" sx={{ marginBottom: 3 }}>
-        View and manage attendance records below
-      </Typography>
+    <div className="space-y-5">
+      <div className="border-b border-zinc-200 pb-3">
+        <h1 className="text-xl font-semibold text-zinc-900">
+          Attendance Grievance
+        </h1>
+        <p className="text-sm text-zinc-500 mt-0.5">
+          Search session attendance records and correct a student&apos;s Present / Absent status.
+        </p>
+      </div>
 
-      {/* Filters Section */}
-      <Grid container spacing={2} sx={{ width: "100%", marginBottom: 3 }}>
-        <Grid item xs={12} md={4}>
-          <TextField
-            label="Search by UID, Name, Branch, or Attendance"
-            variant="outlined"
+      {/* Filters */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 rounded-lg border border-zinc-200 bg-white p-4">
+        <div className="space-y-1">
+          <label className="text-xs font-medium text-zinc-600">Search</label>
+          <Input
+            placeholder="UID, name, branch, or status..."
             value={searchQuery}
-            onChange={handleSearch}
-            fullWidth
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="h-9 border-zinc-200 text-sm"
           />
-        </Grid>
-        <Grid item xs={12} md={4}>
-          <FormControl fullWidth>
-            <InputLabel>Filter by Session</InputLabel>
-            <Select
-              value={selectedSession}
-              label="Filter by Session"
-              onChange={(e) => setSelectedSession(e.target.value)}
-            >
-              <MenuItem value="all">All Sessions</MenuItem>
+        </div>
+        <div className="space-y-1">
+          <label className="text-xs font-medium text-zinc-600">Session</label>
+          <Select value={selectedSession} onValueChange={setSelectedSession}>
+            <SelectTrigger className="h-9 border-zinc-200 text-sm">
+              <SelectValue placeholder="All Sessions" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Sessions</SelectItem>
               {uniqueSessions.map((session) => (
-                <MenuItem key={session} value={session}>
+                <SelectItem key={session} value={session}>
                   {session}
-                </MenuItem>
+                </SelectItem>
               ))}
-            </Select>
-          </FormControl>
-        </Grid>
-        <Grid item xs={12} md={4}>
-          <FormControl fullWidth>
-            <InputLabel>Filter by Branch</InputLabel>
-            <Select
-              value={selectedBranch}
-              label="Filter by Branch"
-              onChange={(e) => setSelectedBranch(e.target.value)}
-            >
-              <MenuItem value="all">All Branches</MenuItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <label className="text-xs font-medium text-zinc-600">Branch / Batch</label>
+          <Select value={selectedBranch} onValueChange={setSelectedBranch}>
+            <SelectTrigger className="h-9 border-zinc-200 text-sm">
+              <SelectValue placeholder="All Branches" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Branches</SelectItem>
               {uniqueBranches.map((branch) => (
-                <MenuItem key={branch} value={branch}>
+                <SelectItem key={branch} value={branch}>
                   {branch}
-                </MenuItem>
+                </SelectItem>
               ))}
-            </Select>
-          </FormControl>
-        </Grid>
-      </Grid>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
 
-      {/* Results Count */}
-      <Typography variant="body2" color="textSecondary" sx={{ marginBottom: 2, alignSelf: "flex-start" }}>
-        Showing {startIndex + 1}-{Math.min(endIndex, filteredData.length)} of {filteredData.length} records
-      </Typography>
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
 
-      {loading ? (
-        <Box sx={{ display: "flex", justifyContent: "center", marginTop: 4 }}>
-          <CircularProgress />
-        </Box>
-      ) : error ? (
-        <Typography sx={{ color: "error.main" }} variant="body1">
-          Error: {error}
-        </Typography>
-      ) : filteredData.length > 0 ? (
-        <>
-          <TableContainer>
-            <Table
-              sx={{
-                marginBottom: 3,
-                border: "1px solid black",
-              }}
-            >
-              <TableHead>
-                <TableRow sx={{ backgroundColor: "#153f74" }}>
-                  <TableCell sx={{ border: "1px solid black", fontWeight: "bold" }}>UID</TableCell>
-                  <TableCell sx={{ border: "1px solid black", fontWeight: "bold" }}>Name</TableCell>
-                  <TableCell sx={{ border: "1px solid black", fontWeight: "bold" }}>
-                    Branch
-                  </TableCell>
-                  <TableCell sx={{ border: "1px solid black", fontWeight: "bold" }}>
-                    Session
-                  </TableCell>
-                  <TableCell sx={{ border: "1px solid black", fontWeight: "bold" }}>
-                    Attendance
-                  </TableCell>
-                  <TableCell sx={{ border: "1px solid black", fontWeight: "bold" }}>
-                    Actions
-                  </TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {paginatedData.map((record, index) => (
+      {/* Table */}
+      <div className="rounded-lg border border-zinc-200 bg-white overflow-x-auto">
+        {loading ? (
+          <div className="py-12 text-center text-sm text-zinc-500">
+            Loading attendance records...
+          </div>
+        ) : paginatedData.length === 0 ? (
+          <div className="py-12 text-center text-sm text-zinc-500">
+            No records match the selected filters.
+          </div>
+        ) : (
+          <Table>
+            <TableHeader className="bg-zinc-50">
+              <TableRow className="border-b border-zinc-200">
+                <TableHead className="font-semibold text-zinc-700">UID</TableHead>
+                <TableHead className="font-semibold text-zinc-700">Name</TableHead>
+                <TableHead className="font-semibold text-zinc-700">Batch</TableHead>
+                <TableHead className="font-semibold text-zinc-700">Session</TableHead>
+                <TableHead className="font-semibold text-zinc-700">Status</TableHead>
+                <TableHead className="font-semibold text-zinc-700 text-right">
+                  Action
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {paginatedData.map((record, idx) => {
+                const isPresent = record.present === "Present";
+                const rowKey = `${record.uid}__${record.session}`;
+                return (
                   <TableRow
-                    key={index}
-                    sx={{
-                      "&:hover": {
-                        backgroundColor: "#e3f2fd",
-                      },
-                    }}
+                    key={`${rowKey}_${idx}`}
+                    className="border-b border-zinc-100 last:border-b-0"
                   >
-                    <TableCell sx={{ border: "1px solid black" }}>
+                    <TableCell className="font-mono text-xs text-zinc-700 whitespace-nowrap">
                       {record.uid}
                     </TableCell>
-                    <TableCell sx={{ border: "1px solid black" }}>
+                    <TableCell className="font-medium text-zinc-900">
                       {record.name}
                     </TableCell>
-                    <TableCell sx={{ border: "1px solid black" }}>
-                      {record.batch}
-                    </TableCell>
-                    <TableCell sx={{ border: "1px solid black" }}>
+                    <TableCell className="text-zinc-700">{record.batch}</TableCell>
+                    <TableCell className="text-zinc-600 whitespace-nowrap">
                       {record.session}
                     </TableCell>
-                    <TableCell sx={{ border: "1px solid black" }}>
-                      {record.present}
-                    </TableCell>
-                    <TableCell sx={{ border: "1px solid black" }}>
-                      <Button
-                        variant="contained"
-                        onClick={() =>
-                          handleUpdate(
-                            record.uid,
-                            record.session,
-                            record.present
-                          )
+                    <TableCell>
+                      <Badge
+                        variant="outline"
+                        className={
+                          isPresent
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-red-50 text-red-700 border-red-200"
                         }
-                        sx={{
-                          backgroundColor: "success.main",
-                          color: "white",
-                          "&:hover": {
-                            backgroundColor: "success.dark",
-                          },
-                        }}
                       >
-                        Update
+                        {isPresent && record.late === "Late"
+                          ? "Present (Late)"
+                          : record.present}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={updatingKey === rowKey}
+                        onClick={() =>
+                          handleUpdate(record.uid, record.session, record.present)
+                        }
+                        className="h-8 text-xs border-zinc-200 text-zinc-800 hover:bg-zinc-50"
+                      >
+                        {updatingKey === rowKey
+                          ? "Updating..."
+                          : isPresent
+                          ? "Mark Absent"
+                          : "Mark Present"}
                       </Button>
                     </TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </div>
 
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <Box sx={{ display: "flex", justifyContent: "center", marginTop: 3, marginBottom: 3 }}>
-              <Pagination
-                count={totalPages}
-                page={currentPage}
-                onChange={handlePageChange}
-                color="primary"
-                size="large"
-                showFirstButton
-                showLastButton
-              />
-            </Box>
-          )}
-
-          {/* Display last update */}
-          {lastUpdate && (
-            <Box
-              sx={{ marginTop: 2, padding: 2, backgroundColor: "info.light", borderRadius: 2, width: "100%" }}
+      {/* Pagination */}
+      {filteredData.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600">
+          <span>
+            Showing {startIndex + 1}–
+            {Math.min(startIndex + rowsPerPage, filteredData.length)} of{" "}
+            {filteredData.length} records
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={currentPage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              className="h-8 px-2.5 text-xs border-zinc-200"
             >
-              <Typography variant="body1">
-                <strong>Last Update:</strong> UID: {lastUpdate.uid}, Session:{" "}
-                {lastUpdate.session}, New Status: {lastUpdate.newStatus}
-              </Typography>
-            </Box>
-          )}
-        </>
-      ) : (
-        <Typography variant="body1" align="center">
-          No attendance records found matching the filters.
-        </Typography>
+              Previous
+            </Button>
+            <span className="px-1.5 font-medium text-zinc-800">
+              Page {currentPage} / {totalPages}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={currentPage >= totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              className="h-8 px-2.5 text-xs border-zinc-200"
+            >
+              Next
+            </Button>
+          </div>
+        </div>
       )}
-    </Box>
+    </div>
   );
 };
 

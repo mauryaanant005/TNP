@@ -1,26 +1,24 @@
+import { useEffect, useMemo, useState } from "react";
+import * as XLSX from "xlsx";
 import { apiFetch } from "@/lib/api";
-import { useEffect, useState } from "react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import {
-  Button,
-  Typography,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  Paper,
-  Box,
-  Select,
-  MenuItem,
-  FormControl,
-  InputLabel,
-  CircularProgress,
-  Chip,
-  Card,
-  CardContent,
-} from "@mui/material";
-import * as XLSX from "xlsx";
+} from "@/components/ui/table";
 
 interface AttendanceData {
   session: string;
@@ -42,104 +40,149 @@ interface BatchSummary {
   totalAbsent: number;
   totalLate: number;
   averageAttendance: number;
-  [key: string]: any;
+  sessions: Record<string, { Present: number; Absent: number; Late: number }>;
+}
+
+interface PerformanceItem {
+  training_type: string;
+  semester: string;
+  total_marks: number;
+  average_marks: number;
+  categories: { category_name: string; marks: number }[];
+}
+
+interface StudentMarkRow {
+  uid: string;
+  name: string;
+  department: string;
+  batch: string;
+  performance_summary: PerformanceItem[];
 }
 
 const Attendance = () => {
-  const [rawData, setRawData] = useState<AttendanceData[]>([]);
-  const [branchConsolidatedData, setBranchConsolidatedData] = useState<BatchSummary[]>([]);
-  const [programs, setPrograms] = useState<string[]>([]);
-  const [batches, setBatches] = useState<string[]>([]);
-  const [selectedProgram, setSelectedProgram] = useState<string>("");
+  const [rawAttendance, setRawAttendance] = useState<AttendanceData[]>([]);
+  const [selectedProgram, setSelectedProgram] = useState<string>("ALL");
   const [selectedBatch, setSelectedBatch] = useState<string>("ALL");
-  const [sessionDates, setSessionDates] = useState<string[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loadingAtt, setLoadingAtt] = useState<boolean>(true);
+  const [attError, setAttError] = useState<string | null>(null);
+
+  // Marks tab state
+  const [markStudents, setMarkStudents] = useState<StudentMarkRow[]>([]);
+  const [loadingMarks, setLoadingMarks] = useState<boolean>(true);
+  const [marksError, setMarksError] = useState<string | null>(null);
+  const [selectedTrainingType, setSelectedTrainingType] = useState<string>("ALL");
+  const [selectedMarkBatch, setSelectedMarkBatch] = useState<string>("ALL");
 
   useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        const response = await apiFetch(
-          "/api/program_coordinator/attendance/attendance_data/"
-        );
-        if (!response.ok) throw new Error("Failed to fetch attendance data");
-        const data: AttendanceData[] = await response.json();
-        setRawData(data);
-
-        const uniquePrograms = Array.from(
-          new Set(data.map((item) => item.program_name).filter(Boolean))
-        );
-        const uniqueBatches = Array.from(
-          new Set(data.map((item) => item.batch).filter(Boolean))
-        );
-
-        setPrograms(uniquePrograms);
-        setBatches(uniqueBatches);
-
-        if (data.length > 0) {
-          const defaultProgram = uniquePrograms[0] || "";
-          setSelectedProgram(defaultProgram);
-          applyFilters(data, defaultProgram, "ALL");
+    let cancelled = false;
+    setLoadingAtt(true);
+    setAttError(null);
+    apiFetch("/api/program_coordinator/attendance/attendance_data/", {
+      credentials: "include",
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error("Failed to load attendance data.");
+        return res.json();
+      })
+      .then((data: AttendanceData[]) => {
+        if (cancelled) return;
+        const rows = Array.isArray(data) ? data : [];
+        setRawAttendance(rows);
+        const progs = Array.from(
+          new Set(rows.map((r) => r.program_name).filter(Boolean))
+        ).sort();
+        if (progs.length > 0) setSelectedProgram(progs[0]);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setAttError(
+            err instanceof Error ? err.message : "Failed to load attendance data."
+          );
         }
-      } catch (error) {
-        console.error("Error fetching attendance data:", error);
-      } finally {
-        setLoading(false);
-      }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingAtt(false);
+      });
+    return () => {
+      cancelled = true;
     };
-
-    fetchData();
   }, []);
 
-  const applyFilters = (
-    data: AttendanceData[],
-    programName: string,
-    batchName: string
-  ) => {
-    let filtered = data;
-    if (programName && programName !== "ALL") {
-      filtered = filtered.filter((item) => item.program_name === programName);
-    }
-    if (batchName && batchName !== "ALL") {
-      filtered = filtered.filter((item) => item.batch === batchName);
-    }
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingMarks(true);
+    setMarksError(null);
+    apiFetch("/api/program_coordinator/student-analytics/?page_size=200", {
+      credentials: "include",
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error("Failed to load training marks.");
+        return res.json();
+      })
+      .then((data) => {
+        if (cancelled) return;
+        const rows = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.results)
+          ? data.results
+          : [];
+        setMarkStudents(rows);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setMarksError(
+            err instanceof Error ? err.message : "Failed to load training marks."
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingMarks(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-    // Determine unique sessions for the selected program
-    const uniqueSessions = Array.from(
-      new Set(filtered.map((item) => item.session))
-    ).sort((a, b) => {
-      // Natural sort by session number if present
-      const aNum = parseInt(a.replace(/\D/g, "") || "0", 10);
-      const bNum = parseInt(b.replace(/\D/g, "") || "0", 10);
-      return aNum - bNum;
-    });
+  const programs = useMemo(
+    () =>
+      Array.from(
+        new Set(rawAttendance.map((r) => r.program_name).filter(Boolean))
+      ).sort(),
+    [rawAttendance]
+  );
 
-    setSessionDates(uniqueSessions);
-    const consolidated = consolidateAttendanceByBatch(filtered);
-    setBranchConsolidatedData(consolidated);
-  };
+  const batches = useMemo(
+    () =>
+      Array.from(
+        new Set(rawAttendance.map((r) => r.batch).filter(Boolean))
+      ).sort(),
+    [rawAttendance]
+  );
 
-  const handleProgramChange = (event: any) => {
-    const programName = event.target.value as string;
-    setSelectedProgram(programName);
-    applyFilters(rawData, programName, selectedBatch);
-  };
+  const filteredAttendance = useMemo(
+    () =>
+      rawAttendance
+        .filter(
+          (r) => selectedProgram === "ALL" || r.program_name === selectedProgram
+        )
+        .filter((r) => selectedBatch === "ALL" || r.batch === selectedBatch),
+    [rawAttendance, selectedProgram, selectedBatch]
+  );
 
-  const handleBatchChange = (event: any) => {
-    const batchName = event.target.value as string;
-    setSelectedBatch(batchName);
-    applyFilters(rawData, selectedProgram, batchName);
-  };
+  const sessionDates = useMemo(
+    () =>
+      Array.from(new Set(filteredAttendance.map((r) => r.session))).sort(
+        (a, b) => a.localeCompare(b, undefined, { numeric: true })
+      ),
+    [filteredAttendance]
+  );
 
-  const consolidateAttendanceByBatch = (
-    data: AttendanceData[]
-  ): BatchSummary[] => {
-    const batchMap: { [key: string]: BatchSummary } = {};
-
-    data.forEach((item) => {
+  const consolidated = useMemo<BatchSummary[]>(() => {
+    const map: Record<string, BatchSummary & { _uids: Set<string> }> = {};
+    filteredAttendance.forEach((item) => {
       const key = `${item.batch}__${item.program_name}__${item.year}`;
-      if (!batchMap[key]) {
-        batchMap[key] = {
+      if (!map[key]) {
+        map[key] = {
           batch: item.batch,
           program_name: item.program_name,
           year: item.year,
@@ -148,358 +191,476 @@ const Attendance = () => {
           totalAbsent: 0,
           totalLate: 0,
           averageAttendance: 0,
+          sessions: {},
+          _uids: new Set(),
         };
       }
-
-      const batchObj = batchMap[key];
-      if (!batchObj[item.session]) {
-        batchObj[item.session] = { Present: 0, Absent: 0, Late: 0 };
+      const b = map[key];
+      b._uids.add(item.uid);
+      if (!b.sessions[item.session]) {
+        b.sessions[item.session] = { Present: 0, Absent: 0, Late: 0 };
       }
-
-      if (item.present === "Present") {
-        batchObj[item.session].Present += 1;
-        batchObj.totalPresent += 1;
+      // Late is a remark on a Present student — never counted as Absent.
+      const isPresent = item.present === "Present";
+      if (isPresent) {
+        b.sessions[item.session].Present += 1;
+        b.totalPresent += 1;
+        if (item.late === "Late") {
+          b.sessions[item.session].Late += 1;
+          b.totalLate += 1;
+        }
       } else {
-        batchObj[item.session].Absent += 1;
-        batchObj.totalAbsent += 1;
-      }
-
-      if (item.late === "Late") {
-        batchObj[item.session].Late += 1;
-        batchObj.totalLate += 1;
+        b.sessions[item.session].Absent += 1;
+        b.totalAbsent += 1;
       }
     });
 
-    // Compute distinct student counts and percentage
-    return Object.values(batchMap).map((batchObj) => {
-      const distinctStudents = new Set(
-        data
-          .filter(
-            (d) =>
-              d.batch === batchObj.batch &&
-              d.program_name === batchObj.program_name
-          )
-          .map((d) => d.uid)
-      ).size;
-
-      batchObj.totalStudents = distinctStudents;
-      const totalSessionsAttempted = batchObj.totalPresent + batchObj.totalAbsent;
-      batchObj.averageAttendance =
-        totalSessionsAttempted > 0
-          ? Number(
-              ((batchObj.totalPresent / totalSessionsAttempted) * 100).toFixed(1)
-            )
-          : 0;
-
-      return batchObj;
+    return Object.values(map).map(({ _uids, ...b }) => {
+      const total = b.totalPresent + b.totalAbsent;
+      return {
+        ...b,
+        totalStudents: _uids.size,
+        averageAttendance:
+          total > 0 ? Number(((b.totalPresent / total) * 100).toFixed(1)) : 0,
+      };
     });
-  };
+  }, [filteredAttendance]);
 
-  const downloadExcel = () => {
-    if (branchConsolidatedData.length === 0) {
-      alert("No attendance records to export.");
-      return;
-    }
+  // Flatten student marks rows
+  const flatMarks = useMemo(() => {
+    const rows: {
+      uid: string;
+      name: string;
+      department: string;
+      batch: string;
+      training_type: string;
+      semester: string;
+      total_marks: number;
+      average_marks: number;
+      categories: { category_name: string; marks: number }[];
+    }[] = [];
+    markStudents.forEach((s) => {
+      (s.performance_summary || []).forEach((p) => {
+        rows.push({
+          uid: s.uid,
+          name: s.name === s.uid ? "—" : s.name,
+          department: s.department,
+          batch: s.batch,
+          training_type: p.training_type,
+          semester: p.semester,
+          total_marks: Number(p.total_marks || 0),
+          average_marks: Number(p.average_marks || 0),
+          categories: p.categories || [],
+        });
+      });
+    });
+    return rows;
+  }, [markStudents]);
 
-    const exportRows = branchConsolidatedData.map((item) => {
-      const row: any = {
+  const trainingTypes = useMemo(
+    () =>
+      Array.from(new Set(flatMarks.map((r) => r.training_type).filter(Boolean))).sort(),
+    [flatMarks]
+  );
+
+  const markBatches = useMemo(
+    () => Array.from(new Set(flatMarks.map((r) => r.batch).filter(Boolean))).sort(),
+    [flatMarks]
+  );
+
+  const filteredMarks = useMemo(
+    () =>
+      flatMarks
+        .filter(
+          (r) =>
+            selectedTrainingType === "ALL" ||
+            r.training_type === selectedTrainingType
+        )
+        .filter((r) => selectedMarkBatch === "ALL" || r.batch === selectedMarkBatch),
+    [flatMarks, selectedTrainingType, selectedMarkBatch]
+  );
+
+  const downloadAttendanceExcel = () => {
+    if (consolidated.length === 0) return;
+    const rows = consolidated.map((item) => {
+      const row: Record<string, string | number> = {
         Batch: item.batch,
-        "Program Name": item.program_name,
+        Program: item.program_name,
         Year: item.year,
         "Total Students": item.totalStudents,
-        "Total Present Sessions": item.totalPresent,
-        "Total Absent Sessions": item.totalAbsent,
-        "Total Late Sessions": item.totalLate,
-        "Average Attendance (%)": `${item.averageAttendance}%`,
+        "Total Present": item.totalPresent,
+        "Total Absent": item.totalAbsent,
+        "Late Remarks (incl. in Present)": item.totalLate,
+        "Attendance (%)": `${item.averageAttendance}%`,
       };
-
       sessionDates.forEach((session) => {
-        const s = item[session] || { Present: 0, Absent: 0, Late: 0 };
-        row[session] = `Present: ${s.Present}, Absent: ${s.Absent}, Late: ${s.Late}`;
+        const s = item.sessions[session] || { Present: 0, Absent: 0, Late: 0 };
+        row[session] =
+          s.Late > 0
+            ? `P: ${s.Present} (Late: ${s.Late}), A: ${s.Absent}`
+            : `P: ${s.Present}, A: ${s.Absent}`;
       });
-
       return row;
     });
-
-    const ws = XLSX.utils.json_to_sheet(exportRows);
+    const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Attendance_Summary");
-    const fileName = `${selectedProgram || "training"}_attendance_summary.xlsx`.replace(
-      /\s+/g,
-      "_"
+    XLSX.writeFile(
+      wb,
+      `${selectedProgram || "training"}_attendance_summary.xlsx`.replace(/\s+/g, "_")
     );
-    XLSX.writeFile(wb, fileName);
+  };
+
+  const downloadMarksExcel = () => {
+    if (filteredMarks.length === 0) return;
+    const rows = filteredMarks.map((r) => {
+      const out: Record<string, string | number> = {
+        UID: r.uid,
+        Name: r.name,
+        Department: r.department,
+        Batch: r.batch,
+        "Training Type": r.training_type,
+        Semester: r.semester,
+        "Total Marks": Number(r.total_marks.toFixed(1)),
+        "Average Marks": Number(r.average_marks.toFixed(1)),
+      };
+      r.categories.forEach((c) => {
+        out[c.category_name] = c.marks;
+      });
+      return out;
+    });
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Training_Marks");
+    XLSX.writeFile(wb, "training_marks_summary.xlsx");
   };
 
   return (
-    <Box
-      sx={{
-        padding: { xs: 2, md: 4 },
-        backgroundColor: "#f8fafc",
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-      }}
-    >
-      {/* Header Container */}
-      <Box sx={{ width: "100%", maxWidth: "1200px", mb: 3 }}>
-        <Typography
-          variant="h4"
-          sx={{
-            fontWeight: "bold",
-            color: "#0f172a",
-            textAlign: "center",
-            mb: 1,
-          }}
-        >
-          Attendance Table Generator
-        </Typography>
-        <Typography
-          variant="body2"
-          sx={{ color: "#64748b", textAlign: "center", mb: 3 }}
-        >
-          Aggregated batch-level training session attendance analytics and export
-        </Typography>
+    <div className="space-y-5">
+      <div className="border-b border-zinc-200 pb-3">
+        <h1 className="text-xl font-semibold text-zinc-900">
+          Attendance &amp; Marks
+        </h1>
+        <p className="text-sm text-zinc-500 mt-0.5">
+          Consolidated batch attendance and uploaded training assessment marks.
+        </p>
+      </div>
 
-        {/* Filter Controls Card */}
-        <Card
-          sx={{
-            boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
-            borderRadius: "12px",
-            border: "1px solid #e2e8f0",
-            p: 2,
-            mb: 3,
-            backgroundColor: "#ffffff",
-          }}
-        >
-          <CardContent sx={{ p: "12px !important" }}>
-            <Box
-              sx={{
-                display: "flex",
-                flexDirection: { xs: "column", sm: "row" },
-                gap: 2,
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
-              <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", width: "100%" }}>
-                {/* Program Selector */}
-                <FormControl sx={{ minWidth: 220, flex: 1 }}>
-                  <InputLabel id="program-select-label">Training Program</InputLabel>
-                  <Select
-                    labelId="program-select-label"
-                    value={selectedProgram}
-                    onChange={handleProgramChange}
-                    label="Training Program"
-                    size="small"
-                  >
-                    {programs.map((program) => (
-                      <MenuItem key={program} value={program}>
-                        {program}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-
-                {/* Batch Filter */}
-                <FormControl sx={{ minWidth: 180 }}>
-                  <InputLabel id="batch-select-label">Batch Filter</InputLabel>
-                  <Select
-                    labelId="batch-select-label"
-                    value={selectedBatch}
-                    onChange={handleBatchChange}
-                    label="Batch Filter"
-                    size="small"
-                  >
-                    <MenuItem value="ALL">All Batches</MenuItem>
-                    {batches.map((b) => (
-                      <MenuItem key={b} value={b}>
-                        Batch {b}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Box>
-
-              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                <Chip
-                  label={`${branchConsolidatedData.length} Batches Loaded`}
-                  color="primary"
-                  variant="outlined"
-                  size="small"
-                />
-              </Box>
-            </Box>
-          </CardContent>
-        </Card>
-      </Box>
-
-      {/* Main Content Area */}
-      {loading ? (
-        <Box sx={{ p: 8, textAlign: "center" }}>
-          <CircularProgress size={40} />
-          <Typography sx={{ mt: 2, color: "#64748b" }}>
-            Loading training attendance records...
-          </Typography>
-        </Box>
-      ) : branchConsolidatedData.length === 0 ? (
-        <Box
-          sx={{
-            p: 6,
-            textAlign: "center",
-            bgcolor: "#fff",
-            borderRadius: 2,
-            border: "1px solid #e2e8f0",
-            maxWidth: "800px",
-            width: "100%",
-          }}
-        >
-          <Typography variant="h6" sx={{ color: "#334155", mb: 1 }}>
-            No Attendance Data Found
-          </Typography>
-          <Typography variant="body2" sx={{ color: "#64748b" }}>
-            There are no session attendance records matching the selected program and batch criteria.
-          </Typography>
-        </Box>
-      ) : (
-        <Box sx={{ width: "100%", maxWidth: "1200px" }}>
-          <TableContainer
-            component={Paper}
-            sx={{
-              boxShadow: "0 4px 12px rgba(0, 0, 0, 0.05)",
-              borderRadius: "12px",
-              border: "1px solid #e2e8f0",
-              overflowX: "auto",
-            }}
+      <Tabs defaultValue="attendance" className="space-y-4">
+        <TabsList className="grid w-full max-w-sm grid-cols-2 bg-zinc-100 border border-zinc-200">
+          <TabsTrigger
+            value="attendance"
+            className="data-[state=active]:bg-white data-[state=active]:text-zinc-900"
           >
-            <Table size="small">
-              <TableHead sx={{ backgroundColor: "#1e293b" }}>
-                <TableRow>
-                  <TableCell sx={{ color: "#fff", fontWeight: "bold", py: 1.5 }}>
-                    Batch
-                  </TableCell>
-                  <TableCell sx={{ color: "#fff", fontWeight: "bold", py: 1.5 }}>
-                    Program Name
-                  </TableCell>
-                  <TableCell sx={{ color: "#fff", fontWeight: "bold", py: 1.5 }}>
-                    Year
-                  </TableCell>
-                  {sessionDates.map((session) => (
-                    <TableCell
-                      key={session}
-                      align="center"
-                      sx={{ color: "#fff", fontWeight: "bold", py: 1.5, minWidth: 110 }}
-                    >
-                      {session}
-                    </TableCell>
-                  ))}
-                  <TableCell align="center" sx={{ color: "#fff", fontWeight: "bold", py: 1.5 }}>
-                    Total Students
-                  </TableCell>
-                  <TableCell align="center" sx={{ color: "#fff", fontWeight: "bold", py: 1.5 }}>
-                    Total Present
-                  </TableCell>
-                  <TableCell align="center" sx={{ color: "#fff", fontWeight: "bold", py: 1.5 }}>
-                    Total Absent
-                  </TableCell>
-                  <TableCell align="center" sx={{ color: "#fff", fontWeight: "bold", py: 1.5 }}>
-                    Total Late
-                  </TableCell>
-                  <TableCell align="center" sx={{ color: "#fff", fontWeight: "bold", py: 1.5 }}>
-                    Avg. Attendance
-                  </TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {branchConsolidatedData.map((item, index) => (
-                  <TableRow
-                    key={index}
-                    sx={{
-                      "&:nth-of-type(even)": { backgroundColor: "#f8fafc" },
-                      "&:hover": { backgroundColor: "#f1f5f9" },
-                    }}
-                  >
-                    <TableCell sx={{ fontWeight: "bold" }}>{item.batch}</TableCell>
-                    <TableCell>{item.program_name}</TableCell>
-                    <TableCell>{item.year}</TableCell>
-                    {sessionDates.map((session) => {
-                      const sessionData = item[session] || { Present: 0, Absent: 0, Late: 0 };
-                      return (
-                        <TableCell key={session} align="center" sx={{ fontSize: "12px" }}>
-                          <Box sx={{ display: "flex", flexDirection: "column", gap: 0.2 }}>
-                            <span className="text-emerald-700 font-semibold">
-                              P: {sessionData.Present || 0}
-                            </span>
-                            <span className="text-rose-600 font-medium">
-                              A: {sessionData.Absent || 0}
-                            </span>
-                            {sessionData.Late > 0 && (
-                              <span className="text-amber-600 font-medium">
-                                L: {sessionData.Late}
-                              </span>
-                            )}
-                          </Box>
-                        </TableCell>
-                      );
-                    })}
-                    <TableCell align="center" sx={{ fontWeight: "bold" }}>
-                      {item.totalStudents}
-                    </TableCell>
-                    <TableCell align="center" sx={{ color: "#059669", fontWeight: "bold" }}>
-                      {item.totalPresent}
-                    </TableCell>
-                    <TableCell align="center" sx={{ color: "#dc2626", fontWeight: "bold" }}>
-                      {item.totalAbsent}
-                    </TableCell>
-                    <TableCell align="center" sx={{ color: "#d97706", fontWeight: "bold" }}>
-                      {item.totalLate}
-                    </TableCell>
-                    <TableCell align="center">
-                      <Chip
-                        label={`${item.averageAttendance}%`}
-                        color={
-                          item.averageAttendance >= 85
-                            ? "success"
-                            : item.averageAttendance >= 75
-                            ? "primary"
-                            : "warning"
-                        }
-                        size="small"
-                        sx={{ fontWeight: "bold" }}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+            Attendance
+          </TabsTrigger>
+          <TabsTrigger
+            value="marks"
+            className="data-[state=active]:bg-white data-[state=active]:text-zinc-900"
+          >
+            Marks ({filteredMarks.length})
+          </TabsTrigger>
+        </TabsList>
 
-          {/* Download Excel Button */}
-          <Box sx={{ mt: 3, display: "flex", justifyContent: "center" }}>
+        {/* ATTENDANCE TAB */}
+        <TabsContent value="attendance" className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-zinc-200 bg-white p-4">
+            <div className="flex flex-wrap gap-3">
+              <div className="space-y-1 min-w-[200px]">
+                <label className="text-xs font-medium text-zinc-600">
+                  Training Program
+                </label>
+                <Select value={selectedProgram} onValueChange={setSelectedProgram}>
+                  <SelectTrigger className="h-9 border-zinc-200 text-sm">
+                    <SelectValue placeholder="All Programs" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">All Programs</SelectItem>
+                    {programs.map((p) => (
+                      <SelectItem key={p} value={p}>
+                        {p}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1 min-w-[160px]">
+                <label className="text-xs font-medium text-zinc-600">
+                  Batch
+                </label>
+                <Select value={selectedBatch} onValueChange={setSelectedBatch}>
+                  <SelectTrigger className="h-9 border-zinc-200 text-sm">
+                    <SelectValue placeholder="All Batches" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">All Batches</SelectItem>
+                    {batches.map((b) => (
+                      <SelectItem key={b} value={b}>
+                        {b}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
             <Button
-              onClick={downloadExcel}
-              variant="contained"
-              sx={{
-                px: 4,
-                py: 1.5,
-                fontSize: "15px",
-                fontWeight: "bold",
-                backgroundColor: "#1e3a8a",
-                borderRadius: "8px",
-                boxShadow: "0 2px 4px rgba(0,0,0,0.1)",
-                textTransform: "uppercase",
-                "&:hover": { backgroundColor: "#172554" },
-              }}
+              type="button"
+              onClick={downloadAttendanceExcel}
+              disabled={consolidated.length === 0}
+              className="h-9 bg-[#153f74] hover:bg-[#10325d] text-white text-xs font-medium"
             >
-              DOWNLOAD EXCEL
+              Export Excel
             </Button>
-          </Box>
-        </Box>
-      )}
-    </Box>
+          </div>
+
+          <p className="text-xs text-zinc-500">
+            Note: <strong>Late</strong> is counted as <strong>Present</strong> with a Late remark (it is never counted as Absent).
+          </p>
+
+          {attError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {attError}
+            </div>
+          )}
+
+          <div className="rounded-lg border border-zinc-200 bg-white overflow-x-auto">
+            {loadingAtt ? (
+              <div className="py-12 text-center text-sm text-zinc-500">
+                Loading attendance records...
+              </div>
+            ) : consolidated.length === 0 ? (
+              <div className="py-12 text-center text-sm text-zinc-500">
+                No attendance records match the selected filters.
+              </div>
+            ) : (
+              <Table>
+                <TableHeader className="bg-zinc-50">
+                  <TableRow className="border-b border-zinc-200">
+                    <TableHead className="font-semibold text-zinc-700">Batch</TableHead>
+                    <TableHead className="font-semibold text-zinc-700">Program</TableHead>
+                    <TableHead className="font-semibold text-zinc-700">Year</TableHead>
+                    {sessionDates.map((session) => (
+                      <TableHead
+                        key={session}
+                        className="font-semibold text-zinc-700 text-center min-w-[120px]"
+                      >
+                        {session}
+                      </TableHead>
+                    ))}
+                    <TableHead className="font-semibold text-zinc-700 text-right">
+                      Students
+                    </TableHead>
+                    <TableHead className="font-semibold text-zinc-700 text-right">
+                      Present
+                    </TableHead>
+                    <TableHead className="font-semibold text-zinc-700 text-right">
+                      Absent
+                    </TableHead>
+                    <TableHead className="font-semibold text-zinc-700 text-right">
+                      Late
+                    </TableHead>
+                    <TableHead className="font-semibold text-zinc-700 text-right">
+                      Avg %
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {consolidated.map((item, idx) => (
+                    <TableRow
+                      key={idx}
+                      className="border-b border-zinc-100 last:border-b-0"
+                    >
+                      <TableCell className="font-semibold text-zinc-900 whitespace-nowrap">
+                        {item.batch}
+                      </TableCell>
+                      <TableCell className="text-zinc-700">
+                        {item.program_name}
+                      </TableCell>
+                      <TableCell className="text-zinc-700 uppercase">
+                        {item.year}
+                      </TableCell>
+                      {sessionDates.map((session) => {
+                        const s = item.sessions[session] || {
+                          Present: 0,
+                          Absent: 0,
+                          Late: 0,
+                        };
+                        return (
+                          <TableCell
+                            key={session}
+                            className="text-center text-xs whitespace-nowrap"
+                          >
+                            <div className="space-y-0.5">
+                              <div className="text-emerald-700 font-medium">
+                                P: {s.Present}
+                                {s.Late > 0 && (
+                                  <span className="text-zinc-500 font-normal">
+                                    {" "}
+                                    (L: {s.Late})
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-red-700">A: {s.Absent}</div>
+                            </div>
+                          </TableCell>
+                        );
+                      })}
+                      <TableCell className="text-right font-medium text-zinc-900">
+                        {item.totalStudents}
+                      </TableCell>
+                      <TableCell className="text-right font-medium text-emerald-700">
+                        {item.totalPresent}
+                      </TableCell>
+                      <TableCell className="text-right font-medium text-red-700">
+                        {item.totalAbsent}
+                      </TableCell>
+                      <TableCell className="text-right text-zinc-600">
+                        {item.totalLate}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Badge
+                          variant="outline"
+                          className={
+                            item.averageAttendance >= 75
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold"
+                              : "bg-red-50 text-red-700 border-red-200 font-semibold"
+                          }
+                        >
+                          {item.averageAttendance}%
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </div>
+        </TabsContent>
+
+        {/* MARKS TAB */}
+        <TabsContent value="marks" className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-zinc-200 bg-white p-4">
+            <div className="flex flex-wrap gap-3">
+              <div className="space-y-1 min-w-[200px]">
+                <label className="text-xs font-medium text-zinc-600">
+                  Training Type
+                </label>
+                <Select
+                  value={selectedTrainingType}
+                  onValueChange={setSelectedTrainingType}
+                >
+                  <SelectTrigger className="h-9 border-zinc-200 text-sm">
+                    <SelectValue placeholder="All Types" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">All Types</SelectItem>
+                    {trainingTypes.map((t) => (
+                      <SelectItem key={t} value={t}>
+                        {t}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1 min-w-[160px]">
+                <label className="text-xs font-medium text-zinc-600">
+                  Batch
+                </label>
+                <Select
+                  value={selectedMarkBatch}
+                  onValueChange={setSelectedMarkBatch}
+                >
+                  <SelectTrigger className="h-9 border-zinc-200 text-sm">
+                    <SelectValue placeholder="All Batches" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">All Batches</SelectItem>
+                    {markBatches.map((b) => (
+                      <SelectItem key={b} value={b}>
+                        {b}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              onClick={downloadMarksExcel}
+              disabled={filteredMarks.length === 0}
+              className="h-9 bg-[#153f74] hover:bg-[#10325d] text-white text-xs font-medium"
+            >
+              Export Marks (.xlsx)
+            </Button>
+          </div>
+
+          {marksError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {marksError}
+            </div>
+          )}
+
+          <div className="rounded-lg border border-zinc-200 bg-white overflow-x-auto">
+            {loadingMarks ? (
+              <div className="py-12 text-center text-sm text-zinc-500">
+                Loading training marks...
+              </div>
+            ) : filteredMarks.length === 0 ? (
+              <div className="py-12 text-center text-sm text-zinc-500">
+                No training marks uploaded yet. Upload marks in the Training Performance section.
+              </div>
+            ) : (
+              <Table>
+                <TableHeader className="bg-zinc-50">
+                  <TableRow className="border-b border-zinc-200">
+                    <TableHead className="font-semibold text-zinc-700">UID</TableHead>
+                    <TableHead className="font-semibold text-zinc-700">Name</TableHead>
+                    <TableHead className="font-semibold text-zinc-700">Dept</TableHead>
+                    <TableHead className="font-semibold text-zinc-700">Batch</TableHead>
+                    <TableHead className="font-semibold text-zinc-700">Type</TableHead>
+                    <TableHead className="font-semibold text-zinc-700">Semester</TableHead>
+                    <TableHead className="font-semibold text-zinc-700">Categories</TableHead>
+                    <TableHead className="font-semibold text-zinc-700 text-right">
+                      Avg
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredMarks.map((r, idx) => (
+                    <TableRow
+                      key={idx}
+                      className="border-b border-zinc-100 last:border-b-0"
+                    >
+                      <TableCell className="font-mono text-xs text-zinc-700 whitespace-nowrap">
+                        {r.uid}
+                      </TableCell>
+                      <TableCell className="font-medium text-zinc-900">
+                        {r.name}
+                      </TableCell>
+                      <TableCell className="text-zinc-700">{r.department}</TableCell>
+                      <TableCell className="text-zinc-700">{r.batch}</TableCell>
+                      <TableCell className="text-zinc-800">{r.training_type}</TableCell>
+                      <TableCell className="text-zinc-600 whitespace-nowrap">
+                        {r.semester}
+                      </TableCell>
+                      <TableCell className="text-xs text-zinc-700">
+                        {r.categories.map((c) => `${c.category_name}: ${c.marks}`).join(" · ")}
+                      </TableCell>
+                      <TableCell className="text-right font-semibold text-zinc-900">
+                        {r.average_marks.toFixed(1)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </div>
+        </TabsContent>
+      </Tabs>
+    </div>
   );
 };
 
 export default Attendance;
-

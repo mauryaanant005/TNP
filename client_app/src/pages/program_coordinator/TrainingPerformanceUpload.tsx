@@ -248,28 +248,42 @@ const TrainingPerformanceUpload: React.FC = () => {
             }}
           />
 
-          <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", justifyContent: "flex-end", mt: 2 }}>
+          <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", justifyContent: "flex-end", mt: 1 }}>
             <Button
               variant="outlined"
-              color="primary"
               onClick={handleDownloadTemplate}
               disabled={loading}
-              sx={{ px: 3, py: 1 }}
+              sx={{
+                textTransform: "none",
+                borderColor: "#d4d4d8",
+                color: "#18181b",
+                fontWeight: 500,
+                px: 2.5,
+                py: 0.9,
+                "&:hover": { bgcolor: "#f4f4f5", borderColor: "#a1a1aa" },
+              }}
             >
               {loading ? (
-                <CircularProgress size={20} color="inherit" />
+                <CircularProgress size={18} color="inherit" />
               ) : (
-                "DOWNLOAD SAMPLE TEMPLATE"
+                "Download Sample Template"
               )}
             </Button>
 
             <Button
-              variant="contained"
+              variant="outlined"
               component="label"
-              color="primary"
-              sx={{ px: 3, py: 1 }}
+              sx={{
+                textTransform: "none",
+                borderColor: "#d4d4d8",
+                color: "#18181b",
+                fontWeight: 500,
+                px: 2.5,
+                py: 0.9,
+                "&:hover": { bgcolor: "#f4f4f5", borderColor: "#a1a1aa" },
+              }}
             >
-              CHOOSE FILE
+              Choose File (.xlsx)
               <input
                 type="file"
                 accept=".xlsx"
@@ -282,7 +296,8 @@ const TrainingPerformanceUpload: React.FC = () => {
               <Typography
                 variant="body2"
                 sx={{
-                  color: "green",
+                  color: "#15803d",
+                  fontWeight: 500,
                   alignSelf: "center",
                   wordBreak: "break-all",
                 }}
@@ -294,15 +309,22 @@ const TrainingPerformanceUpload: React.FC = () => {
 
           <Button
             variant="contained"
-            color="success"
             onClick={handleUpload}
             disabled={loading || !file || !trainingType || !semester}
-            sx={{ px: 4, py: 1 }}
+            sx={{
+              textTransform: "none",
+              bgcolor: "#153f74",
+              boxShadow: "none",
+              fontWeight: 500,
+              px: 3.5,
+              py: 1,
+              "&:hover": { bgcolor: "#10325d", boxShadow: "none" },
+            }}
           >
             {loading ? (
-              <CircularProgress size={20} color="inherit" />
+              <CircularProgress size={18} color="inherit" />
             ) : (
-              "UPLOAD"
+              "Upload Performance Data"
             )}
           </Button>
         </Box>

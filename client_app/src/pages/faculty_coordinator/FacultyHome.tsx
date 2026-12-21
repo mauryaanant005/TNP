@@ -492,11 +492,14 @@ function FacultyHome({ embedded = false }: { embedded?: boolean }) {
                       textTransform: "none",
                       fontSize: "1.1rem",
                       backgroundColor: "#153f74",
+                      boxShadow: "none",
                       "&:hover": {
-                        backgroundColor: "#fb8c00",
+                        backgroundColor: "#10325d",
+                        boxShadow: "none",
                       },
                       "&:disabled": {
-                        backgroundColor: "#FFE0B2",
+                        backgroundColor: "#e4e4e7",
+                        color: "#71717a",
                       },
                     }}
                     endIcon={<ArrowForwardIcon />}
