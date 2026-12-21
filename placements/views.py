@@ -398,48 +398,108 @@ class BulkUpdateProgressView(APIView):
                         status=status.HTTP_400_BAD_REQUEST,
                     )
 
-                progress_records, offers_to_create = [], []
+                from student.models import PlacementCompanyProgress
+
+                progress_records = []
+                offers_created = 0
+                cache_user_ids = set()
+
                 for app in applications:
-                    progress = app.application
+                    try:
+                        progress = app.application
+                    except PlacementCompanyProgress.DoesNotExist:
+                        progress = PlacementCompanyProgress.objects.create(application=app)
+
                     for field, value in update_data.items():
                         setattr(progress, field, value)
+
+                    if joined and progress.final_result == "Pending":
+                        progress.final_result = "Selected"
+
                     progress_records.append(progress)
 
+                    if app.student.user_id:
+                        cache_user_ids.add(app.student.user_id)
+
+                    role_name = (
+                        app.job_offer.role.strip()
+                        if app.job_offer and (app.job_offer.role or "").strip()
+                        else "Placement"
+                    )
+                    salary_lpa = (
+                        services._parse_offer_salary_lpa(app.job_offer.salary)
+                        if app.job_offer
+                        else None
+                    )
+                    salary_val = float(salary_lpa) if salary_lpa is not None else 0.0
+                    offer_type = (
+                        "AEDP_PLI"
+                        if app.company.is_aedp_or_pli
+                        else "AEDP_OJT"
+                        if app.company.is_aedp_or_ojt
+                        else "PLACEMENT"
+                    )
+
                     if final_result == "Selected":
-                        offers_to_create.append(
-                            StudentOffer(
+                        _, created = StudentOffer.objects.get_or_create(
+                            student=app.student,
+                            company=app.company,
+                            role=role_name,
+                            defaults={
+                                "job_offer": app.job_offer,
+                                "salary": salary_val,
+                                "offer_type": offer_type,
+                                "is_aedp_pli": app.company.is_aedp_or_pli,
+                                "is_aedp_ojt": app.company.is_aedp_or_ojt,
+                                "status": "offered",
+                            },
+                        )
+                        if created:
+                            offers_created += 1
+
+                    if joined:
+                        offer_qs = StudentOffer.objects.filter(
+                            student=app.student,
+                            company=app.company,
+                        )
+                        if app.job_offer is not None:
+                            matched = offer_qs.filter(job_offer=app.job_offer)
+                            if matched.exists():
+                                offer_qs = matched
+                        if offer_qs.exists():
+                            offer_qs.update(status="joined")
+                        else:
+                            StudentOffer.objects.create(
                                 student=app.student,
                                 company=app.company,
                                 job_offer=app.job_offer,
-                                salary=app.job_offer.salary,
-                                role=app.job_offer.role,
-                                offer_type=(
-                                    "AEDP_PLI" if app.company.is_aedp_or_pli else "STANDARD"
-                                ),
-                                status="offered",
+                                role=role_name,
+                                salary=salary_val,
+                                offer_type=offer_type,
+                                is_aedp_pli=app.company.is_aedp_or_pli,
+                                is_aedp_ojt=app.company.is_aedp_or_ojt,
+                                status="joined",
                             )
-                        )
-                    if joined:
-                        StudentOffer.objects.update(
-                            student=app.student, company=app.company, status="joined"
-                        )
+                            offers_created += 1
                         app.student.joined_company = True
-                        app.student.save()
+                        app.student.save(update_fields=["joined_company"])
 
-                if progress_records and update_data:
-                    from student.models import PlacementCompanyProgress
-
+                update_fields = list(update_data.keys())
+                if joined and "final_result" not in update_fields:
+                    update_fields.append("final_result")
+                if progress_records and update_fields:
                     PlacementCompanyProgress.objects.bulk_update(
-                        progress_records, fields=update_data.keys()
+                        progress_records, fields=update_fields
                     )
-                if offers_to_create:
-                    StudentOffer.objects.bulk_create(offers_to_create)
+
+                for uid in cache_user_ids:
+                    cache.delete(f"placement_card_{uid}")
 
             return Response(
                 {
                     "status": "success",
                     "updated_count": len(progress_records),
-                    "offers_created": len(offers_to_create),
+                    "offers_created": offers_created,
                 },
                 status=status.HTTP_200_OK,
             )

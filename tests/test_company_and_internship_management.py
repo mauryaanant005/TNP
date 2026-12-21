@@ -560,3 +560,72 @@ def test_student_register_without_offers_and_with_rupee_salary(api_client):
     )
     assert dup.status_code == 400
 
+
+def test_bulk_update_progress_selected_and_joined_safe_scoping(api_client, make_user):
+    from student.models import PlacementCompanyProgress, StudentOffer, StudentPlacementAppliedCompany
+
+    staff = make_user("staff")
+    s1 = factories.StudentFactory(uid="24-IT-A20-28", department="IT", academic_year="TE", current_category="Category 1")
+    s2 = factories.StudentFactory(uid="24-IT-A21-28", department="IT", academic_year="TE", current_category="Category 1")
+    other_company = factories.CompanyRegistrationFactory(name="OtherCorp", batch="2028")
+    demo_company = factories.CompanyRegistrationFactory(name="DemoNoOffer", batch="2028")
+
+    # Pre-existing offer for s2 that MUST NOT be touched when marking s1 joined
+    s2_offer = StudentOffer.objects.create(
+        student=s2,
+        company=other_company,
+        role="Analyst",
+        salary=6.0,
+        offer_type="PLACEMENT",
+        status="offered",
+    )
+
+    app1 = StudentPlacementAppliedCompany.objects.create(
+        student=s1, company=demo_company, job_offer=None, interested=True
+    )
+    PlacementCompanyProgress.objects.create(application=app1)
+
+    api_client.force_login(staff)
+
+    # 1) Stage update
+    r_stage = api_client.post(
+        "/api/staff/company/bulk-update-progress/",
+        {"application_ids": [str(app1.id)], "stage": "aptitude_test", "status": True},
+        format="json",
+    )
+    assert r_stage.status_code == 200, r_stage.content[:300]
+
+    # 2) Selected on a company with job_offer=None (no crash) + idempotent repeat
+    r_sel = api_client.post(
+        "/api/staff/company/bulk-update-progress/",
+        {"application_ids": [str(app1.id)], "final_result": "Selected"},
+        format="json",
+    )
+    assert r_sel.status_code == 200, r_sel.content[:300]
+    assert r_sel.data["offers_created"] == 1
+
+    r_sel2 = api_client.post(
+        "/api/staff/company/bulk-update-progress/",
+        {"application_ids": [str(app1.id)], "final_result": "Selected"},
+        format="json",
+    )
+    assert r_sel2.status_code == 200
+    assert r_sel2.data["offers_created"] == 0
+
+    # 3) Mark as Joined ONLY updates s1's offer and does NOT touch s2_offer
+    r_join = api_client.post(
+        "/api/staff/company/bulk-update-progress/",
+        {"application_ids": [str(app1.id)], "joined": "joined"},
+        format="json",
+    )
+    assert r_join.status_code == 200, r_join.content[:300]
+
+    s1.refresh_from_db()
+    s2_offer.refresh_from_db()
+    assert s1.joined_company is True
+    assert StudentOffer.objects.get(student=s1, company=demo_company).status == "joined"
+    assert s2_offer.student_id == s2.id
+    assert s2_offer.company_id == other_company.id
+    assert s2_offer.status == "offered"
+
+
