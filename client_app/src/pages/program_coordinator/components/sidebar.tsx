@@ -10,7 +10,17 @@ import {
 import RoleSidebar, { SidebarNavItem } from "@/components/RoleSidebar";
 
 export const PROGRAM_COORDINATOR_SIDEBAR_ITEMS: readonly SidebarNavItem[] = [
-  { label: "Student Data", to: "/program_coordinator", end: true, icon: Users },
+  {
+    label: "Session Attendance",
+    to: "/program_coordinator",
+    end: true,
+    icon: ClipboardCheck,
+  },
+  {
+    label: "Student Data",
+    to: "/program_coordinator/student-data",
+    icon: Users,
+  },
   {
     label: "Attendance & Marks",
     to: "/program_coordinator/attendance-and-marks",
@@ -20,11 +30,6 @@ export const PROGRAM_COORDINATOR_SIDEBAR_ITEMS: readonly SidebarNavItem[] = [
     label: "Session Creation",
     to: "/program_coordinator/session-creation",
     icon: Calendar,
-  },
-  {
-    label: "Session Attendance",
-    to: "/program_coordinator/session-attendance",
-    icon: ClipboardCheck,
   },
   {
     label: "Training Performance",

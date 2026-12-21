@@ -30,12 +30,15 @@ const NotificationParent = () => {
   if (role === "principal") {
     return <PrincipalLayout />;
   }
+  if (role === "program_coordinator") {
+    return <ProgramCoordinatorLayout />;
+  }
   if (role === "faculty") {
-    if (authUser?.department) {
-      return <DepartmentParent />;
-    }
     if (authUser?.program) {
       return <ProgramCoordinatorLayout />;
+    }
+    if (authUser?.department) {
+      return <DepartmentParent />;
     }
     return (
       <div className="ribbon">

@@ -16,6 +16,8 @@ const ProgramCoordinatorRoutes = () => {
   return (
     <Route element={<RequireRole allowed={ROLE_GROUPS.TRAINING_ALL} />}>
       <Route path="/program_coordinator" element={<ProgramCoordinatorLayout />}>
+        <Route index element={<FacultyHome embedded />} />
+        <Route path="student-data" element={<ProgramHome />} />
         <Route path="session-creation" element={<Session />} />
         <Route
           path="session-attendance"
@@ -28,7 +30,6 @@ const ProgramCoordinatorRoutes = () => {
         <Route path="attendance-and-marks" element={<Attendance />} />
         <Route path="update-attendance" element={<Update />} />
         <Route path="upload-file" element={<Upload />} />
-        <Route index element={<ProgramHome />} />
         <Route
           path="performance-upload"
           element={<TrainingPerformanceUpload />}
