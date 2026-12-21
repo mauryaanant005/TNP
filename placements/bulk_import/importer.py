@@ -46,10 +46,14 @@ def commit_import_session(
             "This import session has already been processed, cancelled, or is currently executing."
         )
 
-    if session.expires_at and timezone.now() > session.expires_at:
-        session.status = "FAILED"
-        session.save(update_fields=["status"])
-        raise CommitImportError("This import session has expired. Please upload the file again.")
+    if session.expires_at:
+        expires_at = session.expires_at
+        if timezone.is_naive(expires_at):
+            expires_at = timezone.make_aware(expires_at, timezone.get_current_timezone())
+        if timezone.now() > expires_at:
+            session.status = "FAILED"
+            session.save(update_fields=["status"])
+            raise CommitImportError("This import session has expired. Please upload the file again.")
 
     rows_qs = session.rows.filter(is_selected=True).order_by("row_number")
     if selected_row_ids:
@@ -73,7 +77,7 @@ def commit_import_session(
     try:
         with transaction.atomic():
             for row in rows_qs:
-                norm = row.normalized_data or {}
+                norm = row.normalized_data if isinstance(row.normalized_data, dict) else {}
                 comp_name = (norm.get("company_name") or "").strip()[:255]
                 batch = (norm.get("batch") or "").strip()[:50]
                 designation = (norm.get("designation") or "").strip()[:500]
@@ -83,7 +87,8 @@ def commit_import_session(
                     error_count += 1
                     continue
 
-                is_dup = (row.duplicate_info or {}).get("is_duplicate", False)
+                dup_info = row.duplicate_info if isinstance(row.duplicate_info, dict) else {}
+                is_dup = bool(dup_info.get("is_duplicate", False))
 
                 # Check Duplicate Policy
                 if is_dup and duplicate_policy == "skip":

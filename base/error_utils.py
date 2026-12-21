@@ -27,7 +27,30 @@ def drf_exception_handler(exc, context):
 
 
 def handle_500(request):
-    """Django (non-DRF) 500 handler: generic JSON message + correlation id instead of the default error page."""
+    """Django (non-DRF) 500 handler: generic JSON message + correlation id instead of the default error page.
+
+    Logs the active exception traceback and request path under the same correlation id
+    so production failures can be diagnosed immediately from container logs without
+    leaking internals to clients.
+    """
+    import sys
     from django.http import JsonResponse
 
-    return JsonResponse(safe_error_payload(Exception("Unhandled server error")), status=500)
+    correlation_id = str(uuid.uuid4())
+    exc_info = sys.exc_info()
+    if exc_info and exc_info[0] is not None:
+        logger.error(
+            "Unhandled error [%s] on %s %s",
+            correlation_id,
+            getattr(request, "method", "?"),
+            getattr(request, "path", "?"),
+            exc_info=exc_info,
+        )
+    else:
+        logger.error(
+            "Unhandled error [%s] on %s %s (no active exception)",
+            correlation_id,
+            getattr(request, "method", "?"),
+            getattr(request, "path", "?"),
+        )
+    return JsonResponse({"error": GENERIC_ERROR_MESSAGE, "correlation_id": correlation_id}, status=500)

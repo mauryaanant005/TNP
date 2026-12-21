@@ -415,3 +415,91 @@ class TestAdminPlacementImportExport:
         res = client.get(f"{url}?tab=export")
         assert res.status_code == 200
         assert "Filter Opportunities" in res.content.decode()
+
+    def test_naive_expires_at_and_non_dict_json_do_not_crash(self, superuser):
+        from datetime import datetime
+        from django.contrib import admin as django_admin
+        from placements.admin import _is_session_expired
+
+        naive_past = datetime(2020, 1, 1, 0, 0, 0)
+        s = ImportSession.objects.create(
+            uploaded_by=superuser,
+            file_name="naive_test.xlsx",
+            file_type="xlsx",
+            status="VALIDATED",
+            expires_at=naive_past,
+        )
+        assert _is_session_expired(s) is True
+
+        s_naive = ImportSession(
+            id=s.id,
+            uploaded_by=superuser,
+            file_name="naive_mem.xlsx",
+            file_type="xlsx",
+            status="VALIDATED",
+            expires_at=naive_past,
+        )
+        assert _is_session_expired(s_naive) is True
+
+        session_admin = django_admin.site._registry[ImportSession]
+        badge = session_admin.status_badge(s_naive)
+        assert "Expired" in str(badge)
+        btn = session_admin.open_import_ui(s_naive)
+        assert "View Expired" in str(btn)
+
+        # Cancelled button uses mark_safe cleanly with no deprecation error
+        s_cancelled = ImportSession(
+            id=s.id,
+            uploaded_by=superuser,
+            file_name="cancelled_mem.xlsx",
+            file_type="xlsx",
+            status="CANCELLED",
+            expires_at=naive_past,
+        )
+        assert "No active preview" in str(session_admin.open_import_ui(s_cancelled))
+
+        # Non-dict JSON in ImportedRowAdmin / Inline must not crash
+        row = ImportedRow(row_number=1, normalized_data=["bad"], status="ERROR")
+        row_admin = django_admin.site._registry[ImportedRow]
+        assert row_admin.company_display(row) == "-"
+        assert row_admin.designation_display(row) == "-"
+
+    def test_handle_500_logs_real_exception_and_path(self, caplog):
+        import json
+        import logging
+        from django.test import RequestFactory
+        from base.error_utils import handle_500
+
+        rf = RequestFactory()
+        req = rf.get("/admin/placements/importsession/")
+
+        with caplog.at_level(logging.ERROR, logger="base.error_utils"):
+            try:
+                raise RuntimeError("boom-prod-test")
+            except RuntimeError:
+                resp = handle_500(req)
+
+        assert resp.status_code == 500
+        body = json.loads(resp.content.decode())
+        assert "correlation_id" in body
+        assert "boom-prod-test" not in resp.content.decode()
+        assert body["correlation_id"] in caplog.text
+        assert "/admin/placements/importsession/" in caplog.text
+        assert "boom-prod-test" in caplog.text
+
+    def test_import_export_degrades_gracefully_if_recent_sessions_query_fails(self, client, superuser, monkeypatch):
+        client.force_login(superuser)
+        url = reverse("admin:placements_placement_import_export")
+
+        orig_select = ImportSession.objects.select_related
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("simulated db error")
+
+        monkeypatch.setattr(ImportSession.objects, "select_related", boom)
+        try:
+            res = client.get(url)
+            assert res.status_code == 200
+            assert "could not be loaded" in res.content.decode()
+        finally:
+            monkeypatch.setattr(ImportSession.objects, "select_related", orig_select)

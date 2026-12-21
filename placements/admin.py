@@ -14,6 +14,7 @@ from django.shortcuts import render
 from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import format_html
+from django.utils.safestring import mark_safe
 from unfold.admin import ModelAdmin, TabularInline
 
 from placements.bulk_import.constants import SESSION_EXPIRATION_HOURS
@@ -53,10 +54,28 @@ def _get_session_by_id(session_id):
 
 
 def _is_session_expired(session: ImportSession) -> bool:
-    """Return True if a non-finalized session has passed its expiration timestamp."""
-    if session.status in ("COMPLETED", "CANCELLED"):
+    """Return True if a non-finalized session has passed its expiration timestamp.
+
+    Safely normalizes naive datetimes (e.g., legacy MySQL rows or drivers without
+    timezone tables loaded) before comparing against timezone.now().
+    """
+    if not session or getattr(session, "status", None) in ("COMPLETED", "CANCELLED"):
         return False
-    return bool(session.expires_at and timezone.now() > session.expires_at)
+    expires_at = getattr(session, "expires_at", None)
+    if not expires_at:
+        return False
+    try:
+        if timezone.is_naive(expires_at):
+            expires_at = timezone.make_aware(expires_at, timezone.get_current_timezone())
+        return timezone.now() > expires_at
+    except (TypeError, ValueError):
+        logger.warning("Could not evaluate expires_at for ImportSession %s", getattr(session, "id", None))
+        return False
+
+
+def _safe_dict(value) -> dict:
+    """Return value if it is a dict, otherwise an empty dict."""
+    return value if isinstance(value, dict) else {}
 
 
 def placement_import_export_view(request):
@@ -343,12 +362,21 @@ def placement_import_export_view(request):
     ]
 
     recent_sessions = []
-    now = timezone.now()
-    for rs in ImportSession.objects.select_related("uploaded_by").order_by("-created_at")[:10]:
-        rs.is_expired = rs.status not in ("COMPLETED", "CANCELLED") and bool(
-            rs.expires_at and now > rs.expires_at
+    try:
+        qs = (
+            ImportSession.objects.select_related("uploaded_by")
+            .defer("column_mapping", "summary")
+            .order_by("-created_at")[:10]
         )
-        recent_sessions.append(rs)
+        for rs in qs:
+            rs.is_expired = _is_session_expired(rs)
+            recent_sessions.append(rs)
+    except Exception:
+        logger.exception("Failed to load recent ImportSession records in placement_import_export_view")
+        messages.warning(
+            request,
+            "Recent import sessions could not be loaded right now. Check server logs or database migrations.",
+        )
 
     context = {
         **admin.site.each_context(request),
@@ -444,11 +472,11 @@ class ImportedRowInline(TabularInline):
         return super().get_queryset(request).filter(row_number__lte=ADMIN_INLINE_ROW_LIMIT).order_by("row_number")
 
     def company_display(self, obj):
-        return (obj.normalized_data or {}).get("company_name") or "-"
+        return _safe_dict(obj.normalized_data).get("company_name") or "-"
     company_display.short_description = "Company"
 
     def designation_display(self, obj):
-        return (obj.normalized_data or {}).get("designation") or "-"
+        return _safe_dict(obj.normalized_data).get("designation") or "-"
     designation_display.short_description = "Designation"
 
     def has_add_permission(self, request, obj=None):
@@ -460,6 +488,7 @@ class ImportedRowInline(TabularInline):
 
 @admin.register(ImportSession)
 class ImportSessionAdmin(ModelAdmin):
+    list_select_related = ("uploaded_by",)
     list_display = (
         "file_name",
         "uploaded_by",
@@ -506,8 +535,14 @@ class ImportSessionAdmin(ModelAdmin):
         return False
 
     def status_badge(self, obj):
+        if not obj or not getattr(obj, "pk", None):
+            return "-"
         expired = _is_session_expired(obj)
-        display_label = "Expired" if expired else obj.get_status_display()
+        status_val = getattr(obj, "status", None) or ""
+        try:
+            display_label = "Expired" if expired else (obj.get_status_display() or status_val or "-")
+        except Exception:
+            display_label = "Expired" if expired else (status_val or "-")
         palette = {
             "COMPLETED": ("#dcfce7", "#166534"),
             "VALIDATED": ("#dbeafe", "#1e40af"),
@@ -521,7 +556,7 @@ class ImportSessionAdmin(ModelAdmin):
         if expired:
             bg, fg = "#f3f4f6", "#6b7280"
         else:
-            bg, fg = palette.get(obj.status, ("#f3f4f6", "#374151"))
+            bg, fg = palette.get(status_val, ("#f3f4f6", "#374151"))
         return format_html(
             '<span style="background-color:{};color:{};padding:2px 8px;border-radius:9999px;'
             'font-size:11px;font-weight:600;display:inline-block;">{}</span>',
@@ -533,13 +568,15 @@ class ImportSessionAdmin(ModelAdmin):
     status_badge.admin_order_field = "status"
 
     def open_import_ui(self, obj):
+        if not obj or not getattr(obj, "pk", None):
+            return "-"
         base_url = reverse("admin:placements_placement_import_export")
         if obj.status == "COMPLETED":
             url = f"{base_url}?tab=import&committed=1&session_id={obj.id}"
             label = "View Report"
             bg, border, fg = "#ffffff", "#d1d5db", "#166534"
         elif obj.status == "CANCELLED":
-            return format_html(
+            return mark_safe(
                 '<span style="color:#6b7280;font-size:12px;">No active preview</span>'
             )
         elif _is_session_expired(obj):
@@ -600,11 +637,11 @@ class ImportedRowAdmin(ModelAdmin):
         return super().get_queryset(request).select_related("session")
 
     def company_display(self, obj):
-        return (obj.normalized_data or {}).get("company_name") or "-"
+        return _safe_dict(obj.normalized_data).get("company_name") or "-"
     company_display.short_description = "Company"
 
     def designation_display(self, obj):
-        return (obj.normalized_data or {}).get("designation") or "-"
+        return _safe_dict(obj.normalized_data).get("designation") or "-"
     designation_display.short_description = "Designation"
 
     def has_add_permission(self, request):
