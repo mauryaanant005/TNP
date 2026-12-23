@@ -50,6 +50,8 @@ const InfrastructureBooking = () => {
   // User-input fields are blank by default; official institutional content is automatically populated
   const [formData, setFormData] = useState<InfraFormData>(getInitialInfraFormData);
   const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [noticeId, setNoticeId] = useState<number | null>(null);
   const [showDraftsModal, setShowDraftsModal] = useState(false);
   const [additionalOpen, setAdditionalOpen] = useState(false);
 
@@ -88,6 +90,7 @@ const InfrastructureBooking = () => {
     try {
       const csrfToken = getCookie("csrftoken");
       const payload = {
+        ...(noticeId ? { id: noticeId } : {}),
         notice_type: "Infrastructure",
         sr_no: formData.refNo.trim(),
         date: formData.date || new Date().toISOString().split("T")[0],
@@ -102,9 +105,12 @@ const InfrastructureBooking = () => {
         },
       };
 
-      await api.post("/api/staff/placement-notices/drafts/", payload, {
+      const res = await api.post("/api/staff/placement-notices/drafts/", payload, {
         headers: { "X-CSRFToken": csrfToken || "" },
       });
+      if (res.data?.notice?.id) {
+        setNoticeId(res.data.notice.id);
+      }
       toast.success("Infrastructure draft saved successfully!");
     } catch (err: any) {
       console.error("Error saving draft:", err);
@@ -146,6 +152,7 @@ const InfrastructureBooking = () => {
           })
         );
       }
+      setNoticeId(d.id || draftId);
       setShowDraftsModal(false);
       toast.success(`Loaded draft: ${d.subject || "Infrastructure Notice"}`);
     } catch (err: any) {
@@ -995,7 +1002,31 @@ const InfrastructureBooking = () => {
         <Grid item xs={12} md={6.6}>
           <LiveInstitutionalPreview
             saving={saving}
+            publishing={publishing}
             onSaveDraft={handleSaveDraft}
+            onPublish={async () => {
+              if (!noticeId) {
+                toast.error("Please click Save Draft first before publishing.");
+                return;
+              }
+              setPublishing(true);
+              try {
+                const csrfToken = getCookie("csrftoken");
+                await api.post(
+                  `/api/staff/placement-notices/${noticeId}/publish/`,
+                  {
+                    notice_type: "Infrastructure",
+                    custom_data: { formData: JSON.parse(JSON.stringify(formData)) },
+                  },
+                  { headers: { "X-CSRFToken": csrfToken || "" } }
+                );
+                toast.success("Infrastructure notice published & synced to register!");
+              } catch (err: any) {
+                toast.error(err?.response?.data?.error || err?.response?.data?.detail || "Failed to publish infrastructure notice.");
+              } finally {
+                setPublishing(false);
+              }
+            }}
             onPrint={() => reactPrintFn()}
           >
             <NoticePreview formData={formData} ref={contentRef} />

@@ -7,7 +7,7 @@ import { SERVER_URL } from "@/constant";
 import LogoIcon from "@/assets/img/logo.png";
 import UserProfileIcon from "@/assets/img/user_profile_new.png";
 import UserLogoutIcon from "@/assets/img/logout_new.png";
-import { Send } from "lucide-react";
+import { Database, Send } from "lucide-react";
 import ImageIcon from "@/assets/img/image.png";
 import StudentIcon from "@/assets/img/student.png";
 const Sidebar = () => {
@@ -35,6 +35,11 @@ const Sidebar = () => {
           to="/notifications"
           label="Notification"
           icon={<Send />}
+        />
+        <MenuItem
+          to="/notice-data"
+          label="Notice Data"
+          icon={<Database />}
         />
       </Menu>
 

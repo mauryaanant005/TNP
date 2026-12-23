@@ -90,6 +90,9 @@ urlpatterns = [
     path("placement-notices/drafts/", views.notice_views.PlacementNoticeDraftListCreateAPIView.as_view(), name="placement-notice-drafts"),
     path("placement-notices/drafts/<int:pk>/", views.notice_views.PlacementNoticeDraftDetailAPIView.as_view(), name="placement-notice-draft-detail"),
     path("placement-notices/<int:pk>/publish/", views.notice_views.PlacementNoticePublishAPIView.as_view(), name="placement-notice-publish"),
+    path("placement-notices/<int:pk>/cancel/", views.notice_views.NoticeCancelAPIView.as_view(), name="placement-notice-cancel"),
+    path("placement-notices/<int:pk>/close/", views.notice_views.NoticeCloseAPIView.as_view(), name="placement-notice-close"),
+    path("placement-notices/<int:pk>/archive/", views.notice_views.NoticeArchiveAPIView.as_view(), name="placement-notice-archive"),
     path("placement-notices/", views.notice_views.PlacementNoticeListAPIView.as_view(), name="placement-notice-list"),
     path("placement-notices/<int:pk>/", views.notice_views.PlacementNoticeDetailAPIView.as_view(), name="placement-notice-detail-v2"),
     path("placement-notices/<int:pk>/versions/", views.notice_views.PlacementNoticeVersionListAPIView.as_view(), name="placement-notice-versions"),
@@ -127,5 +130,6 @@ urlpatterns = [
     path("duty-chart/initial-data/", views.duty_chart_views.DutyChartInitialDataAPIView.as_view(), name="duty-chart-initial-data"),
     path("duty-chart/drafts/", views.duty_chart_views.DutyChartDraftListCreateAPIView.as_view(), name="duty-chart-drafts"),
     path("duty-chart/drafts/<int:pk>/", views.duty_chart_views.DutyChartDetailAPIView.as_view(), name="duty-chart-draft-detail"),
+    path("duty-chart/<int:pk>/publish/", views.duty_chart_views.DutyChartPublishAPIView.as_view(), name="duty-chart-publish"),
 ]
 

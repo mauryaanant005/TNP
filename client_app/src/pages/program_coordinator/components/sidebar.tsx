@@ -6,6 +6,7 @@ import {
   Upload,
   AlertCircle,
   Bell,
+  Database,
 } from "lucide-react";
 import RoleSidebar, { SidebarNavItem } from "@/components/RoleSidebar";
 
@@ -42,6 +43,7 @@ export const PROGRAM_COORDINATOR_SIDEBAR_ITEMS: readonly SidebarNavItem[] = [
     icon: AlertCircle,
   },
   { label: "Notifications", to: "/notifications", icon: Bell },
+  { label: "Notice Data", to: "/notice-data", icon: Database },
 ];
 
 interface SidebarProps {

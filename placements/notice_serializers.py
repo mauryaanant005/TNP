@@ -335,15 +335,16 @@ class NoticeDraftSaveSerializer(serializers.Serializer):
 
 
 class NoticePublishSerializer(serializers.Serializer):
-    """Payload for validating and publishing a Placement Notice."""
+    """Payload for validating and publishing a Notice across all 5 categories."""
     subject = serializers.CharField(max_length=255, required=True)
     date = serializers.DateField(required=True)
-    to = serializers.CharField(max_length=255, required=True)
-    intro = serializers.CharField(required=True)
+    to = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    intro = serializers.CharField(required=False, allow_blank=True, default="")
     about = serializers.CharField(required=False, allow_blank=True)
-    eligibility_criteria = serializers.CharField(required=True)
+    eligibility_criteria = serializers.CharField(required=False, allow_blank=True, default="")
     roles_responsibilities = serializers.CharField(required=False, allow_blank=True, default="")
     skill_required = serializers.CharField(required=False, allow_blank=True)
+    skills_list = serializers.ListField(child=serializers.CharField(), required=False)
     documents_to_carry = serializers.CharField(required=False, allow_blank=True)
     walk_in_interview = serializers.CharField(required=False, allow_blank=True)
     company_registration_link = serializers.CharField(required=False, allow_blank=True)
@@ -355,4 +356,9 @@ class NoticePublishSerializer(serializers.Serializer):
     deadline = serializers.DateField(required=False, allow_null=True)
     sr_no = serializers.CharField(max_length=100, required=False, allow_blank=True)
     notice_type = serializers.CharField(max_length=50, required=False, allow_blank=True, default="Placement")
+    batch = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    company_id = serializers.IntegerField(required=False, allow_null=True)
+    opportunity_id = serializers.IntegerField(required=False, allow_null=True)
+    company_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
     table_data = serializers.ListField(child=serializers.DictField(), required=False)
+    custom_data = serializers.DictField(required=False)

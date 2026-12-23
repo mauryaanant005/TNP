@@ -649,3 +649,118 @@ class ImportedRowAdmin(ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+# ---------------------------------------------------------
+# NOTICE DATA MANAGEMENT REGISTERS (READ-ONLY ADMIN VIEWS)
+# ---------------------------------------------------------
+
+from placements.models_registry import (  # noqa: E402
+    DutyAssignment,
+    DutyChartRecord,
+    InfrastructureItem,
+    InfrastructureNoticeRecord,
+    InternshipNoticeRecord,
+    InternshipRoleOffer,
+    NoticeSyncLog,
+    PlacementJobProfile,
+    PlacementNoticeRecord,
+    SkillTag,
+    TrainingNoticeRecord,
+)
+
+
+class _ReadOnlyInlineMixin:
+    extra = 0
+    max_num = 0
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+class _ReadOnlyRegisterAdminMixin:
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+class PlacementJobProfileInline(_ReadOnlyInlineMixin, TabularInline):
+    model = PlacementJobProfile
+    fields = ("job_profile", "employment_type", "ctc_raw", "ctc_min_lpa", "ctc_max_lpa", "is_active")
+    readonly_fields = fields
+
+
+@admin.register(PlacementNoticeRecord)
+class PlacementNoticeRecordAdmin(_ReadOnlyRegisterAdminMixin, ModelAdmin):
+    list_display = ("serial_number", "company_name", "academic_session", "notice_date", "status", "last_synced_at")
+    list_filter = ("status", "academic_session")
+    search_fields = ("serial_number", "company_name")
+    inlines = [PlacementJobProfileInline]
+
+
+class InternshipRoleOfferInline(_ReadOnlyInlineMixin, TabularInline):
+    model = InternshipRoleOffer
+    fields = ("role_title", "offer_type", "stipend_raw", "stipend_amount", "is_paid", "is_active")
+    readonly_fields = fields
+
+
+@admin.register(InternshipNoticeRecord)
+class InternshipNoticeRecordAdmin(_ReadOnlyRegisterAdminMixin, ModelAdmin):
+    list_display = ("serial_number", "company_name", "academic_session", "notice_date", "status", "last_synced_at")
+    list_filter = ("status", "academic_session")
+    search_fields = ("serial_number", "company_name")
+    inlines = [InternshipRoleOfferInline]
+
+
+@admin.register(TrainingNoticeRecord)
+class TrainingNoticeRecordAdmin(_ReadOnlyRegisterAdminMixin, ModelAdmin):
+    list_display = ("serial_number", "program_name", "trainer_organization", "training_mode", "start_date", "status")
+    list_filter = ("status", "academic_session", "training_mode")
+    search_fields = ("serial_number", "program_name", "trainer_organization")
+
+
+class InfrastructureItemInline(_ReadOnlyInlineMixin, TabularInline):
+    model = InfrastructureItem
+    fields = ("category_or_particulars", "requirements", "remarks", "is_active")
+    readonly_fields = fields
+
+
+@admin.register(InfrastructureNoticeRecord)
+class InfrastructureNoticeRecordAdmin(_ReadOnlyRegisterAdminMixin, ModelAdmin):
+    list_display = ("serial_number", "notice_title", "infra_category", "location_venue", "notice_date", "status")
+    list_filter = ("status", "infra_category", "academic_session")
+    search_fields = ("serial_number", "notice_title", "location_venue")
+    inlines = [InfrastructureItemInline]
+
+
+class DutyAssignmentInline(_ReadOnlyInlineMixin, TabularInline):
+    model = DutyAssignment
+    fields = ("faculty_name", "department_name", "duty_date", "start_time", "assigned_responsibility", "is_active")
+    readonly_fields = fields
+
+
+@admin.register(DutyChartRecord)
+class DutyChartRecordAdmin(_ReadOnlyRegisterAdminMixin, ModelAdmin):
+    list_display = ("serial_number", "title", "location", "notice_date", "status", "last_synced_at")
+    list_filter = ("status", "academic_session")
+    search_fields = ("serial_number", "title", "location")
+    inlines = [DutyAssignmentInline]
+
+
+@admin.register(SkillTag)
+class SkillTagAdmin(ModelAdmin):
+    list_display = ("name", "slug", "category", "created_at")
+    search_fields = ("name", "slug")
+
+
+@admin.register(NoticeSyncLog)
+class NoticeSyncLogAdmin(_ReadOnlyRegisterAdminMixin, ModelAdmin):
+    list_display = ("created_at", "notice", "category", "event_type", "status", "records_created", "records_updated", "records_deactivated")
+    list_filter = ("category", "status", "event_type")
+    search_fields = ("notice__subject", "notice__sr_no", "error_message")

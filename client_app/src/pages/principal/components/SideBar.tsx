@@ -1,6 +1,6 @@
 import { NavLink } from "react-router"; // Import Link for routing
 import "../../placement_officer/components/sidebar.css";
-import { Building2, NotebookPen, Send } from "lucide-react";
+import { Building2, Database, NotebookPen, Send } from "lucide-react";
 import { logout } from "@/utils";
 import Logo from "@/assets/img/logo.png";
 import ProfileIcon from "@/assets/img/user_profile_new.png";
@@ -29,6 +29,10 @@ const Sidebar = () => {
         <NavLink to="/notifications" className="menu-item gap-3">
           <Send />
           <p>Notification</p>
+        </NavLink>
+        <NavLink to="/notice-data" className="menu-item gap-3">
+          <Database />
+          <p>Notice Data</p>
         </NavLink>
       </ul>
       <div className="bottom-menu">

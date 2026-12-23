@@ -1,6 +1,6 @@
 import { NavLink } from "react-router"; // Import Link for routing
 import "../../placement_officer/components/sidebar.css";
-import { Building2, NotebookPen, Send, Verified, FileText } from "lucide-react";
+import { Building2, Database, NotebookPen, Send, Verified, FileText } from "lucide-react";
 import { logout } from "@/utils";
 import Logo from "@/assets/img/logo.png";
 import Stats from "@/assets/img/Placement_statics.png";
@@ -37,6 +37,10 @@ const Sidebar = () => {
         <NavLink to="/internship_officer/internship-reports" className="menu-item gap-3">
           <FileText />
           <p>Internship Reports</p>
+        </NavLink>
+        <NavLink to="/notice-data" className="menu-item gap-3">
+          <Database />
+          <p>Notice Data</p>
         </NavLink>
       </ul>
       <div className="bottom-menu">

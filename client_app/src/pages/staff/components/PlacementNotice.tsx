@@ -402,15 +402,17 @@ const PlacementNotice: React.FC = () => {
     const csrfToken = getCookie("csrftoken");
     const validRows = tableRows.filter((r) => r.type.trim() || r.salary.trim() || r.position.trim());
 
-    // Create a fresh notice record when publishing a new notice or from a saved draft
-    // so the original saved draft remains preserved in Saved Drafts.
-    let currentId = noticeStatus === "PUBLISHED" ? noticeId : null;
+    // Promote existing draft in place when publishing so notice->register lineage stays unique.
+    let currentId = noticeId;
     if (!currentId) {
       try {
         const draftRes = await api.post(
           "/api/staff/placement-notices/drafts/",
           {
             opportunity_id: selectedOpportunity?.id,
+            company_id: selectedOpportunity?.company_id,
+            company_name: formData.company_name.trim(),
+            batch: formData.batch || selectedOpportunity?.batch || "",
             subject: formData.subject,
             date: formData.date,
             to: formData.to,
@@ -418,8 +420,10 @@ const PlacementNotice: React.FC = () => {
             about: formData.about,
             eligibility_criteria: formData.eligibility_criteria,
             skill_required: skillTags.join(", "),
+            skills_list: skillTags,
             walk_in_interview: formData.Walk_in_interview,
             company_registration_link: formData.Company_registration_Link,
+            college_registration_link: formData.College_registration_Link,
             note: formData.Note,
             from_field: formData.From,
             from_designation: formData.From_designation,
@@ -440,6 +444,10 @@ const PlacementNotice: React.FC = () => {
     }
 
     const publishPayload = {
+      opportunity_id: selectedOpportunity?.id || undefined,
+      company_id: selectedOpportunity?.company_id || undefined,
+      company_name: formData.company_name.trim(),
+      batch: formData.batch || selectedOpportunity?.batch || "",
       subject: formData.subject,
       date: formData.date,
       to: formData.to,
@@ -447,8 +455,10 @@ const PlacementNotice: React.FC = () => {
       about: formData.about,
       eligibility_criteria: formData.eligibility_criteria,
       skill_required: skillTags.join(", "),
+      skills_list: skillTags,
       walk_in_interview: formData.Walk_in_interview,
       company_registration_link: formData.Company_registration_Link,
+      college_registration_link: formData.College_registration_Link,
       note: formData.Note,
       from_field: formData.From,
       from_designation: formData.From_designation,

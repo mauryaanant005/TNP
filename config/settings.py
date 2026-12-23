@@ -645,6 +645,48 @@ UNFOLD = {
                     },
                 ],
             },
+            {
+                "title": _("Notice Data Management"),
+                "separator": True,
+                "collapsible": True,
+                "items": [
+                    {
+                        "title": _("Placement Register"),
+                        "icon": "work_history",
+                        "link": reverse_lazy("admin:placements_placementnoticerecord_changelist"),
+                    },
+                    {
+                        "title": _("Internship Register"),
+                        "icon": "school",
+                        "link": reverse_lazy("admin:placements_internshipnoticerecord_changelist"),
+                    },
+                    {
+                        "title": _("Training Register"),
+                        "icon": "model_training",
+                        "link": reverse_lazy("admin:placements_trainingnoticerecord_changelist"),
+                    },
+                    {
+                        "title": _("Infrastructure Register"),
+                        "icon": "apartment",
+                        "link": reverse_lazy("admin:placements_infrastructurenoticerecord_changelist"),
+                    },
+                    {
+                        "title": _("Duty Chart Register"),
+                        "icon": "assignment_ind",
+                        "link": reverse_lazy("admin:placements_dutychartrecord_changelist"),
+                    },
+                    {
+                        "title": _("Sync Logs"),
+                        "icon": "sync",
+                        "link": reverse_lazy("admin:placements_noticesynclog_changelist"),
+                    },
+                    {
+                        "title": _("Skill Tags"),
+                        "icon": "label",
+                        "link": reverse_lazy("admin:placements_skilltag_changelist"),
+                    },
+                ],
+            },
         ],
     },
 }

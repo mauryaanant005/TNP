@@ -7,11 +7,13 @@ import {
   Tag,
   Bell,
   FileChartColumn,
+  Database,
 } from "lucide-react";
 import RoleSidebar, { SidebarNavItem } from "@/components/RoleSidebar";
 
 export const STAFF_SIDEBAR_ITEMS: readonly SidebarNavItem[] = [
   { label: "Notice Creation", to: "/staff", end: true, icon: NotebookPen },
+  { label: "Notice Data", to: "/notice-data", icon: Database },
   { label: "Placement Companies", to: "/staff/placement_companies", icon: Building2 },
   { label: "InternShip Company Form", to: "/staff/internship/register", icon: BriefcaseBusiness },
   { label: "Verify Internship", to: "/staff/internship/verify", icon: BadgeCheck },

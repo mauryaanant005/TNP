@@ -931,6 +931,24 @@ const TrainingNotice: React.FC = () => {
           <LiveInstitutionalPreview
             saving={saving}
             onSaveDraft={handleSaveDraft}
+            onPublish={async () => {
+              if (!draftId) {
+                toast.error("Please click Save Draft first before publishing.");
+                return;
+              }
+              try {
+                const csrfToken = getCookie("csrftoken");
+                await api.post(
+                  `/api/staff/placement-notices/${draftId}/publish/`,
+                  { notice_type: "Training" },
+                  { headers: { "X-CSRFToken": csrfToken || "" } }
+                );
+                toast.success("Training notice published & synced to register!");
+              } catch (err: unknown) {
+                const msg = (err as { response?: { data?: { error?: string; detail?: string } } })?.response?.data;
+                toast.error(msg?.error || msg?.detail || "Failed to publish training notice.");
+              }
+            }}
             onPrint={() => reactPrintFn()}
           >
             {/* Notice Component Render */}

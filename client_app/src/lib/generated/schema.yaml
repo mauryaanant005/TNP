@@ -463,6 +463,303 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/notice-data/analytics/duty-chart/:
+    get:
+      operationId: notice_data_analytics_duty_chart_retrieve
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/notice-data/analytics/infrastructure/:
+    get:
+      operationId: notice_data_analytics_infrastructure_retrieve
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/notice-data/analytics/internship/:
+    get:
+      operationId: notice_data_analytics_internship_retrieve
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/notice-data/analytics/placement/:
+    get:
+      operationId: notice_data_analytics_placement_retrieve
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/notice-data/analytics/training/:
+    get:
+      operationId: notice_data_analytics_training_retrieve
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/notice-data/audit-history/:
+    get:
+      operationId: notice_data_audit_history_retrieve
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/notice-data/overview/:
+    get:
+      operationId: notice_data_overview_retrieve
+      description: Dynamic live overview dashboard counts, recent activity, and filter
+        options.
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/notice-data/registers/{slug}/export/:
+    get:
+      operationId: notice_data_registers_export_retrieve
+      description: Export any authorized notice register as XLSX or CSV.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/notice-data/registers/duty-chart/:
+    get:
+      operationId: notice_data_registers_duty_chart_retrieve
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DutyChartRecord'
+          description: ''
+  /api/notice-data/registers/duty-chart/{id}/:
+    get:
+      operationId: notice_data_registers_duty_chart_retrieve_2
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DutyChartRecord'
+          description: ''
+  /api/notice-data/registers/infrastructure/:
+    get:
+      operationId: notice_data_registers_infrastructure_retrieve
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InfrastructureNoticeRecord'
+          description: ''
+  /api/notice-data/registers/infrastructure/{id}/:
+    get:
+      operationId: notice_data_registers_infrastructure_retrieve_2
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InfrastructureNoticeRecord'
+          description: ''
+  /api/notice-data/registers/internship/:
+    get:
+      operationId: notice_data_registers_internship_retrieve
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternshipNoticeRecord'
+          description: ''
+  /api/notice-data/registers/internship/{id}/:
+    get:
+      operationId: notice_data_registers_internship_retrieve_2
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternshipNoticeRecord'
+          description: ''
+  /api/notice-data/registers/placement/:
+    get:
+      operationId: notice_data_registers_placement_retrieve
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacementNoticeRecord'
+          description: ''
+  /api/notice-data/registers/placement/{id}/:
+    get:
+      operationId: notice_data_registers_placement_retrieve_2
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacementNoticeRecord'
+          description: ''
+  /api/notice-data/registers/training/:
+    get:
+      operationId: notice_data_registers_training_retrieve
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrainingNoticeRecord'
+          description: ''
+  /api/notice-data/registers/training/{id}/:
+    get:
+      operationId: notice_data_registers_training_retrieve_2
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrainingNoticeRecord'
+          description: ''
+  /api/notice-data/resync/:
+    post:
+      operationId: notice_data_resync_create
+      description: Superuser / system_admin only idempotent resync endpoint.
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/notice-data/resync/{notice_id}/:
+    post:
+      operationId: notice_data_resync_create_2
+      description: Superuser / system_admin only idempotent resync endpoint.
+      parameters:
+      - in: path
+        name: notice_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/notice-data/sync-logs/:
+    get:
+      operationId: notice_data_sync_logs_retrieve
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
   /api/notifications/:
     get:
       operationId: notifications_list
@@ -2681,6 +2978,24 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/staff/duty-chart/{id}/publish/:
+    post:
+      operationId: staff_duty_chart_publish_create
+      description: Publish a Duty Chart notice and synchronize its assignments to
+        DutyChartRecord.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - staff
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
   /api/staff/duty-chart/drafts/:
     get:
       operationId: staff_duty_chart_drafts_retrieve
@@ -2816,10 +3131,46 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/staff/placement-notices/{id}/archive/:
+    post:
+      operationId: staff_placement_notices_archive_create
+      description: Cancel, close, archive, or restore a Notice and synchronize its
+        register.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - staff
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
   /api/staff/placement-notices/{id}/audit-logs/:
     get:
       operationId: staff_placement_notices_audit_logs_retrieve
       description: Retrieve append-only audit trail for a Placement Notice.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - staff
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/staff/placement-notices/{id}/cancel/:
+    post:
+      operationId: staff_placement_notices_cancel_create
+      description: Cancel, close, archive, or restore a Notice and synchronize its
+        register.
       parameters:
       - in: path
         name: id
@@ -2850,10 +3201,32 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/staff/placement-notices/{id}/close/:
+    post:
+      operationId: staff_placement_notices_close_create
+      description: Cancel, close, archive, or restore a Notice and synchronize its
+        register.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - staff
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
   /api/staff/placement-notices/{id}/publish/:
     post:
       operationId: staff_placement_notices_publish_create
-      description: Publish a Draft Notice as Version 1 or create Version N+1 for updates.
+      description: |-
+        Publish a Draft Notice as Version 1 or create Version N+1 for updates.
+
+        Generalized across all 5 notice categories with role-scoped checks and
+        automatic idempotent sync into the Notice Data Management registers.
       parameters:
       - in: path
         name: id
@@ -4393,6 +4766,176 @@ components:
       - training_performance
       - uid
       - user
+    DutyAssignment:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        row_key:
+          type: string
+          readOnly: true
+        faculty_user:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        faculty_email:
+          type: string
+          format: email
+          readOnly: true
+          default: ''
+        faculty_name:
+          type: string
+          readOnly: true
+        employee_id:
+          type: string
+          readOnly: true
+        designation:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        assigned_responsibility:
+          type: string
+          readOnly: true
+        duty_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        start_time:
+          type: string
+          readOnly: true
+        end_time:
+          type: string
+          readOnly: true
+        assigned_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        sort_order:
+          type: integer
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+      required:
+      - assigned_date
+      - assigned_responsibility
+      - department_name
+      - designation
+      - duty_date
+      - employee_id
+      - end_time
+      - faculty_email
+      - faculty_name
+      - faculty_user
+      - id
+      - is_active
+      - row_key
+      - sort_order
+      - start_time
+    DutyChartRecord:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        notice:
+          type: integer
+          readOnly: true
+        notice_subject:
+          type: string
+          readOnly: true
+          default: ''
+        serial_number:
+          type: string
+          readOnly: true
+        academic_session:
+          type: string
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        event_name:
+          type: string
+          readOnly: true
+        location:
+          type: string
+          readOnly: true
+        event_dates:
+          readOnly: true
+        notes:
+          type: string
+          readOnly: true
+        copy_to:
+          readOnly: true
+        notice_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        published_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/Status507Enum'
+          readOnly: true
+        source_version:
+          type: integer
+          readOnly: true
+        created_by_email:
+          type: string
+          format: email
+          readOnly: true
+          default: ''
+        created_by_name:
+          type: string
+          readOnly: true
+          default: ''
+        last_synced_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/DutyAssignment'
+          readOnly: true
+        extra_meta:
+          readOnly: true
+      required:
+      - academic_session
+      - assignments
+      - copy_to
+      - created_by_email
+      - created_by_name
+      - event_dates
+      - event_name
+      - extra_meta
+      - id
+      - last_synced_at
+      - location
+      - notes
+      - notice
+      - notice_date
+      - notice_subject
+      - published_at
+      - serial_number
+      - source_version
+      - status
+      - title
+      - updated_at
     EmployerCategoryEnum:
       enum:
       - CAT-1
@@ -4515,6 +5058,161 @@ components:
       description: |-
         * `replace` - replace
         * `merge` - merge
+    InfrastructureItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        row_key:
+          type: string
+          readOnly: true
+        category_or_particulars:
+          type: string
+          readOnly: true
+        requirements:
+          type: string
+          readOnly: true
+        remarks:
+          type: string
+          readOnly: true
+        sort_order:
+          type: integer
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+      required:
+      - category_or_particulars
+      - id
+      - is_active
+      - remarks
+      - requirements
+      - row_key
+      - sort_order
+    InfrastructureNoticeRecord:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        notice:
+          type: integer
+          readOnly: true
+        notice_subject:
+          type: string
+          readOnly: true
+          default: ''
+        serial_number:
+          type: string
+          readOnly: true
+        academic_session:
+          type: string
+          readOnly: true
+        notice_title:
+          type: string
+          readOnly: true
+        infra_category:
+          type: string
+          readOnly: true
+        department_code:
+          type: string
+          readOnly: true
+          default: ''
+        location_venue:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        activity_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        start_time:
+          type: string
+          readOnly: true
+        end_time:
+          type: string
+          readOnly: true
+        responsible_person:
+          type: string
+          readOnly: true
+        target_users:
+          type: string
+          readOnly: true
+        instructions:
+          type: string
+          readOnly: true
+        notice_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        published_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/Status507Enum'
+          readOnly: true
+        source_version:
+          type: integer
+          readOnly: true
+        created_by_email:
+          type: string
+          format: email
+          readOnly: true
+          default: ''
+        created_by_name:
+          type: string
+          readOnly: true
+          default: ''
+        last_synced_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InfrastructureItem'
+          readOnly: true
+        extra_meta:
+          readOnly: true
+      required:
+      - academic_session
+      - activity_date
+      - created_by_email
+      - created_by_name
+      - department_code
+      - description
+      - end_time
+      - extra_meta
+      - id
+      - infra_category
+      - instructions
+      - items
+      - last_synced_at
+      - location_venue
+      - notice
+      - notice_date
+      - notice_subject
+      - notice_title
+      - published_at
+      - responsible_person
+      - serial_number
+      - source_version
+      - start_time
+      - status
+      - target_users
+      - updated_at
     InterestedStudentApplication:
       type: object
       properties:
@@ -4586,6 +5284,197 @@ components:
       - offer_letter
       - start_date
       - type
+    InternshipNoticeRecord:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        notice:
+          type: integer
+          readOnly: true
+        notice_subject:
+          type: string
+          readOnly: true
+          default: ''
+        serial_number:
+          type: string
+          readOnly: true
+        academic_session:
+          type: string
+          readOnly: true
+        company:
+          type: integer
+          readOnly: true
+          nullable: true
+        company_name:
+          type: string
+          readOnly: true
+        batch_labels:
+          readOnly: true
+        department_labels:
+          readOnly: true
+        internship_domain:
+          type: string
+          readOnly: true
+        eligibility_criteria:
+          type: string
+          readOnly: true
+        skills:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        skills_raw:
+          type: string
+          readOnly: true
+        duration:
+          type: string
+          readOnly: true
+        work_mode:
+          type: string
+          readOnly: true
+        job_location:
+          type: string
+          readOnly: true
+        start_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        registration_deadline:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        ppo_available:
+          type: boolean
+          readOnly: true
+          nullable: true
+        selection_process:
+          type: string
+          readOnly: true
+        registration_link:
+          type: string
+          format: uri
+          readOnly: true
+        notice_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        published_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/Status507Enum'
+          readOnly: true
+        source_version:
+          type: integer
+          readOnly: true
+        created_by_email:
+          type: string
+          format: email
+          readOnly: true
+          default: ''
+        created_by_name:
+          type: string
+          readOnly: true
+          default: ''
+        last_synced_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        role_offers:
+          type: array
+          items:
+            $ref: '#/components/schemas/InternshipRoleOffer'
+          readOnly: true
+        extra_meta:
+          readOnly: true
+      required:
+      - academic_session
+      - batch_labels
+      - company
+      - company_name
+      - created_by_email
+      - created_by_name
+      - department_labels
+      - duration
+      - eligibility_criteria
+      - extra_meta
+      - id
+      - internship_domain
+      - job_location
+      - last_synced_at
+      - notice
+      - notice_date
+      - notice_subject
+      - ppo_available
+      - published_at
+      - registration_deadline
+      - registration_link
+      - role_offers
+      - selection_process
+      - serial_number
+      - skills
+      - skills_raw
+      - source_version
+      - start_date
+      - status
+      - updated_at
+      - work_mode
+    InternshipRoleOffer:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        row_key:
+          type: string
+          readOnly: true
+        role_title:
+          type: string
+          readOnly: true
+        offer_type:
+          type: string
+          readOnly: true
+        stipend_raw:
+          type: string
+          readOnly: true
+        stipend_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+        is_paid:
+          type: boolean
+          readOnly: true
+          nullable: true
+        sort_order:
+          type: integer
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+      required:
+      - id
+      - is_active
+      - is_paid
+      - offer_type
+      - role_title
+      - row_key
+      - sort_order
+      - stipend_amount
+      - stipend_raw
     JobOffer:
       type: object
       properties:
@@ -4835,7 +5724,7 @@ components:
           type: string
           maxLength: 50
         status:
-          $ref: '#/components/schemas/NoticeStatusEnum'
+          $ref: '#/components/schemas/Status507Enum'
         batch:
           type: string
           maxLength: 50
@@ -4854,6 +5743,10 @@ components:
           type: string
           format: date-time
           readOnly: true
+          nullable: true
+        published_at:
+          type: string
+          format: date-time
           nullable: true
         company:
           type: integer
@@ -4931,7 +5824,7 @@ components:
           minLength: 1
           maxLength: 50
         status:
-          $ref: '#/components/schemas/NoticeStatusEnum'
+          $ref: '#/components/schemas/Status507Enum'
         batch:
           type: string
           maxLength: 50
@@ -4941,6 +5834,10 @@ components:
           minimum: 0
           format: int64
         custom_data: {}
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
         company:
           type: integer
           nullable: true
@@ -4958,16 +5855,6 @@ components:
           type: string
           format: uuid
           nullable: true
-    NoticeStatusEnum:
-      enum:
-      - DRAFT
-      - PUBLISHED
-      - ARCHIVED
-      type: string
-      description: |-
-        * `DRAFT` - Draft
-        * `PUBLISHED` - Published
-        * `ARCHIVED` - Archived
     Notification:
       type: object
       description: |-
@@ -5377,7 +6264,7 @@ components:
           minLength: 1
           maxLength: 50
         status:
-          $ref: '#/components/schemas/NoticeStatusEnum'
+          $ref: '#/components/schemas/Status507Enum'
         batch:
           type: string
           maxLength: 50
@@ -5387,6 +6274,10 @@ components:
           minimum: 0
           format: int64
         custom_data: {}
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
         company:
           type: integer
           nullable: true
@@ -5858,6 +6749,223 @@ components:
         final_result:
           type: string
           maxLength: 100
+    PlacementJobProfile:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        row_key:
+          type: string
+          readOnly: true
+        job_profile:
+          type: string
+          readOnly: true
+        employment_type:
+          type: string
+          readOnly: true
+        ctc_raw:
+          type: string
+          readOnly: true
+        ctc_min_lpa:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,6}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+        ctc_max_lpa:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,6}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+        ctc_avg_lpa:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,6}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+        sort_order:
+          type: integer
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+      required:
+      - ctc_avg_lpa
+      - ctc_max_lpa
+      - ctc_min_lpa
+      - ctc_raw
+      - employment_type
+      - id
+      - is_active
+      - job_profile
+      - row_key
+      - sort_order
+    PlacementNoticeRecord:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        notice:
+          type: integer
+          readOnly: true
+        notice_subject:
+          type: string
+          readOnly: true
+          default: ''
+        serial_number:
+          type: string
+          readOnly: true
+        academic_session:
+          type: string
+          readOnly: true
+        company:
+          type: integer
+          readOnly: true
+          nullable: true
+        company_name:
+          type: string
+          readOnly: true
+        master_opportunity:
+          type: integer
+          readOnly: true
+          nullable: true
+        batch_labels:
+          readOnly: true
+        department_labels:
+          readOnly: true
+        degree_program:
+          type: string
+          readOnly: true
+        eligibility_criteria:
+          type: string
+          readOnly: true
+        min_cgpa:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+        backlogs_allowed:
+          type: boolean
+          readOnly: true
+          nullable: true
+        skills:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        skills_raw:
+          type: string
+          readOnly: true
+        job_location:
+          type: string
+          readOnly: true
+        selection_process:
+          type: string
+          readOnly: true
+        roles_responsibilities:
+          type: string
+          readOnly: true
+        registration_link:
+          type: string
+          format: uri
+          readOnly: true
+        college_registration_link:
+          type: string
+          format: uri
+          readOnly: true
+        notice_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        registration_deadline:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        published_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/Status507Enum'
+          readOnly: true
+        source_version:
+          type: integer
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        created_by_email:
+          type: string
+          format: email
+          readOnly: true
+          default: ''
+        created_by_name:
+          type: string
+          readOnly: true
+          default: ''
+        updated_by_email:
+          type: string
+          format: email
+          readOnly: true
+          default: ''
+        last_synced_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        job_profiles:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlacementJobProfile'
+          readOnly: true
+        extra_meta:
+          readOnly: true
+      required:
+      - academic_session
+      - backlogs_allowed
+      - batch_labels
+      - college_registration_link
+      - company
+      - company_name
+      - created_by_email
+      - created_by_name
+      - degree_program
+      - department_labels
+      - eligibility_criteria
+      - extra_meta
+      - id
+      - is_active
+      - job_location
+      - job_profiles
+      - last_synced_at
+      - master_opportunity
+      - min_cgpa
+      - notice
+      - notice_date
+      - notice_subject
+      - published_at
+      - registration_deadline
+      - registration_link
+      - roles_responsibilities
+      - selection_process
+      - serial_number
+      - skills
+      - skills_raw
+      - source_version
+      - status
+      - updated_at
+      - updated_by_email
     PlacementRegisterEntry:
       type: object
       properties:
@@ -6453,6 +7561,20 @@ components:
       - academic_year
       - department
       - uid
+    Status507Enum:
+      enum:
+      - DRAFT
+      - PUBLISHED
+      - CANCELLED
+      - CLOSED
+      - ARCHIVED
+      type: string
+      description: |-
+        * `DRAFT` - Draft
+        * `PUBLISHED` - Published
+        * `CANCELLED` - Cancelled
+        * `CLOSED` - Closed
+        * `ARCHIVED` - Archived
     Student:
       type: object
       properties:
@@ -6667,6 +7789,155 @@ components:
         * `year_students` - Year-specific Students
         * `department_faculty` - Department-specific Faculty
         * `all_users` - All Users
+    TrainingNoticeRecord:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        notice:
+          type: integer
+          readOnly: true
+        notice_subject:
+          type: string
+          readOnly: true
+          default: ''
+        serial_number:
+          type: string
+          readOnly: true
+        academic_session:
+          type: string
+          readOnly: true
+        program_name:
+          type: string
+          readOnly: true
+        training_category:
+          type: string
+          readOnly: true
+        batch_labels:
+          readOnly: true
+        department_labels:
+          readOnly: true
+        semester_label:
+          type: string
+          readOnly: true
+          default: ''
+        training_session:
+          type: integer
+          readOnly: true
+          nullable: true
+        training_domain:
+          type: string
+          readOnly: true
+        topics_covered:
+          readOnly: true
+        trainer_organization:
+          type: string
+          readOnly: true
+        training_mode:
+          type: string
+          readOnly: true
+        venue_platform:
+          type: string
+          readOnly: true
+        start_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        end_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        schedule_time:
+          type: string
+          readOnly: true
+        target_participants:
+          type: string
+          readOnly: true
+        registration_deadline:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        company_registration_link:
+          type: string
+          format: uri
+          readOnly: true
+        college_registration_link:
+          type: string
+          format: uri
+          readOnly: true
+        notice_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        published_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/Status507Enum'
+          readOnly: true
+        source_version:
+          type: integer
+          readOnly: true
+        created_by_email:
+          type: string
+          format: email
+          readOnly: true
+          default: ''
+        created_by_name:
+          type: string
+          readOnly: true
+          default: ''
+        last_synced_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        extra_meta:
+          readOnly: true
+      required:
+      - academic_session
+      - batch_labels
+      - college_registration_link
+      - company_registration_link
+      - created_by_email
+      - created_by_name
+      - department_labels
+      - end_date
+      - extra_meta
+      - id
+      - last_synced_at
+      - notice
+      - notice_date
+      - notice_subject
+      - program_name
+      - published_at
+      - registration_deadline
+      - schedule_time
+      - semester_label
+      - serial_number
+      - source_version
+      - start_date
+      - status
+      - target_participants
+      - topics_covered
+      - trainer_organization
+      - training_category
+      - training_domain
+      - training_mode
+      - training_session
+      - updated_at
+      - venue_platform
     TrainingPerformance:
       type: object
       properties:

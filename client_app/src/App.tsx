@@ -23,6 +23,7 @@ import TrainingRoutes from "./routes/TrainingRoutes";
 import InternshipRoutes from "./routes/InternshipRoutes";
 import PrincipalRoutes from "./routes/PrincipalRoutes";
 import StaffRoutes from "./routes/StaffRoutes";
+import NoticeDataRoutes from "./routes/NoticeDataRoutes";
 
 const queryClient = new QueryClient();
 
@@ -99,6 +100,7 @@ const App = () => {
           {InternshipRoutes()}
           {PrincipalRoutes()}
           {StaffRoutes()}
+          {NoticeDataRoutes()}
         </Routes>
       </BrowserRouter>
     </QueryClientProvider>

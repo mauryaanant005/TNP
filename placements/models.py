@@ -34,6 +34,8 @@ class Notice(models.Model):
     STATUS_CHOICES = [
         ("DRAFT", "Draft"),
         ("PUBLISHED", "Published"),
+        ("CANCELLED", "Cancelled"),
+        ("CLOSED", "Closed"),
         ("ARCHIVED", "Archived"),
     ]
 
@@ -101,6 +103,7 @@ class Notice(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True, null=True)
     updated_at = models.DateTimeField(auto_now=True, null=True)
+    published_at = models.DateTimeField(null=True, blank=True, db_index=True)
 
     class Meta:
         db_table = "staff_notice"
@@ -145,8 +148,12 @@ class NoticeAuditLog(models.Model):
         ("PUBLISHED", "Published"),
         ("UPDATED_VERSION", "Updated Version"),
         ("CLONED", "Cloned as New Notice"),
+        ("CANCELLED", "Cancelled"),
+        ("CLOSED", "Closed"),
+        ("RESTORED", "Restored / Re-published"),
         ("ARCHIVED", "Archived"),
         ("DELETED_DRAFT", "Deleted Draft"),
+        ("SYNCED", "Synchronized to Register"),
     ]
 
     notice = models.ForeignKey(Notice, on_delete=models.CASCADE, related_name="audit_logs")
@@ -407,4 +414,20 @@ class ImportedRow(models.Model):
 
     def __str__(self):
         return f"Row {self.row_number} [{self.status}] (Session: {self.session_id})"
+
+
+# Register Notice Data Management models so Django migrations & admin discover them.
+from placements.models_registry import (  # noqa: E402, F401
+    DutyAssignment,
+    DutyChartRecord,
+    InfrastructureItem,
+    InfrastructureNoticeRecord,
+    InternshipNoticeRecord,
+    InternshipRoleOffer,
+    NoticeSyncLog,
+    PlacementJobProfile,
+    PlacementNoticeRecord,
+    SkillTag,
+    TrainingNoticeRecord,
+)
 

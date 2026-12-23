@@ -95,6 +95,7 @@ export const DutyChart: React.FC = () => {
 
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
+  const [publishing, setPublishing] = useState<boolean>(false);
   const [savedNoticeId, setSavedNoticeId] = useState<number | null>(null);
 
   // Notes & Copy To textarea raw strings — kept separate so Enter works naturally
@@ -409,6 +410,7 @@ export const DutyChart: React.FC = () => {
                   f.id === facultyId
                     ? {
                         ...f,
+                        facultyUserId: faculty.id,
                         name: faculty.name,
                         designation: faculty.designation || f.designation,
                         department: faculty.department || f.department,
@@ -1259,7 +1261,36 @@ export const DutyChart: React.FC = () => {
         <Grid item xs={12} md={6.6}>
           <LiveInstitutionalPreview
             saving={saving}
+            publishing={publishing}
             onSaveDraft={handleSaveDraft}
+            onPublish={async () => {
+              if (!savedNoticeId) {
+                toast.error("Please click Save Draft first before publishing.");
+                return;
+              }
+              setPublishing(true);
+              try {
+                const csrfToken = getCookie("csrftoken");
+                const res = await apiFetch(`/api/staff/duty-chart/${savedNoticeId}/publish/`, {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": csrfToken || "",
+                  },
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                  toast.success("Duty Chart published & synced to register!");
+                  fetchDrafts(false);
+                } else {
+                  toast.error(data?.error || data?.detail || "Failed to publish Duty Chart.");
+                }
+              } catch {
+                toast.error("Network error while publishing Duty Chart.");
+              } finally {
+                setPublishing(false);
+              }
+            }}
             onPrint={() => reactPrintFn()}
           >
             {/* The live document — ref attached here for react-to-print */}

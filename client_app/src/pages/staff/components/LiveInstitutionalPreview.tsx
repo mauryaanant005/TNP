@@ -10,7 +10,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { AlertTriangle, Maximize2, Minus, Plus, Printer, Save, X } from "lucide-react";
+import { AlertTriangle, Maximize2, Minus, Plus, Printer, Save, Send, X } from "lucide-react";
 import A4Preview from "./A4Preview";
 
 export interface QualityChecklistItem {
@@ -83,8 +83,11 @@ export const A4_PRINT_PAGE_STYLE = `
 interface LiveInstitutionalPreviewProps {
   saving?: boolean;
   saveLabel?: string;
+  publishing?: boolean;
+  publishLabel?: string;
   neutralButtons?: boolean;
   onSaveDraft: () => void;
+  onPublish?: () => void;
   onPrint: () => void;
   children: React.ReactNode;
 }
@@ -96,8 +99,11 @@ interface LiveInstitutionalPreviewProps {
 const LiveInstitutionalPreview: React.FC<LiveInstitutionalPreviewProps> = ({
   saving = false,
   saveLabel = "Save Draft",
+  publishing = false,
+  publishLabel = "Publish",
   neutralButtons = false,
   onSaveDraft,
+  onPublish,
   onPrint,
   children,
 }) => {
@@ -232,6 +238,31 @@ const LiveInstitutionalPreview: React.FC<LiveInstitutionalPreviewProps> = ({
             >
               {saveLabel}
             </Button>
+
+            {onPublish && (
+              <Button
+                size="small"
+                variant="contained"
+                startIcon={
+                  publishing ? <CircularProgress size={13} color="inherit" /> : <Send size={13} />
+                }
+                onClick={onPublish}
+                disabled={saving || publishing}
+                sx={{
+                  bgcolor: "#153f74",
+                  "&:hover": { bgcolor: "#0f2f57" },
+                  textTransform: "none",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  borderRadius: 1.5,
+                  boxShadow: "none",
+                  py: 0.35,
+                  px: 1.1,
+                }}
+              >
+                {publishing ? "Publishing..." : publishLabel}
+              </Button>
+            )}
 
             <Button
               size="small"

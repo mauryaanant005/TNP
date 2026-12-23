@@ -195,6 +195,7 @@ const InternshipNotice: React.FC = () => {
 
   const [selectedOpportunity, setSelectedOpportunity] = useState<OpportunityItem | null>(null);
   const [draftId, setDraftId] = useState<number | null>(null);
+  const [publishing, setPublishing] = useState<boolean>(false);
   const [savedDrafts, setSavedDrafts] = useState<DraftItem[]>([]);
   const [draftsLoading, setDraftsLoading] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
@@ -1296,7 +1297,28 @@ const InternshipNotice: React.FC = () => {
         <Grid item xs={12} md={6.6}>
           <LiveInstitutionalPreview
             saving={loading}
+            publishing={publishing}
             onSaveDraft={() => handleSubmit()}
+            onPublish={async () => {
+              if (!draftId) {
+                toast.error("Please click Save Draft first before publishing.");
+                return;
+              }
+              setPublishing(true);
+              try {
+                const csrfToken = getCookie("csrftoken");
+                await api.post(
+                  `/api/staff/placement-notices/${draftId}/publish/`,
+                  { notice_type: "Internship" },
+                  { headers: { "X-CSRFToken": csrfToken || "" } }
+                );
+                toast.success("Internship notice published & synced to register!");
+              } catch (err: any) {
+                toast.error(err?.response?.data?.error || err?.response?.data?.detail || "Failed to publish internship notice.");
+              } finally {
+                setPublishing(false);
+              }
+            }}
             onPrint={() => reactPrintFn()}
           >
             <InternshipNoticePreview ref={contentRef} data={previewData} />

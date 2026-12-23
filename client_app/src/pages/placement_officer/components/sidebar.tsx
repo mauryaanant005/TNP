@@ -4,6 +4,7 @@ import {
   BarChart3,
   Bell,
   ClipboardList,
+  Database,
   FileSpreadsheet,
   GitBranch,
   GraduationCap,
@@ -48,6 +49,10 @@ const Sidebar = () => {
         <NavLink to="/notifications" className="menu-item gap-3">
           <Bell size={20} />
           <p>Notification</p>
+        </NavLink>
+        <NavLink to="/notice-data" className="menu-item gap-3">
+          <Database size={20} />
+          <p>Notice Data</p>
         </NavLink>
       </ul>
       <div className="bottom-menu">

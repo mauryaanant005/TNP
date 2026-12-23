@@ -67,6 +67,7 @@ export interface DutyChartTableRow {
 
 export interface FacultyAssignment {
   id: string;
+  facultyUserId?: string;
   name: string;
   designation: string;
   department: string;

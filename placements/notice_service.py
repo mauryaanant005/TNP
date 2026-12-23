@@ -1081,71 +1081,103 @@ def publish_notice_service(
         # Merge new incoming data if supplied
         if data:
             if "subject" in data:
-                notice.subject = sanitize_text(data["subject"].strip())
+                notice.subject = sanitize_text((data["subject"] or "").strip())
             if "date" in data and data["date"]:
                 notice.date = data["date"]
             if "to" in data:
-                notice.to = sanitize_text(data["to"].strip())
+                notice.to = sanitize_text((data["to"] or "").strip())
             if "intro" in data:
-                notice.intro = sanitize_text(data["intro"].strip())
+                notice.intro = sanitize_text((data["intro"] or "").strip())
             if "about" in data:
-                notice.about = sanitize_text(data["about"].strip())
+                notice.about = sanitize_text((data["about"] or "").strip())
             if "location" in data:
-                notice.location = sanitize_text(data["location"].strip())
+                notice.location = sanitize_text((data["location"] or "").strip())
             if "eligibility_criteria" in data:
-                notice.eligibility_criteria = sanitize_text(data["eligibility_criteria"].strip())
+                notice.eligibility_criteria = sanitize_text((data["eligibility_criteria"] or "").strip())
             if "skill_required" in data:
-                notice.skill_required = sanitize_text(data["skill_required"].strip())
+                notice.skill_required = sanitize_text((data["skill_required"] or "").strip())
             if "documents_to_carry" in data:
-                notice.documents_to_carry = sanitize_text(data["documents_to_carry"].strip())
+                notice.documents_to_carry = sanitize_text((data["documents_to_carry"] or "").strip())
             if "walk_in_interview" in data:
-                notice.walk_in_interview = sanitize_text(data["walk_in_interview"].strip())
+                notice.walk_in_interview = sanitize_text((data["walk_in_interview"] or "").strip())
             if "company_registration_link" in data:
-                notice.company_registration_link = data["company_registration_link"].strip()
+                notice.company_registration_link = (data["company_registration_link"] or "").strip()
             if "note" in data:
-                notice.note = sanitize_text(data["note"].strip())
+                notice.note = sanitize_text((data["note"] or "").strip())
             if "from_field" in data:
-                notice.from_field = sanitize_text(data["from_field"].strip())
+                notice.from_field = sanitize_text((data["from_field"] or "").strip())
             if "from_designation" in data:
-                notice.from_designation = sanitize_text(data["from_designation"].strip())
+                notice.from_designation = sanitize_text((data["from_designation"] or "").strip())
             if "deadline" in data:
                 notice.deadline = data["deadline"] or None
-            if "sr_no" in data and data["sr_no"].strip():
+            if "sr_no" in data and (data["sr_no"] or "").strip():
                 notice.sr_no = data["sr_no"].strip()
+            if "batch" in data and data["batch"] is not None:
+                notice.batch = str(data["batch"]).strip()[:50]
 
-            table_data = data.get("table_data") or data.get("tableData")
+            if data.get("opportunity_id"):
+                opp = PlacementOpportunity.objects.select_related("company").filter(pk=data["opportunity_id"]).first()
+                if opp:
+                    notice.opportunity = opp
+                    notice.company = opp.company
+                    if not notice.batch:
+                        notice.batch = opp.batch
+            if data.get("company_id") and (not notice.company_id or data.get("company_id") != notice.company_id):
+                comp = Company.objects.filter(pk=data["company_id"]).first()
+                if comp:
+                    notice.company = comp
+
+            custom = dict(notice.custom_data or {})
+            if isinstance(data.get("custom_data"), dict):
+                custom.update(data["custom_data"])
+            if data.get("company_name"):
+                custom["company_name"] = sanitize_text(str(data["company_name"]))
+            if "college_registration_link" in data:
+                custom["college_registration_link"] = (data["college_registration_link"] or "").strip()
+            if "skills_list" in data and isinstance(data["skills_list"], list):
+                custom["skills_list"] = data["skills_list"]
+
+            table_data = data.get("table_data")
+            if table_data is None:
+                table_data = data.get("tableData")
             if table_data is not None:
                 notice.roles = json.dumps(table_data, ensure_ascii=False)
+                custom["table_data"] = table_data
 
             if "roles_responsibilities" in data:
-                custom = dict(notice.custom_data or {})
                 custom["roles_responsibilities"] = sanitize_text(data["roles_responsibilities"])
-                notice.custom_data = custom
 
-        # Pre-publish validation
+            notice.custom_data = custom
+
+        # Pre-publish validation (category-aware)
         if not notice.subject:
             raise ValidationError("Notice Subject is required for publishing.")
         if not notice.date:
             raise ValidationError("Notice Date is required for publishing.")
-        if not notice.to:
-            raise ValidationError("Notice Recipient (To) is required for publishing.")
-        if not notice.intro:
-            raise ValidationError("Notice Introduction is required for publishing.")
-        if not notice.eligibility_criteria:
-            raise ValidationError("Eligibility criteria is required for publishing.")
+        if notice.notice_type in ("Placement", "Internship"):
+            if not notice.to:
+                raise ValidationError("Notice Recipient (To) is required for publishing.")
+            if not notice.intro:
+                raise ValidationError("Notice Introduction is required for publishing.")
+            if not notice.eligibility_criteria:
+                raise ValidationError("Eligibility criteria is required for publishing.")
 
         # Determine version number
-        is_first_publish = (notice.status != "PUBLISHED")
-        
-        if is_first_publish:
-            new_version_num = 1
+        is_first_publish = (notice.status == "DRAFT" or not notice.published_at)
+
+        if is_first_publish and notice.status != "PUBLISHED":
+            new_version_num = 1 if not notice.published_at else (notice.version_count + 1)
             notice.status = "PUBLISHED"
-            notice.version_count = 1
-            action_type = "PUBLISHED"
-            changes = [{"field": "initial", "description": "Initial publication (Version 1)"}]
+            notice.version_count = new_version_num
+            notice.published_at = notice.published_at or timezone.now()
+            action_type = "PUBLISHED" if new_version_num == 1 else "RESTORED"
+            changes = [{"field": "initial", "description": f"Publication (Version {new_version_num})"}]
         else:
             new_version_num = notice.version_count + 1
+            notice.status = "PUBLISHED"
             notice.version_count = new_version_num
+            if not notice.published_at:
+                notice.published_at = timezone.now()
             action_type = "UPDATED_VERSION"
 
             # Retrieve prior version snapshot for diff detection
@@ -1189,7 +1221,68 @@ def publish_notice_service(
             ip_address=ip_address,
         )
 
+        # Idempotently sync to category-specific register inside same atomic txn
+        from placements.registry_sync import sync_notice_to_register
+        sync_notice_to_register(notice, event_type=action_type, user=user)
+
         return notice, version
+
+
+def transition_notice_status(
+    user,
+    notice_id: int,
+    target_status: str,
+    reason: str = "",
+    ip_address: Optional[str] = None,
+) -> Notice:
+    """Safely transition a Notice to CANCELLED, CLOSED, ARCHIVED, or PUBLISHED (restore).
+
+    Preserves historical register records and updates their status atomically.
+    """
+    allowed = {"CANCELLED", "CLOSED", "ARCHIVED", "PUBLISHED"}
+    target = str(target_status or "").upper()
+    if target not in allowed:
+        raise ValidationError(f"Unsupported status transition target: {target_status}")
+
+    action_map = {
+        "CANCELLED": "CANCELLED",
+        "CLOSED": "CLOSED",
+        "ARCHIVED": "ARCHIVED",
+        "PUBLISHED": "RESTORED",
+    }
+
+    with transaction.atomic():
+        try:
+            notice = Notice.objects.select_for_update().get(pk=notice_id)
+        except Notice.DoesNotExist:
+            raise ValidationError(f"Notice with ID {notice_id} does not exist.")
+
+        prev_status = notice.status
+        notice.status = target
+        if target == "PUBLISHED" and not notice.published_at:
+            notice.published_at = timezone.now()
+        notice.updated_by = user
+        notice.save(update_fields=["status", "published_at", "updated_by", "updated_at"])
+
+        NoticeAuditLog.objects.create(
+            notice=notice,
+            action=action_map[target],
+            version_number=notice.version_count,
+            performed_by=user,
+            performed_by_name=getattr(user, "full_name", "") or "",
+            performed_by_email=getattr(user, "email", "") or "",
+            details={
+                "previous_status": prev_status,
+                "new_status": target,
+                "reason": sanitize_text(reason),
+            },
+            ip_address=ip_address,
+        )
+
+        from placements.registry_sync import sync_notice_to_register
+        sync_notice_to_register(notice, event_type=action_map[target], user=user)
+
+        return notice
 
 
 def clone_notice_as_new(user, source_notice_id: int, ip_address: Optional[str] = None) -> Notice:

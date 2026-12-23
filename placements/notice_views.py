@@ -46,11 +46,14 @@ def _normalize_notice_type(raw_type: str | None) -> str:
 
 def _allowed_notice_types_for_user(user) -> set[str]:
     if getattr(user, "is_superuser", False):
-        return {"Placement", "Internship", "Training", "Infrastructure"}
-    scoped = ROLE_SCOPED_NOTICE_TYPE.get(getattr(user, "role", ""))
+        return {"Placement", "Internship", "Training", "Infrastructure", "Duty Chart"}
+    role = getattr(user, "role", "")
+    scoped = ROLE_SCOPED_NOTICE_TYPE.get(role)
     if scoped:
         return {scoped}
-    return {"Placement", "Internship", "Training", "Infrastructure"}
+    if role == "placement_officer":
+        return {"Placement", "Infrastructure", "Duty Chart"}
+    return {"Placement", "Internship", "Training", "Infrastructure", "Duty Chart"}
 
 
 def get_client_ip(request):
@@ -282,10 +285,22 @@ class PlacementNoticeDraftDetailAPIView(APIView):
 
 
 class PlacementNoticePublishAPIView(APIView):
-    """Publish a Draft Notice as Version 1 or create Version N+1 for updates."""
-    permission_classes = DRIVE_PERMS
+    """Publish a Draft Notice as Version 1 or create Version N+1 for updates.
+
+    Generalized across all 5 notice categories with role-scoped checks and
+    automatic idempotent sync into the Notice Data Management registers.
+    """
+    permission_classes = NOTICE_PERMS
 
     def post(self, request, pk, *args, **kwargs):
+        notice_obj = get_object_or_404(Notice, pk=pk)
+        allowed_types = _allowed_notice_types_for_user(request.user)
+        if notice_obj.notice_type not in allowed_types:
+            return Response(
+                {"error": "You do not have permission to publish this notice category."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         serializer = NoticePublishSerializer(data=request.data, partial=True)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -308,6 +323,52 @@ class PlacementNoticePublishAPIView(APIView):
         except Exception as e:
             logger.exception("Error publishing notice %s", pk)
             return Response(safe_error_payload(e), status=status.HTTP_400_BAD_REQUEST)
+
+
+class NoticeStatusTransitionAPIView(APIView):
+    """Cancel, close, archive, or restore a Notice and synchronize its register."""
+    permission_classes = NOTICE_PERMS
+    target_status: str = ""
+
+    def post(self, request, pk, *args, **kwargs):
+        notice_obj = get_object_or_404(Notice, pk=pk)
+        allowed_types = _allowed_notice_types_for_user(request.user)
+        if notice_obj.notice_type not in allowed_types:
+            return Response(
+                {"error": "You do not have permission to modify this notice category."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        reason = str((request.data or {}).get("reason") or "").strip()
+        try:
+            notice = notice_service.transition_notice_status(
+                user=request.user,
+                notice_id=pk,
+                target_status=self.target_status,
+                reason=reason,
+                ip_address=get_client_ip(request),
+            )
+            return Response({
+                "message": f"Notice status updated to {notice.status}.",
+                "notice": NoticeDetailSerializer(notice).data,
+            }, status=status.HTTP_200_OK)
+        except ValidationError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            logger.exception("Error transitioning notice %s to %s", pk, self.target_status)
+            return Response(safe_error_payload(e), status=status.HTTP_400_BAD_REQUEST)
+
+
+class NoticeCancelAPIView(NoticeStatusTransitionAPIView):
+    target_status = "CANCELLED"
+
+
+class NoticeCloseAPIView(NoticeStatusTransitionAPIView):
+    target_status = "CLOSED"
+
+
+class NoticeArchiveAPIView(NoticeStatusTransitionAPIView):
+    target_status = "ARCHIVED"
 
 
 class PlacementNoticeListAPIView(APIView):

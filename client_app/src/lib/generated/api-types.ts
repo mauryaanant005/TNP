@@ -563,6 +563,346 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notice-data/analytics/duty-chart/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notice_data_analytics_duty_chart_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/analytics/infrastructure/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notice_data_analytics_infrastructure_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/analytics/internship/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notice_data_analytics_internship_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/analytics/placement/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notice_data_analytics_placement_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/analytics/training/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notice_data_analytics_training_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/audit-history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notice_data_audit_history_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/overview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Dynamic live overview dashboard counts, recent activity, and filter options. */
+        get: operations["notice_data_overview_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/registers/{slug}/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Export any authorized notice register as XLSX or CSV. */
+        get: operations["notice_data_registers_export_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/registers/duty-chart/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notice_data_registers_duty_chart_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/registers/duty-chart/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notice_data_registers_duty_chart_retrieve_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/registers/infrastructure/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notice_data_registers_infrastructure_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/registers/infrastructure/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notice_data_registers_infrastructure_retrieve_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/registers/internship/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notice_data_registers_internship_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/registers/internship/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notice_data_registers_internship_retrieve_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/registers/placement/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notice_data_registers_placement_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/registers/placement/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notice_data_registers_placement_retrieve_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/registers/training/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notice_data_registers_training_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/registers/training/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notice_data_registers_training_retrieve_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/resync/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Superuser / system_admin only idempotent resync endpoint. */
+        post: operations["notice_data_resync_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/resync/{notice_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Superuser / system_admin only idempotent resync endpoint. */
+        post: operations["notice_data_resync_create_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notice-data/sync-logs/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notice_data_sync_logs_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications/": {
         parameters: {
             query?: never;
@@ -1929,6 +2269,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/staff/duty-chart/{id}/publish/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Publish a Duty Chart notice and synchronize its assignments to DutyChartRecord. */
+        post: operations["staff_duty_chart_publish_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/staff/duty-chart/drafts/": {
         parameters: {
             query?: never;
@@ -2067,6 +2424,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/staff/placement-notices/{id}/archive/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Cancel, close, archive, or restore a Notice and synchronize its register. */
+        post: operations["staff_placement_notices_archive_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/staff/placement-notices/{id}/audit-logs/": {
         parameters: {
             query?: never;
@@ -2078,6 +2452,23 @@ export interface paths {
         get: operations["staff_placement_notices_audit_logs_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/staff/placement-notices/{id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Cancel, close, archive, or restore a Notice and synchronize its register. */
+        post: operations["staff_placement_notices_cancel_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2101,6 +2492,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/staff/placement-notices/{id}/close/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Cancel, close, archive, or restore a Notice and synchronize its register. */
+        post: operations["staff_placement_notices_close_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/staff/placement-notices/{id}/publish/": {
         parameters: {
             query?: never;
@@ -2110,7 +2518,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Publish a Draft Notice as Version 1 or create Version N+1 for updates. */
+        /**
+         * @description Publish a Draft Notice as Version 1 or create Version N+1 for updates.
+         *
+         *     Generalized across all 5 notice categories with role-scoped checks and
+         *     automatic idempotent sync into the Notice Data Management registers.
+         */
         post: operations["staff_placement_notices_publish_create"];
         delete?: never;
         options?: never;
@@ -3156,6 +3569,63 @@ export interface components {
             readonly training_performance: components["schemas"]["TrainingPerformance"][];
             readonly internship_acceptances: components["schemas"]["InternshipAcceptance"][];
         };
+        DutyAssignment: {
+            readonly id: number;
+            readonly row_key: string;
+            /** Format: uuid */
+            readonly faculty_user: string | null;
+            /**
+             * Format: email
+             * @default
+             */
+            readonly faculty_email: string;
+            readonly faculty_name: string;
+            readonly employee_id: string;
+            readonly designation: string;
+            readonly department_name: string;
+            readonly assigned_responsibility: string;
+            /** Format: date */
+            readonly duty_date: string | null;
+            readonly start_time: string;
+            readonly end_time: string;
+            /** Format: date */
+            readonly assigned_date: string | null;
+            readonly sort_order: number;
+            readonly is_active: boolean;
+        };
+        DutyChartRecord: {
+            readonly id: number;
+            readonly notice: number;
+            /** @default  */
+            readonly notice_subject: string;
+            readonly serial_number: string;
+            readonly academic_session: string;
+            readonly title: string;
+            readonly event_name: string;
+            readonly location: string;
+            readonly event_dates: unknown;
+            readonly notes: string;
+            readonly copy_to: unknown;
+            /** Format: date */
+            readonly notice_date: string | null;
+            /** Format: date-time */
+            readonly published_at: string | null;
+            readonly status: components["schemas"]["Status507Enum"];
+            readonly source_version: number;
+            /**
+             * Format: email
+             * @default
+             */
+            readonly created_by_email: string;
+            /** @default  */
+            readonly created_by_name: string;
+            /** Format: date-time */
+            readonly last_synced_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly assignments: components["schemas"]["DutyAssignment"][];
+            readonly extra_meta: unknown;
+        };
         /**
          * @description * `CAT-1` - CAT-1 (Super Dream)
          *     * `CAT-2` - CAT-2 (Dream)
@@ -3207,6 +3677,55 @@ export interface components {
          * @enum {string}
          */
         ImportModeEnum: "replace" | "merge";
+        InfrastructureItem: {
+            readonly id: number;
+            readonly row_key: string;
+            readonly category_or_particulars: string;
+            readonly requirements: string;
+            readonly remarks: string;
+            readonly sort_order: number;
+            readonly is_active: boolean;
+        };
+        InfrastructureNoticeRecord: {
+            readonly id: number;
+            readonly notice: number;
+            /** @default  */
+            readonly notice_subject: string;
+            readonly serial_number: string;
+            readonly academic_session: string;
+            readonly notice_title: string;
+            readonly infra_category: string;
+            /** @default  */
+            readonly department_code: string;
+            readonly location_venue: string;
+            readonly description: string;
+            /** Format: date */
+            readonly activity_date: string | null;
+            readonly start_time: string;
+            readonly end_time: string;
+            readonly responsible_person: string;
+            readonly target_users: string;
+            readonly instructions: string;
+            /** Format: date */
+            readonly notice_date: string | null;
+            /** Format: date-time */
+            readonly published_at: string | null;
+            readonly status: components["schemas"]["Status507Enum"];
+            readonly source_version: number;
+            /**
+             * Format: email
+             * @default
+             */
+            readonly created_by_email: string;
+            /** @default  */
+            readonly created_by_name: string;
+            /** Format: date-time */
+            readonly last_synced_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly items: components["schemas"]["InfrastructureItem"][];
+            readonly extra_meta: unknown;
+        };
         InterestedStudentApplication: {
             /** Format: uuid */
             application_id: string;
@@ -3234,6 +3753,64 @@ export interface components {
             offer_type?: string;
             /** Format: uuid */
             student?: string | null;
+        };
+        InternshipNoticeRecord: {
+            readonly id: number;
+            readonly notice: number;
+            /** @default  */
+            readonly notice_subject: string;
+            readonly serial_number: string;
+            readonly academic_session: string;
+            readonly company: number | null;
+            readonly company_name: string;
+            readonly batch_labels: unknown;
+            readonly department_labels: unknown;
+            readonly internship_domain: string;
+            readonly eligibility_criteria: string;
+            readonly skills: string[];
+            readonly skills_raw: string;
+            readonly duration: string;
+            readonly work_mode: string;
+            readonly job_location: string;
+            /** Format: date */
+            readonly start_date: string | null;
+            /** Format: date */
+            readonly registration_deadline: string | null;
+            readonly ppo_available: boolean | null;
+            readonly selection_process: string;
+            /** Format: uri */
+            readonly registration_link: string;
+            /** Format: date */
+            readonly notice_date: string | null;
+            /** Format: date-time */
+            readonly published_at: string | null;
+            readonly status: components["schemas"]["Status507Enum"];
+            readonly source_version: number;
+            /**
+             * Format: email
+             * @default
+             */
+            readonly created_by_email: string;
+            /** @default  */
+            readonly created_by_name: string;
+            /** Format: date-time */
+            readonly last_synced_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly role_offers: components["schemas"]["InternshipRoleOffer"][];
+            readonly extra_meta: unknown;
+        };
+        InternshipRoleOffer: {
+            readonly id: number;
+            readonly row_key: string;
+            readonly role_title: string;
+            readonly offer_type: string;
+            readonly stipend_raw: string;
+            /** Format: decimal */
+            readonly stipend_amount: string | null;
+            readonly is_paid: boolean | null;
+            readonly sort_order: number;
+            readonly is_active: boolean;
         };
         JobOffer: {
             role?: string;
@@ -3336,7 +3913,7 @@ export interface components {
             from_field?: string;
             from_designation?: string;
             notice_type?: string;
-            status?: components["schemas"]["NoticeStatusEnum"];
+            status?: components["schemas"]["Status507Enum"];
             batch?: string;
             /** Format: int64 */
             version_count?: number;
@@ -3345,6 +3922,8 @@ export interface components {
             readonly created_at: string | null;
             /** Format: date-time */
             readonly updated_at: string | null;
+            /** Format: date-time */
+            published_at?: string | null;
             company?: number | null;
             opportunity?: number | null;
             cloned_from?: number | null;
@@ -3375,11 +3954,13 @@ export interface components {
             from_field?: string;
             from_designation?: string;
             notice_type?: string;
-            status?: components["schemas"]["NoticeStatusEnum"];
+            status?: components["schemas"]["Status507Enum"];
             batch?: string;
             /** Format: int64 */
             version_count?: number;
             custom_data?: unknown;
+            /** Format: date-time */
+            published_at?: string | null;
             company?: number | null;
             opportunity?: number | null;
             cloned_from?: number | null;
@@ -3388,13 +3969,6 @@ export interface components {
             /** Format: uuid */
             updated_by?: string | null;
         };
-        /**
-         * @description * `DRAFT` - Draft
-         *     * `PUBLISHED` - Published
-         *     * `ARCHIVED` - Archived
-         * @enum {string}
-         */
-        NoticeStatusEnum: "DRAFT" | "PUBLISHED" | "ARCHIVED";
         /**
          * @description Serializes Notification instances for list and detail views.
          *
@@ -3617,11 +4191,13 @@ export interface components {
             from_field?: string;
             from_designation?: string;
             notice_type?: string;
-            status?: components["schemas"]["NoticeStatusEnum"];
+            status?: components["schemas"]["Status507Enum"];
             batch?: string;
             /** Format: int64 */
             version_count?: number;
             custom_data?: unknown;
+            /** Format: date-time */
+            published_at?: string | null;
             company?: number | null;
             opportunity?: number | null;
             cloned_from?: number | null;
@@ -3831,6 +4407,75 @@ export interface components {
             hr_interview?: boolean;
             gd?: boolean;
             final_result?: string;
+        };
+        PlacementJobProfile: {
+            readonly id: number;
+            readonly row_key: string;
+            readonly job_profile: string;
+            readonly employment_type: string;
+            readonly ctc_raw: string;
+            /** Format: decimal */
+            readonly ctc_min_lpa: string | null;
+            /** Format: decimal */
+            readonly ctc_max_lpa: string | null;
+            /** Format: decimal */
+            readonly ctc_avg_lpa: string | null;
+            readonly sort_order: number;
+            readonly is_active: boolean;
+        };
+        PlacementNoticeRecord: {
+            readonly id: number;
+            readonly notice: number;
+            /** @default  */
+            readonly notice_subject: string;
+            readonly serial_number: string;
+            readonly academic_session: string;
+            readonly company: number | null;
+            readonly company_name: string;
+            readonly master_opportunity: number | null;
+            readonly batch_labels: unknown;
+            readonly department_labels: unknown;
+            readonly degree_program: string;
+            readonly eligibility_criteria: string;
+            /** Format: decimal */
+            readonly min_cgpa: string | null;
+            readonly backlogs_allowed: boolean | null;
+            readonly skills: string[];
+            readonly skills_raw: string;
+            readonly job_location: string;
+            readonly selection_process: string;
+            readonly roles_responsibilities: string;
+            /** Format: uri */
+            readonly registration_link: string;
+            /** Format: uri */
+            readonly college_registration_link: string;
+            /** Format: date */
+            readonly notice_date: string | null;
+            /** Format: date */
+            readonly registration_deadline: string | null;
+            /** Format: date-time */
+            readonly published_at: string | null;
+            readonly status: components["schemas"]["Status507Enum"];
+            readonly source_version: number;
+            readonly is_active: boolean;
+            /**
+             * Format: email
+             * @default
+             */
+            readonly created_by_email: string;
+            /** @default  */
+            readonly created_by_name: string;
+            /**
+             * Format: email
+             * @default
+             */
+            readonly updated_by_email: string;
+            /** Format: date-time */
+            readonly last_synced_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly job_profiles: components["schemas"]["PlacementJobProfile"][];
+            readonly extra_meta: unknown;
         };
         PlacementRegisterEntry: {
             readonly id: number;
@@ -4077,6 +4722,15 @@ export interface components {
             /** Format: binary */
             resume_file?: string | null;
         };
+        /**
+         * @description * `DRAFT` - Draft
+         *     * `PUBLISHED` - Published
+         *     * `CANCELLED` - Cancelled
+         *     * `CLOSED` - Closed
+         *     * `ARCHIVED` - Archived
+         * @enum {string}
+         */
+        Status507Enum: "DRAFT" | "PUBLISHED" | "CANCELLED" | "CLOSED" | "ARCHIVED";
         Student: {
             /** Format: uuid */
             readonly id: string;
@@ -4162,6 +4816,56 @@ export interface components {
          * @enum {string}
          */
         TargetAudienceEnum: "all_students" | "all_faculty" | "all_staff" | "all_placement_officers" | "all_training_officers" | "all_internship_officers" | "department_students" | "year_students" | "department_faculty" | "all_users";
+        TrainingNoticeRecord: {
+            readonly id: number;
+            readonly notice: number;
+            /** @default  */
+            readonly notice_subject: string;
+            readonly serial_number: string;
+            readonly academic_session: string;
+            readonly program_name: string;
+            readonly training_category: string;
+            readonly batch_labels: unknown;
+            readonly department_labels: unknown;
+            /** @default  */
+            readonly semester_label: string;
+            readonly training_session: number | null;
+            readonly training_domain: string;
+            readonly topics_covered: unknown;
+            readonly trainer_organization: string;
+            readonly training_mode: string;
+            readonly venue_platform: string;
+            /** Format: date */
+            readonly start_date: string | null;
+            /** Format: date */
+            readonly end_date: string | null;
+            readonly schedule_time: string;
+            readonly target_participants: string;
+            /** Format: date */
+            readonly registration_deadline: string | null;
+            /** Format: uri */
+            readonly company_registration_link: string;
+            /** Format: uri */
+            readonly college_registration_link: string;
+            /** Format: date */
+            readonly notice_date: string | null;
+            /** Format: date-time */
+            readonly published_at: string | null;
+            readonly status: components["schemas"]["Status507Enum"];
+            readonly source_version: number;
+            /**
+             * Format: email
+             * @default
+             */
+            readonly created_by_email: string;
+            /** @default  */
+            readonly created_by_name: string;
+            /** Format: date-time */
+            readonly last_synced_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly extra_meta: unknown;
+        };
         TrainingPerformance: {
             training_type: string;
             semester?: (components["schemas"]["SemesterEnum"] | components["schemas"]["BlankEnum"] | components["schemas"]["NullEnum"]) | null;
@@ -4745,6 +5449,408 @@ export interface operations {
         };
     };
     logout_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    notice_data_analytics_duty_chart_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    notice_data_analytics_infrastructure_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    notice_data_analytics_internship_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    notice_data_analytics_placement_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    notice_data_analytics_training_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    notice_data_audit_history_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    notice_data_overview_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    notice_data_registers_export_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    notice_data_registers_duty_chart_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DutyChartRecord"];
+                };
+            };
+        };
+    };
+    notice_data_registers_duty_chart_retrieve_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DutyChartRecord"];
+                };
+            };
+        };
+    };
+    notice_data_registers_infrastructure_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InfrastructureNoticeRecord"];
+                };
+            };
+        };
+    };
+    notice_data_registers_infrastructure_retrieve_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InfrastructureNoticeRecord"];
+                };
+            };
+        };
+    };
+    notice_data_registers_internship_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternshipNoticeRecord"];
+                };
+            };
+        };
+    };
+    notice_data_registers_internship_retrieve_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternshipNoticeRecord"];
+                };
+            };
+        };
+    };
+    notice_data_registers_placement_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacementNoticeRecord"];
+                };
+            };
+        };
+    };
+    notice_data_registers_placement_retrieve_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacementNoticeRecord"];
+                };
+            };
+        };
+    };
+    notice_data_registers_training_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingNoticeRecord"];
+                };
+            };
+        };
+    };
+    notice_data_registers_training_retrieve_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingNoticeRecord"];
+                };
+            };
+        };
+    };
+    notice_data_resync_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    notice_data_resync_create_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notice_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    notice_data_sync_logs_retrieve: {
         parameters: {
             query?: never;
             header?: never;
@@ -6908,6 +8014,26 @@ export interface operations {
             };
         };
     };
+    staff_duty_chart_publish_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     staff_duty_chart_drafts_retrieve: {
         parameters: {
             query?: never;
@@ -7078,6 +8204,26 @@ export interface operations {
             };
         };
     };
+    staff_placement_notices_archive_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     staff_placement_notices_audit_logs_retrieve: {
         parameters: {
             query?: never;
@@ -7098,7 +8244,47 @@ export interface operations {
             };
         };
     };
+    staff_placement_notices_cancel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     staff_placement_notices_clone_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    staff_placement_notices_close_create: {
         parameters: {
             query?: never;
             header?: never;

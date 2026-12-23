@@ -39,6 +39,9 @@ const Sidebar = () => {
         <NavLink to="/notifications" className="menu-item gap-3">
           <p>Notification</p>
         </NavLink>
+        <NavLink to="/notice-data" className="menu-item gap-3">
+          <p>Notice Data</p>
+        </NavLink>
 
       </ul>
       <div className="bottom-menu">

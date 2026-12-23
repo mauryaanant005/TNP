@@ -236,6 +236,33 @@ authz event. They become `403`.
 
 ---
 
+## Notice Data Management — `/api/notice-data/`
+
+Read-only structured registers, analytics, and Excel/CSV exports populated automatically from
+published notices. Students are strictly denied everywhere. Coordinator/faculty roles (`faculty`,
+`program_coordinator`, `department_coordinator`) are department-scoped (fail-closed when unassigned).
+Manual resync (`POST /api/notice-data/resync/`) is superuser / `system_admin` only.
+
+| Endpoint | anon | student | faculty | prog_coord | dept_coord | training | placement | internship | staff | principal |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `GET /api/notice-data/overview/` | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `GET /api/notice-data/registers/placement/` | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ |
+| `GET /api/notice-data/registers/internship/` | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ |
+| `GET /api/notice-data/registers/training/` | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ |
+| `GET /api/notice-data/registers/infrastructure/` | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ |
+| `GET /api/notice-data/registers/duty-chart/` | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ |
+| `GET /api/notice-data/analytics/placement/` | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ |
+| `GET /api/notice-data/analytics/internship/` | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ |
+| `GET /api/notice-data/analytics/training/` | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ |
+| `GET /api/notice-data/analytics/infrastructure/` | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ |
+| `GET /api/notice-data/analytics/duty-chart/` | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ |
+| `GET /api/notice-data/registers/placement/export/` | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ |
+| `GET /api/notice-data/sync-logs/` | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `GET /api/notice-data/audit-history/` | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `POST /api/notice-data/resync/` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+
+---
+
 ## Open questions for you
 
 These are the cells I could not derive from the code or the audit. I have picked the **narrower**

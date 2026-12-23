@@ -321,3 +321,36 @@ class DutyChartDetailAPIView(APIView):
             )
         notice.delete()
         return Response({"success": True, "message": "Duty Chart draft deleted."}, status=status.HTTP_200_OK)
+
+
+class DutyChartPublishAPIView(APIView):
+    """Publish a Duty Chart notice and synchronize its assignments to DutyChartRecord."""
+    permission_classes = DRIVE_PERMS
+
+    def post(self, request, pk, *args, **kwargs):
+        from django.core.exceptions import ValidationError
+        from placements import notice_service
+
+        notice_obj = get_object_or_404(Notice, pk=pk, notice_type="Duty Chart")
+        if notice_obj.created_by and notice_obj.created_by != request.user and not request.user.is_superuser:
+            return Response(
+                {"error": "Access denied. You cannot publish another user's Duty Chart."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        ip_addr = (request.META.get("HTTP_X_FORWARDED_FOR") or "").split(",")[0].strip() or request.META.get("REMOTE_ADDR")
+        try:
+            notice, version = notice_service.publish_notice_service(
+                user=request.user,
+                notice_id=pk,
+                data={},
+                ip_address=ip_addr,
+            )
+            return Response({
+                "success": True,
+                "id": notice.id,
+                "status": notice.status,
+                "version_number": version.version_number,
+                "message": f"Duty Chart published (Version {version.version_number}).",
+            }, status=status.HTTP_200_OK)
+        except ValidationError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
