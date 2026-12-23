@@ -466,13 +466,16 @@ const InternshipNoticePreview = forwardRef<HTMLDivElement, Props>(({ data }, ref
             <tfoot className="int-page-tfoot">
               <tr>
                 <td>
-                  <div className="int-footer-fixed">
-                    <img src={noticeFooter} alt="Footer" className="int-footer-image" />
-                  </div>
+                  <div className="int-footer-spacer" aria-hidden="true" />
                 </td>
               </tr>
             </tfoot>
           </table>
+
+          {/* Footer image anchored at absolute bottom of preview sheet and every printed A4 page */}
+          <div className="int-footer-fixed">
+            <img src={noticeFooter} alt="Footer" className="int-footer-image" />
+          </div>
         </div>
       </div>
     </div>
