@@ -101,12 +101,11 @@
 }
 
 .int-page-tbody > tr.int-content-row {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
 }
 
 .int-page-tbody > tr.int-bottom-row {
   flex: 0 0 auto;
-  margin-top: auto;
 }
 
 .int-header-container {
@@ -305,7 +304,7 @@
 .int-bottom-block {
   break-inside: avoid;
   page-break-inside: avoid;
-  padding: 16px 13mm 10px 13mm;
+  padding: 18px 13mm 10px 13mm;
   box-sizing: border-box;
   width: 100%;
 }
@@ -455,7 +454,7 @@
   .int-page-table {
     display: table !important;
     width: 100% !important;
-    height: 296mm !important;
+    height: auto !important;
     border-collapse: collapse !important;
     table-layout: fixed !important;
     position: relative !important;
@@ -509,8 +508,8 @@
     display: table-cell !important;
     padding: 0 !important;
     border: none !important;
-    vertical-align: bottom !important;
-    height: 1px !important;
+    vertical-align: top !important;
+    height: auto !important;
   }
 
   .int-page-tfoot > tr > td {
@@ -652,7 +651,7 @@
     display: block !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
-    padding: 14px 13mm 6px 13mm !important;
+    padding: 18px 13mm 6px 13mm !important;
     margin: 0 !important;
     box-sizing: border-box !important;
     width: 100% !important;
