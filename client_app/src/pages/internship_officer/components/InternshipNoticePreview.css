@@ -1,0 +1,649 @@
+/* ==========================================================================
+   Scoped Internship Officer Notice Preview & Print Styles
+   Matches reference notices (Rushabh Surendra Karnavat 2028 & DP Infra)
+   Does NOT affect Placement, Training, or Duty Chart notice styling.
+   ========================================================================== */
+
+.int-notice-wrapper {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 0;
+  background-color: transparent;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.int-notice-zoom-stage {
+  display: block;
+  width: 210mm;
+}
+
+.int-main-notice {
+  position: relative;
+  font-family: Arial, Helvetica, sans-serif;
+  width: 210mm;
+  min-width: 210mm;
+  min-height: 297mm;
+  box-sizing: border-box;
+  padding: 0;
+  background: #ffffff;
+  color: #111827;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #000000;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.08);
+  border-radius: 2px;
+  margin: 0 auto;
+  line-height: 1.45;
+  overflow: hidden;
+}
+
+/* Faint centred TCET watermark behind notice content */
+.int-watermark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 92mm;
+  height: auto;
+  opacity: 0.075;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+
+.int-page-table {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  border: none;
+  background: transparent;
+}
+
+.int-page-thead,
+.int-page-tfoot {
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+}
+
+.int-page-tfoot {
+  margin-top: auto;
+}
+
+.int-page-thead > tr,
+.int-page-thead > tr > td,
+.int-page-tfoot > tr,
+.int-page-tfoot > tr > td {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+}
+
+.int-page-tbody {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+}
+
+.int-page-tbody > tr,
+.int-page-tbody > tr > td {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+}
+
+.int-page-tbody > tr.int-content-row {
+  flex: 1 1 auto;
+}
+
+.int-page-tbody > tr.int-bottom-row {
+  flex: 0 0 auto;
+  margin-top: auto;
+}
+
+.int-header-container {
+  width: 100%;
+  background: #ffffff;
+}
+
+.int-header-image {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.int-body-content {
+  position: relative;
+  z-index: 1;
+  padding: 0 13mm;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+}
+
+.int-top-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 9.5pt;
+  font-weight: 700;
+  color: #111827;
+  margin-top: 6px;
+  margin-bottom: 2px;
+}
+
+.int-cell-title {
+  text-align: center;
+  font-size: 11pt;
+  font-weight: 700;
+  color: #111827;
+  margin-bottom: 4px;
+}
+
+.int-notice-heading {
+  text-align: center;
+  font-size: 14pt;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+  color: #000000;
+  margin: 4px 0 10px 0;
+}
+
+.int-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 10pt;
+  color: #111827;
+  margin-bottom: 10px;
+}
+
+.int-meta-row strong {
+  font-weight: 700;
+}
+
+.int-to-row {
+  font-size: 10pt;
+  color: #111827;
+  margin: 0 0 8px 0;
+}
+
+.int-subject-row {
+  font-size: 10pt;
+  font-weight: 700;
+  color: #000000;
+  margin: 0 0 10px 0;
+}
+
+.int-subject-underline {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.int-points-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 9.8pt;
+  color: #111827;
+}
+
+.int-point-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  break-inside: avoid;
+}
+
+.int-point-item.int-point-table-item {
+  display: block;
+  break-inside: auto;
+}
+
+.int-point-num {
+  font-weight: 700;
+  min-width: 18px;
+  flex-shrink: 0;
+}
+
+.int-point-content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.int-bullet-list {
+  margin: 3px 0 0 18px;
+  padding: 0;
+  list-style-type: disc;
+}
+
+.int-bullet-list li {
+  margin-bottom: 2px;
+  line-height: 1.4;
+}
+
+.int-link {
+  color: #1d4ed8;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+/* Multi-role table */
+.int-roles-table-wrapper {
+  width: 100%;
+  margin-top: 6px;
+  margin-bottom: 4px;
+}
+
+.int-roles-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 8.5pt;
+  line-height: 1.35;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.int-roles-table thead {
+  display: table-header-group;
+}
+
+.int-roles-table th,
+.int-roles-table td {
+  border: 1px solid #1f2937;
+  padding: 5px 6px;
+  vertical-align: top;
+  text-align: left;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.int-roles-table th {
+  background: #f1f5f9;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.int-roles-table tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.int-cell-list {
+  margin: 0;
+  padding-left: 13px;
+  list-style-type: disc;
+}
+
+.int-cell-list li {
+  margin-bottom: 1.5px;
+}
+
+.int-flexible-spacer {
+  flex: 1 1 auto;
+  min-height: 16px;
+}
+
+/* Signature + Copy To atomic bottom block */
+.int-bottom-block {
+  break-inside: avoid;
+  page-break-inside: avoid;
+  padding: 16px 13mm 10px 13mm;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.int-signature-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 14px;
+}
+
+.int-signature-box {
+  text-align: center;
+  min-width: 170px;
+  font-size: 10pt;
+  line-height: 1.35;
+  color: #111827;
+}
+
+.int-sig-sd {
+  font-weight: 700;
+  margin: 0 0 18px 0;
+}
+
+.int-sig-name {
+  font-weight: 700;
+  margin: 0;
+}
+
+.int-sig-desig {
+  font-weight: 600;
+  margin: 0;
+}
+
+.int-copyto-block {
+  font-size: 9pt;
+  color: #111827;
+}
+
+.int-copyto-heading {
+  font-weight: 700;
+  margin-bottom: 3px;
+}
+
+.int-copyto-table {
+  border-collapse: collapse;
+  border: none;
+  font-size: 8.8pt;
+  line-height: 1.32;
+}
+
+.int-copyto-table td {
+  border: none;
+  padding: 0 6px 0 0;
+  vertical-align: middle;
+}
+
+.int-copyto-recipient {
+  min-width: 132px;
+  padding-left: 4px;
+}
+
+.int-copyto-brace {
+  font-family: "Times New Roman", Times, serif;
+  font-size: 20pt;
+  line-height: 1;
+  color: #111827;
+  padding: 0 4px !important;
+}
+
+.int-copyto-brace-tall {
+  font-family: "Times New Roman", Times, serif;
+  font-size: 40pt;
+  line-height: 0.9;
+  color: #111827;
+  padding: 0 4px !important;
+}
+
+.int-copyto-note {
+  font-size: 8.6pt;
+  color: #111827;
+  white-space: nowrap;
+}
+
+.int-footer-fixed {
+  width: 100%;
+  background: #ffffff;
+}
+
+.int-footer-image {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: contain;
+}
+
+@media print {
+  .int-notice-wrapper {
+    display: block !important;
+    width: 210mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .int-notice-zoom-stage {
+    zoom: 1 !important;
+    width: 210mm !important;
+    display: block !important;
+  }
+
+  .int-main-notice {
+    display: block !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 210mm !important;
+    min-width: 210mm !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .int-watermark {
+    position: fixed !important;
+    top: 50% !important;
+    left: 50% !important;
+    transform: translate(-50%, -50%) !important;
+    width: 92mm !important;
+    height: auto !important;
+    opacity: 0.075 !important;
+    z-index: 0 !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+
+  .int-page-table {
+    display: table !important;
+    width: 100% !important;
+    height: 297mm !important;
+    border-collapse: collapse !important;
+    table-layout: fixed !important;
+    position: relative !important;
+    z-index: 1 !important;
+    background: transparent !important;
+  }
+
+  .int-page-thead {
+    display: table-header-group !important;
+    width: 100% !important;
+  }
+
+  .int-page-tbody {
+    display: table-row-group !important;
+    width: 100% !important;
+  }
+
+  .int-page-tfoot {
+    display: table-footer-group !important;
+    width: 100% !important;
+  }
+
+  .int-page-thead > tr,
+  .int-page-tbody > tr,
+  .int-page-tfoot > tr {
+    display: table-row !important;
+  }
+
+  .int-page-thead > tr > td,
+  .int-page-tfoot > tr > td {
+    display: table-cell !important;
+    padding: 0 !important;
+    border: none !important;
+    vertical-align: top !important;
+  }
+
+  .int-page-tbody > tr.int-content-row > td {
+    display: table-cell !important;
+    padding: 0 !important;
+    border: none !important;
+    vertical-align: top !important;
+    height: auto !important;
+  }
+
+  .int-page-tbody > tr.int-bottom-row {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .int-page-tbody > tr.int-bottom-row > td {
+    display: table-cell !important;
+    padding: 0 !important;
+    border: none !important;
+    vertical-align: bottom !important;
+    height: 1px !important;
+  }
+
+  .int-page-tfoot > tr > td {
+    vertical-align: bottom !important;
+    height: 1px !important;
+  }
+
+  .int-header-container,
+  .int-footer-fixed {
+    display: block !important;
+    width: 100% !important;
+    background: #ffffff !important;
+  }
+
+  .int-body-content {
+    display: block !important;
+    width: 100% !important;
+    padding: 2mm 13mm 4mm 13mm !important;
+    box-sizing: border-box !important;
+    overflow: visible !important;
+  }
+
+  .int-points-list {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    list-style: none !important;
+  }
+
+  .int-point-item {
+    display: table !important;
+    width: 100% !important;
+    margin: 0 0 7px 0 !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .int-point-num {
+    display: table-cell !important;
+    width: 20px !important;
+    min-width: 20px !important;
+    padding-right: 4px !important;
+    vertical-align: top !important;
+    font-weight: 700 !important;
+  }
+
+  .int-point-content {
+    display: table-cell !important;
+    width: auto !important;
+    vertical-align: top !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+  }
+
+  .int-point-item.int-point-table-item {
+    display: block !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+    margin: 0 0 7px 0 !important;
+  }
+
+  .int-point-item.int-point-table-item > .int-point-num {
+    display: inline !important;
+    width: auto !important;
+    min-width: 0 !important;
+    padding-right: 2px !important;
+  }
+
+  .int-roles-table-wrapper {
+    display: block !important;
+    width: 100% !important;
+    overflow: visible !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
+  .int-roles-table {
+    display: table !important;
+    width: 100% !important;
+    border-collapse: collapse !important;
+    table-layout: fixed !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+    background: rgba(255, 255, 255, 0.9) !important;
+  }
+
+  .int-roles-table thead {
+    display: table-header-group !important;
+  }
+
+  .int-roles-table tbody {
+    display: table-row-group !important;
+  }
+
+  .int-roles-table tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .int-roles-table th {
+    background: #f1f5f9 !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+
+  .int-link {
+    color: #1d4ed8 !important;
+    text-decoration: underline !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-all !important;
+  }
+
+  .int-flexible-spacer {
+    display: block !important;
+    height: 14px !important;
+    min-height: 14px !important;
+  }
+
+  .int-bottom-block {
+    display: block !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    padding: 16px 13mm 10px 13mm !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+  }
+
+  .int-signature-row {
+    display: block !important;
+    text-align: right !important;
+    margin-bottom: 12px !important;
+  }
+
+  .int-signature-box {
+    display: inline-block !important;
+    text-align: center !important;
+    min-width: 170px !important;
+  }
+
+  .int-copyto-block {
+    display: block !important;
+  }
+}

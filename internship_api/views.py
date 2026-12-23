@@ -717,30 +717,30 @@ def create_or_update_internship_notice(request, company_pk):
     if not company:
         return JsonResponse({"error": "Company not found."}, status=status.HTTP_404_NOT_FOUND)
 
-    data = request.data
-    notice, created = InternshipNotice.objects.get_or_create(company=company)
-
+    from django.db import transaction
     from placements.notice_service import generate_next_serial_number
-    req_sr = data.get("srNo", "").strip() if isinstance(data.get("srNo"), str) else ""
-    if req_sr:
-        notice.sr_no = req_sr
-    elif not notice.sr_no:
-        notice.sr_no = generate_next_serial_number("Internship")
 
-    notice.to = data.get("to", notice.to)
-    notice.subject = data.get("subject", notice.subject)
-    notice.date = data.get("date", notice.date)
-    notice.intro = data.get("intro", notice.intro)
-    notice.eligibility_criteria = data.get("eligibility_criteria", notice.eligibility_criteria)
-    notice.about = data.get("about", notice.about)
-    notice.location = data.get("location", notice.location)
-    notice.documents_to_carry = data.get("Documents_to_Carry", notice.documents_to_carry)
-    notice.walk_in_interview = data.get("Walk_in_interview", notice.walk_in_interview)
-    notice.company_registration_link = data.get("Company_registration_Link", notice.company_registration_link)
-    notice.note = data.get("Note", notice.note)
-    notice.from_field = data.get("From", notice.from_field)
-    notice.from_designation = data.get("From_designation", notice.from_designation)
-    notice.save()
+    data = request.data
+    with transaction.atomic():
+        notice, created = InternshipNotice.objects.select_for_update().get_or_create(company=company)
+
+        if created or not notice.sr_no:
+            notice.sr_no = generate_next_serial_number("Internship", lock=True)
+
+        notice.to = data.get("to", notice.to)
+        notice.subject = data.get("subject", notice.subject)
+        notice.date = data.get("date", notice.date)
+        notice.intro = data.get("intro", notice.intro)
+        notice.eligibility_criteria = data.get("eligibility_criteria", notice.eligibility_criteria)
+        notice.about = data.get("about", notice.about)
+        notice.location = data.get("location", notice.location)
+        notice.documents_to_carry = data.get("Documents_to_Carry", notice.documents_to_carry)
+        notice.walk_in_interview = data.get("Walk_in_interview", notice.walk_in_interview)
+        notice.company_registration_link = data.get("Company_registration_Link", notice.company_registration_link)
+        notice.note = data.get("Note", notice.note)
+        notice.from_field = data.get("From", notice.from_field)
+        notice.from_designation = data.get("From_designation", notice.from_designation)
+        notice.save()
 
     serializer = InternshipNoticeSerializer(notice)
     http_status = status.HTTP_201_CREATED if created else status.HTTP_200_OK

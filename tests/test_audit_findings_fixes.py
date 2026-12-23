@@ -307,3 +307,326 @@ class TestInternshipOfficerFixes:
         other_client = APIClient()
         other_client.force_authenticate(user=other_internship_officer)
         assert other_client.get(reverse("placement-notice-draft-detail", kwargs={"pk": draft_id})).status_code == status.HTTP_403_FORBIDDEN
+
+    def test_internship_serial_format_annual_reset_and_role_validation(self, internship_officer):
+        from datetime import date
+        from placements.notice_service import generate_next_serial_number
+
+        client = APIClient()
+        client.force_authenticate(user=internship_officer)
+
+        # Starts at 1 for a fresh year in format: TCET/T&P/INT {n} of {year}
+        assert generate_next_serial_number("Internship", target_date=date(2031, 1, 5)) == "TCET/T&P/INT 1 of 2031"
+
+        # Save draft in 2031 without explicit sr_no -> gets TCET/T&P/INT 1 of 2031
+        payload_1 = {
+            "notice_type": "Internship",
+            "company_name": "DP Infra",
+            "batch": "2028",
+            "subject": "Registrations for Internship Drive by DP Infra",
+            "date": "2031-01-10",
+            "to": "All concerned student of the 2028 batch",
+            "table_data": [{"type": "Internship", "salary": "15000", "position": "Junior Site Engineer"}],
+            "college_registration_link": "https://forms.gle/example",
+            "custom_data": {
+                "eligible_branches": ["CIVIL"],
+                "deadline_time": "10:00",
+                "company_website": "https://dpinfra.net/",
+                "roles_data": [
+                    {
+                        "designation": "Junior Site Engineer",
+                        "eligible_branches": ["CIVIL"],
+                        "skills": "Site supervision",
+                        "roles_responsibilities": "Assist senior engineers",
+                        "stipend": "15000",
+                        "duration_value": "1",
+                        "duration_unit": "Month",
+                    }
+                ],
+            },
+        }
+        res1 = client.post(reverse("placement-notice-drafts"), payload_1, format="json")
+        assert res1.status_code == status.HTTP_201_CREATED
+        draft1_id = res1.json()["notice"]["id"]
+        assert res1.json()["notice"]["sr_no"] == "TCET/T&P/INT 1 of 2031"
+
+        # Blank stipend and "Not Specified" are accepted (optional field)
+        blank_stipend = {
+            **payload_1,
+            "table_data": [{"type": "Internship", "salary": "", "position": "Junior Site Engineer"}],
+            "custom_data": {
+                **payload_1["custom_data"],
+                "roles_data": [{**payload_1["custom_data"]["roles_data"][0], "stipend": "Not Specified"}],
+            },
+        }
+        assert client.post(reverse("placement-notice-drafts"), blank_stipend, format="json").status_code == status.HTTP_201_CREATED
+
+        # Alphabetic ("Unpaid") and negative stipends are rejected
+        for invalid_stipend in ("Unpaid", "abc", "-500"):
+            bad_stip = {
+                **payload_1,
+                "table_data": [{"type": "Internship", "salary": invalid_stipend, "position": "Junior Site Engineer"}],
+            }
+            assert client.post(reverse("placement-notice-drafts"), bad_stip, format="json").status_code == status.HTTP_400_BAD_REQUEST
+
+        # Next new notice in 2031 increments to 3 (after res1 and blank_stipend); 2032 resets to 1
+        assert generate_next_serial_number("Internship", target_date=date(2031, 2, 1)) == "TCET/T&P/INT 3 of 2031"
+        assert generate_next_serial_number("Internship", target_date=date(2032, 1, 1)) == "TCET/T&P/INT 1 of 2032"
+
+        # Updating existing draft preserves its serial number
+        payload_1["id"] = draft1_id
+        payload_1["sr_no"] = ""
+        res1_upd = client.post(reverse("placement-notice-drafts"), payload_1, format="json")
+        assert res1_upd.status_code == status.HTTP_200_OK
+        assert res1_upd.json()["notice"]["sr_no"] == "TCET/T&P/INT 1 of 2031"
+
+        # Legacy serial number is respected when incrementing
+        Notice.objects.create(
+            sr_no="TCET/T&P/INT/2031/INT-010",
+            notice_type="Internship",
+            status="DRAFT",
+            subject="Legacy Internship",
+            date=date(2031, 3, 1),
+            created_by=internship_officer,
+        )
+        assert generate_next_serial_number("Internship", target_date=date(2031, 3, 2)) == "TCET/T&P/INT 11 of 2031"
+
+        # Reject invalid URL
+        bad_url = dict(payload_1)
+        bad_url.pop("id", None)
+        bad_url["college_registration_link"] = "not-a-url"
+        assert client.post(reverse("placement-notice-drafts"), bad_url, format="json").status_code == status.HTTP_400_BAD_REQUEST
+
+        # Reject non-positive duration
+        bad_dur = {
+            **payload_1,
+            "custom_data": {
+                **payload_1["custom_data"],
+                "roles_data": [{**payload_1["custom_data"]["roles_data"][0], "duration_value": "-2"}],
+            },
+        }
+        bad_dur.pop("id", None)
+        assert client.post(reverse("placement-notice-drafts"), bad_dur, format="json").status_code == status.HTTP_400_BAD_REQUEST
+
+        # Reject invalid deadline time
+        bad_time = {
+            **payload_1,
+            "custom_data": {**payload_1["custom_data"], "deadline_time": "25:99"},
+        }
+        bad_time.pop("id", None)
+        assert client.post(reverse("placement-notice-drafts"), bad_time, format="json").status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_internship_unique_serial_and_auto_registration_links(self, internship_officer):
+        from datetime import date
+        from internship_api.models import InternshipRegistration
+        from placements.models import Company, PlacementOpportunity
+        from placements.notice_service import get_opportunity_autofill_data
+
+        client = APIClient()
+        client.force_authenticate(user=internship_officer)
+
+        # Two separate companies with automatic InternshipRegistration records
+        comp_a = Company.objects.create(name="Alpha Labs", website="https://alphalabs.example.com")
+        opp_a = PlacementOpportunity.objects.create(
+            company=comp_a,
+            batch="2028",
+            placement_internship="Internship",
+            designation="Backend Intern",
+            emolument_unit="MONTHLY_STIPEND",
+            emolument_value=20000,
+        )
+        reg_a = InternshipRegistration.objects.create(
+            name="Alpha Labs",
+            batch="2028",
+            min_tenth_marks=60,
+            min_higher_secondary_marks=60,
+            min_cgpa=6.5,
+            min_attendance=75,
+            is_kt=False,
+            is_backlog=False,
+            domain="it",
+            departments="COMP,IT",
+        )
+
+        comp_b = Company.objects.create(name="Beta Systems", website="https://betasystems.example.com")
+        opp_b = PlacementOpportunity.objects.create(
+            company=comp_b,
+            batch="2028",
+            placement_internship="Internship",
+            designation="Data Intern",
+            emolument_unit="MONTHLY_STIPEND",
+            emolument_value=25000,
+        )
+        reg_b = InternshipRegistration.objects.create(
+            name="Beta Systems",
+            batch="2028",
+            min_tenth_marks=60,
+            min_higher_secondary_marks=60,
+            min_cgpa=7.0,
+            min_attendance=75,
+            is_kt=False,
+            is_backlog=False,
+            domain="core",
+            departments="AI&DS,AI&ML",
+        )
+
+        # Unregistered company should NOT get a hardcoded Google Form URL
+        comp_c = Company.objects.create(name="Gamma Unregistered", website="https://gamma.example.com")
+        opp_c = PlacementOpportunity.objects.create(
+            company=comp_c,
+            batch="2028",
+            placement_internship="Internship",
+            designation="QA Intern",
+        )
+
+        auto_a = get_opportunity_autofill_data(opp_a.id, notice_type="Internship")
+        auto_b = get_opportunity_autofill_data(opp_b.id, notice_type="Internship")
+        auto_c = get_opportunity_autofill_data(opp_c.id, notice_type="Internship")
+
+        assert auto_a["college_registration_link"] == f"/student/internship/registration/{reg_a.id}"
+        assert auto_b["college_registration_link"] == f"/student/internship/registration/{reg_b.id}"
+        assert auto_a["college_registration_link"] != auto_b["college_registration_link"]
+        assert "forms.gle" not in auto_a["college_registration_link"]
+        assert "forms.gle" not in auto_b["college_registration_link"]
+        assert auto_c["college_registration_link"] == ""
+
+        # Creating two new notices in 2033 even with duplicate/stale sr_no yields sequential unique numbers
+        res_a = client.post(
+            reverse("placement-notice-drafts"),
+            {
+                "notice_type": "Internship",
+                "opportunity_id": opp_a.id,
+                "company_name": comp_a.name,
+                "batch": "2028",
+                "subject": f"Registrations for Internship Drive by {comp_a.name}",
+                "date": "2033-01-10",
+                "sr_no": "TCET/T&P/INT 1 of 2033",
+                "company_registration_link": comp_a.website,
+                "college_registration_link": "",
+                "table_data": [{"type": "Internship", "salary": "20000", "position": "Backend Intern"}],
+            },
+            format="json",
+        )
+        res_b = client.post(
+            reverse("placement-notice-drafts"),
+            {
+                "notice_type": "Internship",
+                "opportunity_id": opp_b.id,
+                "company_name": comp_b.name,
+                "batch": "2028",
+                "subject": f"Registrations for Internship Drive by {comp_b.name}",
+                "date": "2033-01-11",
+                "sr_no": "TCET/T&P/INT 1 of 2033",
+                "company_registration_link": comp_b.website,
+                "college_registration_link": "",
+                "table_data": [{"type": "Internship", "salary": "25000", "position": "Data Intern"}],
+            },
+            format="json",
+        )
+
+        assert res_a.status_code == status.HTTP_201_CREATED
+        assert res_b.status_code == status.HTTP_201_CREATED
+        notice_a = res_a.json()["notice"]
+        notice_b = res_b.json()["notice"]
+
+        assert notice_a["sr_no"] == "TCET/T&P/INT 1 of 2033"
+        assert notice_b["sr_no"] == "TCET/T&P/INT 2 of 2033"
+        assert notice_a["college_registration_link"] == f"/student/internship/registration/{reg_a.id}"
+        assert notice_b["college_registration_link"] == f"/student/internship/registration/{reg_b.id}"
+
+        # Editing notice A preserves TCET/T&P/INT 1 of 2033 permanently
+        res_a_edit = client.post(
+            reverse("placement-notice-drafts"),
+            {
+                "id": notice_a["id"],
+                "notice_type": "Internship",
+                "company_name": comp_a.name,
+                "batch": "2028",
+                "subject": f"Registrations for Internship Drive by {comp_a.name} (Updated)",
+                "date": "2033-01-10",
+                "sr_no": "TCET/T&P/INT 99 of 2033",
+                "college_registration_link": notice_a["college_registration_link"],
+                "table_data": [{"type": "Internship", "salary": "22000", "position": "Backend Intern"}],
+            },
+            format="json",
+        )
+        assert res_a_edit.status_code == status.HTTP_200_OK
+        assert res_a_edit.json()["notice"]["sr_no"] == "TCET/T&P/INT 1 of 2033"
+
+        # New calendar year (2034) resets to 1
+        res_2034 = client.post(
+            reverse("placement-notice-drafts"),
+            {
+                "notice_type": "Internship",
+                "company_name": comp_a.name,
+                "batch": "2028",
+                "subject": f"Registrations for Internship Drive by {comp_a.name}",
+                "date": "2034-01-02",
+                "table_data": [{"type": "Internship", "salary": "", "position": "Backend Intern"}],
+            },
+            format="json",
+        )
+        assert res_2034.status_code == status.HTTP_201_CREATED
+        assert res_2034.json()["notice"]["sr_no"] == "TCET/T&P/INT 1 of 2034"
+        assert date(2034, 1, 2).year == 2034
+
+    def test_internship_multi_batch_save_reopen_and_single_batch_compat(self, internship_officer):
+        client = APIClient()
+        client.force_authenticate(user=internship_officer)
+
+        # Save multi-batch internship notice
+        res_multi = client.post(
+            reverse("placement-notice-drafts"),
+            {
+                "notice_type": "Internship",
+                "company_name": "MultiBatch Corp",
+                "batch": "2026, 2028, 2030",
+                "subject": "Registrations for Internship Drive by MultiBatch Corp",
+                "date": "2035-01-10",
+                "to": "All concerned student of the 2026, 2028, 2030 batch",
+                "intro": "It is for the information of 2026, 2028, 2030 batch students that MultiBatch Corp is planning to conducting an Internship Drive for TCET Students.",
+                "table_data": [{"type": "Internship", "salary": "18000", "position": "Intern"}],
+                "custom_data": {
+                    "batches": ["2026", "2028", "2030"],
+                    "eligible_branches": ["COMP", "IT"],
+                },
+            },
+            format="json",
+        )
+        assert res_multi.status_code == status.HTTP_201_CREATED
+        multi_id = res_multi.json()["notice"]["id"]
+
+        # Reopen multi-batch draft
+        reopened_multi = client.get(
+            reverse("placement-notice-draft-detail", kwargs={"pk": multi_id}),
+            {"type": "Internship"},
+        )
+        assert reopened_multi.status_code == status.HTTP_200_OK
+        multi_data = reopened_multi.json()
+        assert multi_data["batch"] == "2026, 2028, 2030"
+        assert multi_data["custom_data"]["batches"] == ["2026", "2028", "2030"]
+        assert "2026, 2028, 2030" in multi_data["to"]
+        assert "2026, 2028, 2030" in multi_data["intro"]
+
+        # Existing single-batch notice remains compatible on reopen
+        res_single = client.post(
+            reverse("placement-notice-drafts"),
+            {
+                "notice_type": "Internship",
+                "company_name": "SingleBatch Corp",
+                "batch": "2028",
+                "subject": "Registrations for Internship Drive by SingleBatch Corp",
+                "date": "2035-01-11",
+                "to": "All concerned student of the 2028 batch",
+                "table_data": [{"type": "Internship", "salary": "", "position": "Intern"}],
+            },
+            format="json",
+        )
+        assert res_single.status_code == status.HTTP_201_CREATED
+        single_id = res_single.json()["notice"]["id"]
+        reopened_single = client.get(
+            reverse("placement-notice-draft-detail", kwargs={"pk": single_id}),
+            {"type": "Internship"},
+        )
+        assert reopened_single.status_code == status.HTTP_200_OK
+        assert reopened_single.json()["batch"] == "2028"

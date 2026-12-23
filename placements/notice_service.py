@@ -43,25 +43,58 @@ def sanitize_text(value: Optional[str]) -> str:
 # Serial Number Generation
 # ---------------------------------------------------------------------------
 
-def generate_next_serial_number(notice_type: str = "Placement", target_date: Optional[date] = None) -> str:
+def generate_next_serial_number(
+    notice_type: str = "Placement",
+    target_date: Optional[date] = None,
+    lock: bool = False,
+) -> str:
     """Generate the next unique institutional Notice serial number safely.
     
     Placement Format:  TCET/T&P/OFF/{YEAR}/PL-{SEQ:03d}
-    Internship Format: TCET/T&P/INT/{YEAR}/INT-{SEQ:03d}
+    Internship Format: TCET/T&P/INT {SEQ} of {YEAR}
+    Training Format:   TCET/T&P/TRG/{YEAR}/TRG-{SEQ:03d}
     """
     year = (target_date or date.today()).year
-    is_internship = str(notice_type).strip().lower() in ("internship", "int")
 
     type_str = str(notice_type).strip().lower()
     is_internship = type_str in ("internship", "int")
     is_training = type_str in ("training", "trg")
 
     if is_internship:
-        dept_code = "INT"
-        type_code = "INT"
         query_type = "Internship"
-        prefix = f"TCET/T&P/{dept_code}/{year}/{type_code}-"
-        pattern = re.compile(rf"^TCET/T&P/{dept_code}/{year}/(?:INT|PL)-(\d+)$")
+        new_pattern = re.compile(rf"^TCET/T&P/\s*INT\s+(\d+)\s+of\s+{year}$", re.IGNORECASE)
+        legacy_pattern = re.compile(rf"^TCET/T&P/INT/{year}/(?:INT|PL)-(\d+)$", re.IGNORECASE)
+
+        notice_qs = Notice.objects.filter(notice_type=query_type)
+        if lock:
+            notice_qs = notice_qs.select_for_update()
+        existing_notices = list(notice_qs.values_list("sr_no", flat=True))
+        try:
+            from internship_api.models import InternshipNotice
+            int_qs = InternshipNotice.objects.all()
+            if lock:
+                int_qs = int_qs.select_for_update()
+            int_notices = list(int_qs.values_list("sr_no", flat=True))
+            existing_notices.extend(int_notices)
+        except Exception:
+            pass
+
+        max_seq = 0
+        for sr in existing_notices:
+            clean_sr = (sr or "").strip()
+            m_new = new_pattern.match(clean_sr)
+            m_legacy = legacy_pattern.match(clean_sr)
+            match = m_new or m_legacy
+            if match:
+                try:
+                    seq = int(match.group(1))
+                    if seq > max_seq:
+                        max_seq = seq
+                except ValueError:
+                    pass
+
+        next_seq = max_seq + 1
+        return f"TCET/T&P/INT {next_seq} of {year}"
     elif is_training:
         dept_code = "TRG"
         type_code = "TRG"
@@ -82,18 +115,7 @@ def generate_next_serial_number(notice_type: str = "Placement", target_date: Opt
         ).values_list("sr_no", flat=True)
     )
 
-    if is_internship:
-        try:
-            from internship_api.models import InternshipNotice
-            int_notices = list(
-                InternshipNotice.objects.filter(
-                    sr_no__startswith=f"TCET/T&P/{dept_code}/{year}/"
-                ).values_list("sr_no", flat=True)
-            )
-            existing_notices.extend(int_notices)
-        except Exception:
-            pass
-    elif is_training:
+    if is_training:
         legacy_pattern = re.compile(rf"TCET/T&P/\s*TRG\s+(\d+)\s+of\s+{year}", re.IGNORECASE)
         try:
             legacy_notices = list(
@@ -616,6 +638,7 @@ def get_opportunity_autofill_data(
 
     # Query linked internship offers if available
     internship_offers = []
+    internship_reg = None
     try:
         from internship_api.models import InternshipRegistration, Offers
         internship_reg = InternshipRegistration.objects.filter(name__iexact=company.name).first()
@@ -742,7 +765,11 @@ def get_opportunity_autofill_data(
             "Explore: Learn about available learning paths, certifications, and emerging career opportunities.",
         ],
         "registration_callout": "All eligible and interested students are required to register online",
-        "college_registration_link": "https://forms.gle/rA9RSZ4Ju2oUMETbA",
+        "college_registration_link": (
+            f"/student/internship/registration/{internship_reg.id}"
+            if is_internship and internship_reg
+            else ("" if is_internship else "https://forms.gle/rA9RSZ4Ju2oUMETbA")
+        ),
         "registration_note": "(It is mandatory to register on both the links - company link and the college link.)",
     }
 
@@ -825,124 +852,169 @@ def save_notice_draft(user, draft_id: Optional[int], data: Dict[str, Any], ip_ad
         except Exception:
             table_data = []
 
-    notice = None
-    created = False
+    with transaction.atomic():
+        notice = None
+        created = False
 
-    if draft_id:
-        try:
-            notice = Notice.objects.get(pk=draft_id)
-        except Notice.DoesNotExist:
-            raise ValidationError(f"Notice #{draft_id} does not exist.")
+        if draft_id:
+            try:
+                notice = Notice.objects.select_for_update().get(pk=draft_id)
+            except Notice.DoesNotExist:
+                raise ValidationError(f"Notice #{draft_id} does not exist.")
 
-        # Draft ownership check
-        if notice.status == "DRAFT" and notice.created_by and notice.created_by != user and not user.is_superuser:
-            raise ValidationError("You do not have permission to modify another user's draft.")
-    else:
+            # Draft ownership check
+            if notice.status == "DRAFT" and notice.created_by and notice.created_by != user and not user.is_superuser:
+                raise ValidationError("You do not have permission to modify another user's draft.")
+        else:
+            req_ntype = data.get("notice_type")
+            req_clean = req_ntype.strip().lower() if req_ntype else ""
+            if req_clean in ("internship", "int"):
+                initial_ntype = "Internship"
+            elif req_clean in ("training", "trg"):
+                initial_ntype = "Training"
+            elif req_clean in ("infrastructure", "infra"):
+                initial_ntype = "Infrastructure"
+            else:
+                initial_ntype = "Placement"
+            notice = Notice(
+                status="DRAFT",
+                created_by=user,
+                notice_type=initial_ntype,
+            )
+            created = True
+
+        # Link Opportunity / Company if provided
+        opp_id = data.get("opportunity_id") or data.get("opportunity")
+        if opp_id:
+            try:
+                opp = PlacementOpportunity.objects.select_related("company").get(pk=opp_id)
+                notice.opportunity = opp
+                notice.company = opp.company
+                notice.batch = opp.batch
+            except PlacementOpportunity.DoesNotExist:
+                pass
+
+        company_id = data.get("company_id") or data.get("company")
+        if company_id and not notice.company:
+            try:
+                notice.company = Company.objects.get(pk=company_id)
+            except Company.DoesNotExist:
+                pass
+
+        # Populate communication fields (strictly sanitized)
+        notice.subject = sanitize_text((data.get("subject") or "").strip() or "Untitled Notice")
+        notice.date = data.get("date") or date.today().isoformat()
+        notice.intro = sanitize_text((data.get("intro") or "").strip())
+        notice.about = sanitize_text((data.get("about") or "").strip())
+        notice.company_registration_link = (data.get("company_registration_link") or "").strip()
+        notice.note = sanitize_text((data.get("note") or "").strip())
+        notice.location = sanitize_text((data.get("location") or "").strip())
+        notice.deadline = data.get("deadline") or None
+        if data.get("batch") is not None and str(data.get("batch")).strip():
+            notice.batch = sanitize_text(str(data.get("batch")).strip())
+
         req_ntype = data.get("notice_type")
-        req_clean = req_ntype.strip().lower() if req_ntype else ""
-        if req_clean in ("internship", "int"):
-            initial_ntype = "Internship"
-        elif req_clean in ("training", "trg"):
-            initial_ntype = "Training"
-        elif req_clean in ("infrastructure", "infra"):
-            initial_ntype = "Infrastructure"
+        if req_ntype:
+            req_clean = req_ntype.strip().lower()
+            if req_clean in ("internship", "int"):
+                notice.notice_type = "Internship"
+            elif req_clean in ("training", "trg"):
+                notice.notice_type = "Training"
+            elif req_clean in ("infrastructure", "infra"):
+                notice.notice_type = "Infrastructure"
+            else:
+                notice.notice_type = "Placement"
+
+        if notice.notice_type == "Training" or (data.get("notice_type") or "").strip().lower() in ("training", "trg"):
+            custom = dict(notice.custom_data or {})
+            for k in ["organiser", "topic", "session_date", "session_time", "mode", "reasons_to_attend", "college_registration_link", "registration_callout", "registration_note", "details_heading"]:
+                if k in data:
+                    custom[k] = data[k]
+            notice.custom_data = custom
+
+        # Serial number handling:
+        # - For Internship notices: ALWAYS auto-generate atomically on creation (preventing duplicates),
+        #   and ALWAYS preserve the existing serial number on edit.
+        # - For other notice types: keep existing behavior.
+        req_sr = (data.get("sr_no") or "").strip()
+        raw_notice_date = notice.date
+        if isinstance(raw_notice_date, date):
+            target_dt = raw_notice_date
+        elif isinstance(raw_notice_date, str):
+            try:
+                target_dt = datetime.strptime(raw_notice_date[:10], "%Y-%m-%d").date()
+            except ValueError:
+                target_dt = None
         else:
-            initial_ntype = "Placement"
-        notice = Notice(
-            status="DRAFT",
-            created_by=user,
-            notice_type=initial_ntype,
+            target_dt = None
+
+        if notice.notice_type == "Internship":
+            if created or not notice.sr_no:
+                notice.sr_no = generate_next_serial_number("Internship", target_date=target_dt, lock=True)
+        elif req_sr:
+            notice.sr_no = req_sr
+        elif not notice.sr_no:
+            notice.sr_no = generate_next_serial_number(notice.notice_type, target_date=target_dt, lock=True)
+
+        notice.to = sanitize_text((data.get("to") or "").strip())
+        notice.eligibility_criteria = sanitize_text((data.get("eligibility_criteria") or "").strip())
+        notice.roles = json.dumps(table_data, ensure_ascii=False) if table_data else (data.get("roles") or "")
+        notice.skill_required = sanitize_text((data.get("skill_required") or "").strip())
+        notice.documents_to_carry = sanitize_text((data.get("documents_to_carry") or "").strip())
+        notice.walk_in_interview = sanitize_text((data.get("walk_in_interview") or "").strip())
+        notice.from_field = sanitize_text((data.get("from_field") or "").strip())
+        notice.from_designation = sanitize_text((data.get("from_designation") or "").strip())
+        notice.updated_by = user
+
+        # Extra custom properties
+        extra_custom = dict(notice.custom_data or {})
+        raw_custom = data.get("custom_data")
+        if isinstance(raw_custom, dict):
+            extra_custom.update(raw_custom)
+        if data.get("company_name"):
+            extra_custom["company_name"] = sanitize_text(str(data.get("company_name")))
+
+        resolved_college_link = (
+            (data.get("college_registration_link") or "").strip()
+            or (extra_custom.get("college_registration_link") or "").strip()
         )
-        created = True
+        if notice.notice_type == "Internship" and not resolved_college_link:
+            lookup_name = (
+                extra_custom.get("company_name")
+                or (notice.company.name if notice.company else "")
+            ).strip()
+            if lookup_name:
+                try:
+                    from internship_api.models import InternshipRegistration
+                    int_reg = InternshipRegistration.objects.filter(name__iexact=lookup_name).first()
+                    if int_reg:
+                        resolved_college_link = f"/student/internship/registration/{int_reg.id}"
+                except Exception:
+                    pass
 
-    # Link Opportunity / Company if provided
-    opp_id = data.get("opportunity_id") or data.get("opportunity")
-    if opp_id:
-        try:
-            opp = PlacementOpportunity.objects.select_related("company").get(pk=opp_id)
-            notice.opportunity = opp
-            notice.company = opp.company
-            notice.batch = opp.batch
-        except PlacementOpportunity.DoesNotExist:
-            pass
+        extra_custom.update({
+            "college_registration_link": resolved_college_link,
+            "table_data": table_data,
+            "skills_list": data.get("skills_list", []),
+            "roles_responsibilities": sanitize_text(data.get("roles_responsibilities") or ""),
+        })
+        notice.custom_data = extra_custom
 
-    company_id = data.get("company_id") or data.get("company")
-    if company_id and not notice.company:
-        try:
-            notice.company = Company.objects.get(pk=company_id)
-        except Company.DoesNotExist:
-            pass
+        notice.save()
 
-    # Populate communication fields (strictly sanitized)
-    notice.subject = sanitize_text((data.get("subject") or "").strip() or "Untitled Notice")
-    notice.date = data.get("date") or date.today().isoformat()
-    notice.intro = sanitize_text((data.get("intro") or "").strip())
-    notice.about = sanitize_text((data.get("about") or "").strip())
-    notice.company_registration_link = (data.get("company_registration_link") or "").strip()
-    notice.note = sanitize_text((data.get("note") or "").strip())
-    notice.location = sanitize_text((data.get("location") or "").strip())
-    notice.deadline = data.get("deadline") or None
+        # Record Audit Log
+        NoticeAuditLog.objects.create(
+            notice=notice,
+            action="CREATED_DRAFT" if created else "UPDATED_DRAFT",
+            version_number=None,
+            performed_by=user,
+            performed_by_name=user.full_name if hasattr(user, "full_name") else "",
+            performed_by_email=user.email if hasattr(user, "email") else "",
+            details={"status": "DRAFT", "subject": notice.subject},
+            ip_address=ip_address,
+        )
 
-    req_ntype = data.get("notice_type")
-    if req_ntype:
-        req_clean = req_ntype.strip().lower()
-        if req_clean in ("internship", "int"):
-            notice.notice_type = "Internship"
-        elif req_clean in ("training", "trg"):
-            notice.notice_type = "Training"
-        elif req_clean in ("infrastructure", "infra"):
-            notice.notice_type = "Infrastructure"
-        else:
-            notice.notice_type = "Placement"
-
-    if notice.notice_type == "Training" or (data.get("notice_type") or "").strip().lower() in ("training", "trg"):
-        custom = dict(notice.custom_data or {})
-        for k in ["organiser", "topic", "session_date", "session_time", "mode", "reasons_to_attend", "college_registration_link", "registration_callout", "registration_note", "details_heading"]:
-            if k in data:
-                custom[k] = data[k]
-        notice.custom_data = custom
-
-    notice.sr_no = (data.get("sr_no") or "").strip() or generate_next_serial_number(notice.notice_type)
-    notice.to = sanitize_text((data.get("to") or "").strip())
-    notice.eligibility_criteria = sanitize_text((data.get("eligibility_criteria") or "").strip())
-    notice.roles = json.dumps(table_data, ensure_ascii=False) if table_data else (data.get("roles") or "")
-    notice.skill_required = sanitize_text((data.get("skill_required") or "").strip())
-    notice.documents_to_carry = sanitize_text((data.get("documents_to_carry") or "").strip())
-    notice.walk_in_interview = sanitize_text((data.get("walk_in_interview") or "").strip())
-    notice.from_field = sanitize_text((data.get("from_field") or "").strip())
-    notice.from_designation = sanitize_text((data.get("from_designation") or "").strip())
-    notice.updated_by = user
-
-    # Extra custom properties
-    extra_custom = dict(notice.custom_data or {})
-    raw_custom = data.get("custom_data")
-    if isinstance(raw_custom, dict):
-        extra_custom.update(raw_custom)
-    if data.get("company_name"):
-        extra_custom["company_name"] = sanitize_text(str(data.get("company_name")))
-    extra_custom.update({
-        "college_registration_link": data.get("college_registration_link") or extra_custom.get("college_registration_link", ""),
-        "table_data": table_data,
-        "skills_list": data.get("skills_list", []),
-        "roles_responsibilities": sanitize_text(data.get("roles_responsibilities") or ""),
-    })
-    notice.custom_data = extra_custom
-
-    notice.save()
-
-    # Record Audit Log
-    NoticeAuditLog.objects.create(
-        notice=notice,
-        action="CREATED_DRAFT" if created else "UPDATED_DRAFT",
-        version_number=None,
-        performed_by=user,
-        performed_by_name=user.full_name if hasattr(user, "full_name") else "",
-        performed_by_email=user.email if hasattr(user, "email") else "",
-        details={"status": "DRAFT", "subject": notice.subject},
-        ip_address=ip_address,
-    )
-
-    return notice
+        return notice
 
 
 def create_notice_snapshot(notice: Notice, table_data: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:

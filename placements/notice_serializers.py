@@ -262,24 +262,74 @@ class NoticeDraftSaveSerializer(serializers.Serializer):
                 attrs["session_time"] = f"{m.group(1)}:{m.group(2)}"
 
         if raw_type in ("internship", "int"):
+            url_re = re.compile(r"^https?://[^\s/$.?#].[^\s]*$", re.IGNORECASE)
+            portal_reg_path_re = re.compile(r"^/student/internship/registration/[A-Za-z0-9_-]+/?$")
+
+            def _is_valid_link(val):
+                return bool(url_re.match(val) or portal_reg_path_re.match(val))
+
+            def _validate_stipend_value(raw_val, row_label):
+                if raw_val is None:
+                    return
+                stipend_str = str(raw_val).strip()
+                if not stipend_str or stipend_str.lower() == "not specified":
+                    return
+                if not re.fullmatch(r"\d+(?:\.\d{1,2})?", stipend_str):
+                    raise serializers.ValidationError({
+                        "table_data": (
+                            f"{row_label}: Stipend must be a valid non-negative numeric amount "
+                            "(alphabetic and negative values are not allowed)."
+                        )
+                    })
+
             table_data = attrs.get("table_data")
             if isinstance(table_data, list):
                 for idx, row in enumerate(table_data):
                     if not isinstance(row, dict):
                         continue
-                    raw_stipend = row.get("salary")
-                    if raw_stipend is None:
-                        continue
-                    stipend_str = str(raw_stipend).strip()
-                    if not stipend_str:
-                        continue
-                    if not re.fullmatch(r"\d+(?:\.\d{1,2})?", stipend_str):
-                        raise serializers.ValidationError({
-                            "table_data": (
-                                f"Row {idx + 1}: Stipend must be a valid non-negative numeric amount "
-                                "(alphabetic or invalid characters are not allowed)."
-                            )
-                        })
+                    _validate_stipend_value(row.get("salary"), f"Row {idx + 1}")
+
+            custom = attrs.get("custom_data")
+            if isinstance(custom, dict):
+                roles_data = custom.get("roles_data")
+                if isinstance(roles_data, list):
+                    for idx, role_row in enumerate(roles_data):
+                        if not isinstance(role_row, dict):
+                            continue
+                        _validate_stipend_value(role_row.get("stipend"), f"Role {idx + 1}")
+                        dur_val = str(role_row.get("duration_value") or "").strip()
+                        if dur_val:
+                            try:
+                                if float(dur_val) <= 0:
+                                    raise ValueError()
+                            except ValueError:
+                                raise serializers.ValidationError({
+                                    "custom_data": f"Role {idx + 1}: Duration must be a positive number."
+                                })
+
+                dl_time = str(custom.get("deadline_time") or "").strip()
+                if dl_time and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", dl_time):
+                    raise serializers.ValidationError({
+                        "custom_data": "Registration deadline time must be a valid time in HH:MM format."
+                    })
+
+                comp_site = str(custom.get("company_website") or "").strip()
+                if comp_site and not url_re.match(comp_site):
+                    raise serializers.ValidationError({
+                        "custom_data": "Company website must be a valid HTTP or HTTPS URL."
+                    })
+
+            college_link = str(attrs.get("college_registration_link") or "").strip()
+            if college_link and not _is_valid_link(college_link):
+                raise serializers.ValidationError({
+                    "college_registration_link": "College registration link must be a valid HTTP/HTTPS URL or portal registration path."
+                })
+
+            reg_link = str(attrs.get("company_registration_link") or "").strip()
+            if reg_link and not _is_valid_link(reg_link):
+                raise serializers.ValidationError({
+                    "company_registration_link": "Registration link must be a valid HTTP/HTTPS URL or portal registration path."
+                })
 
         return attrs
 
