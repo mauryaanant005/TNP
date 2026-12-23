@@ -185,8 +185,7 @@ const REGISTER_CONFIGS: Record<RegisterSlug, RegisterConfig> = {
       {
         key: "created_by_name",
         label: "Created By",
-        defaultVisible: false,
-        minWidth: 150,
+        minWidth: 140,
         render: (raw) => {
           const r = raw as unknown as PlacementRecord;
           return r.created_by_name || r.created_by_email || "—";
@@ -295,6 +294,15 @@ const REGISTER_CONFIGS: Record<RegisterSlug, RegisterConfig> = {
         render: (raw) => fmtDate((raw as unknown as InternshipRecord).registration_deadline),
       },
       {
+        key: "created_by_name",
+        label: "Created By",
+        minWidth: 140,
+        render: (raw) => {
+          const r = raw as unknown as InternshipRecord;
+          return r.created_by_name || r.created_by_email || "—";
+        },
+      },
+      {
         key: "status",
         label: "Status",
         sortKey: "status",
@@ -378,6 +386,15 @@ const REGISTER_CONFIGS: Record<RegisterSlug, RegisterConfig> = {
         render: (raw) => fmtDate((raw as unknown as TrainingRecord).notice_date),
       },
       {
+        key: "created_by_name",
+        label: "Created By",
+        minWidth: 140,
+        render: (raw) => {
+          const r = raw as unknown as TrainingRecord;
+          return r.created_by_name || r.created_by_email || "—";
+        },
+      },
+      {
         key: "status",
         label: "Status",
         sortKey: "status",
@@ -454,6 +471,15 @@ const REGISTER_CONFIGS: Record<RegisterSlug, RegisterConfig> = {
         render: (raw) => fmtDate((raw as unknown as InfrastructureRecord).notice_date),
       },
       {
+        key: "created_by_name",
+        label: "Created By",
+        minWidth: 140,
+        render: (raw) => {
+          const r = raw as unknown as InfrastructureRecord;
+          return r.created_by_name || r.created_by_email || "—";
+        },
+      },
+      {
         key: "status",
         label: "Status",
         sortKey: "status",
@@ -516,6 +542,15 @@ const REGISTER_CONFIGS: Record<RegisterSlug, RegisterConfig> = {
         sortKey: "notice_date",
         minWidth: 110,
         render: (raw) => fmtDate((raw as unknown as DutyChartRecord).notice_date),
+      },
+      {
+        key: "created_by_name",
+        label: "Created By",
+        minWidth: 140,
+        render: (raw) => {
+          const r = raw as unknown as DutyChartRecord;
+          return r.created_by_name || r.created_by_email || "—";
+        },
       },
       {
         key: "status",
