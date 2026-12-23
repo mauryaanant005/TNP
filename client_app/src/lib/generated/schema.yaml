@@ -463,6 +463,24 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/notice-data/analytics/{slug}/export/:
+    get:
+      operationId: notice_data_analytics_export_retrieve
+      description: Export category analytics summary, breakdowns, and native Excel
+        charts (XLSX/CSV).
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
   /api/notice-data/analytics/duty-chart/:
     get:
       operationId: notice_data_analytics_duty_chart_retrieve

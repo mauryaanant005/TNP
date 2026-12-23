@@ -23,12 +23,13 @@ urlpatterns = [
     path("registers/duty-chart/<int:pk>/", registry_views.DutyChartRegisterDetailAPIView.as_view(), name="notice-data-duty-chart-detail"),
     # Exports (Excel / CSV)
     path("registers/<slug:slug>/export/", registry_analytics.NoticeRegisterExportAPIView.as_view(), name="notice-data-register-export"),
-    # Analytics (all 5 categories)
+    # Analytics (all 5 categories + Excel/CSV export with native charts)
     path("analytics/placement/", registry_analytics.PlacementAnalyticsAPIView.as_view(), name="notice-data-analytics-placement"),
     path("analytics/internship/", registry_analytics.InternshipAnalyticsAPIView.as_view(), name="notice-data-analytics-internship"),
     path("analytics/training/", registry_analytics.TrainingAnalyticsAPIView.as_view(), name="notice-data-analytics-training"),
     path("analytics/infrastructure/", registry_analytics.InfrastructureAnalyticsAPIView.as_view(), name="notice-data-analytics-infrastructure"),
     path("analytics/duty-chart/", registry_analytics.DutyChartAnalyticsAPIView.as_view(), name="notice-data-analytics-duty-chart"),
+    path("analytics/<slug:slug>/export/", registry_analytics.NoticeAnalyticsExportAPIView.as_view(), name="notice-data-analytics-export"),
     # Sync & Audit History
     path("sync-logs/", registry_views.NoticeSyncLogListAPIView.as_view(), name="notice-data-sync-logs"),
     path("audit-history/", registry_views.NoticeAuditHistoryListAPIView.as_view(), name="notice-data-audit-history"),

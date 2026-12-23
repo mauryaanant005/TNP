@@ -17,6 +17,8 @@ from statistics import median
 from typing import Any, Dict, Iterable, List, Optional
 
 import openpyxl
+from openpyxl.chart import BarChart, PieChart, Reference
+from openpyxl.chart.label import DataLabelList
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from django.http import HttpResponse
@@ -47,6 +49,16 @@ from placements.registry_views import (
     _apply_common_filters,
     _scope_register_qs,
 )
+
+
+def _user_display_name(user) -> str:
+    """Return user's full name for display/exports, falling back to email only if blank."""
+    if not user:
+        return ""
+    full = (getattr(user, "full_name", "") or "").strip()
+    if full:
+        return full
+    return (getattr(user, "email", "") or "").strip()
 
 
 def _safe_cell(value: Any) -> Any:
@@ -638,7 +650,7 @@ def _build_export_dataset(slug: str, user, params) -> tuple[str, List[str], List
                 r.notice_date.isoformat() if r.notice_date else "",
                 r.registration_deadline.isoformat() if r.registration_deadline else "",
                 r.status,
-                r.created_by.email if r.created_by else "",
+                _user_display_name(r.created_by),
                 r.published_at.isoformat() if r.published_at else "",
             ]
             active_profiles = [p for p in r.job_profiles.all() if p.is_active]
@@ -702,7 +714,7 @@ def _build_export_dataset(slug: str, user, params) -> tuple[str, List[str], List
                 r.notice_date.isoformat() if r.notice_date else "",
                 r.registration_deadline.isoformat() if r.registration_deadline else "",
                 r.status,
-                r.created_by.email if r.created_by else "",
+                _user_display_name(r.created_by),
             ]
             if not offers:
                 rows.append(base_pre + ["", r.internship_domain, "", None, ""] + base_post)
@@ -754,7 +766,7 @@ def _build_export_dataset(slug: str, user, params) -> tuple[str, List[str], List
                 r.schedule_time,
                 r.notice_date.isoformat() if r.notice_date else "",
                 r.status,
-                r.created_by.email if r.created_by else "",
+                _user_display_name(r.created_by),
             ]
             for r in qs
         ]
@@ -794,7 +806,7 @@ def _build_export_dataset(slug: str, user, params) -> tuple[str, List[str], List
                 r.activity_date.isoformat() if r.activity_date else "",
                 r.notice_date.isoformat() if r.notice_date else "",
                 r.status,
-                r.created_by.email if r.created_by else "",
+                _user_display_name(r.created_by),
             ]
             if not items:
                 rows.append(pre + ["", "", ""] + post)
@@ -833,7 +845,7 @@ def _build_export_dataset(slug: str, user, params) -> tuple[str, List[str], List
     for r in qs:
         assigns = [a for a in r.assignments.all() if a.is_active]
         pre = [r.serial_number, r.notice_id, r.title, r.location]
-        post = [r.notice_date.isoformat() if r.notice_date else "", r.status, r.created_by.email if r.created_by else ""]
+        post = [r.notice_date.isoformat() if r.notice_date else "", r.status, _user_display_name(r.created_by)]
         if not assigns:
             rows.append(pre + ["", "", "", "", "", "", "", ""] + post)
         else:
@@ -909,6 +921,350 @@ class NoticeRegisterExportAPIView(APIView):
                 [len(str(header))] + [len(str(r[col_idx - 1] or "")) for r in rows[:50]]
             )
             ws.column_dimensions[get_column_letter(col_idx)].width = min(max(sample_max + 3, 12), 42)
+
+        stream = io.BytesIO()
+        wb.save(stream)
+        stream.seek(0)
+        resp = HttpResponse(
+            stream.getvalue(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        resp["Content-Disposition"] = f'attachment; filename="{filename_base}.xlsx"'
+        return resp
+
+
+# ---------------------------------------------------------------------------
+# ANALYTICS EXCEL (WITH NATIVE CHARTS) & CSV EXPORT
+# ---------------------------------------------------------------------------
+
+_ANALYTICS_VIEW_MAP = {
+    "placement": PlacementAnalyticsAPIView,
+    "internship": InternshipAnalyticsAPIView,
+    "training": TrainingAnalyticsAPIView,
+    "infrastructure": InfrastructureAnalyticsAPIView,
+    "duty-chart": DutyChartAnalyticsAPIView,
+}
+
+_HEADER_FILL = PatternFill(start_color="153F74", end_color="153F74", fill_type="solid")
+_HEADER_FONT = Font(color="FFFFFF", bold=True, size=10)
+_TITLE_FONT = Font(color="153F74", bold=True, size=13)
+_NOTE_FONT = Font(color="475569", italic=True, size=9)
+
+
+def _style_sheet_table(ws, headers: List[str], rows: List[List[Any]], start_row: int = 1) -> int:
+    """Write a styled table starting at `start_row` and return the last data row index."""
+    for col_idx, header in enumerate(headers, start=1):
+        cell = ws.cell(row=start_row, column=col_idx, value=_safe_cell(header))
+        cell.fill = _HEADER_FILL
+        cell.font = _HEADER_FONT
+        cell.alignment = Alignment(vertical="center", horizontal="left")
+    ws.row_dimensions[start_row].height = 20
+
+    r_idx = start_row
+    for row in rows:
+        r_idx += 1
+        for col_idx, val in enumerate(row, start=1):
+            ws.cell(row=r_idx, column=col_idx, value=_safe_cell(val))
+
+    for col_idx, header in enumerate(headers, start=1):
+        sample_max = max(
+            [len(str(header))] + [len(str(r[col_idx - 1] or "")) for r in rows[:50]]
+        )
+        ws.column_dimensions[get_column_letter(col_idx)].width = min(max(sample_max + 4, 14), 42)
+    return r_idx
+
+
+def _add_bar_chart(ws, title: str, min_row: int, max_row: int, *, cat_col: int = 1, val_cols: Optional[List[int]] = None, anchor: str = "E2", horizontal: bool = False):
+    if max_row <= min_row:
+        return
+    cols = val_cols or [2]
+    chart = BarChart()
+    chart.type = "bar" if horizontal else "col"
+    chart.style = 10
+    chart.title = title
+    chart.y_axis.title = "Count" if not horizontal else None
+    chart.x_axis.title = None
+    data_ref = Reference(ws, min_col=cols[0], max_col=cols[-1], min_row=min_row, max_row=max_row)
+    cats_ref = Reference(ws, min_col=cat_col, min_row=min_row + 1, max_row=max_row)
+    chart.add_data(data_ref, titles_from_data=True)
+    chart.set_categories(cats_ref)
+    chart.legend = None if len(cols) == 1 else chart.legend
+    chart.width = 16
+    chart.height = 9
+    palette = ["153F74", "2C80D3", "64748B"]
+    for idx, series in enumerate(chart.series):
+        series.graphicalProperties.solidFill = palette[idx % len(palette)]
+        series.graphicalProperties.line.solidFill = palette[idx % len(palette)]
+    ws.add_chart(chart, anchor)
+
+
+def _add_pie_chart(ws, title: str, min_row: int, max_row: int, *, anchor: str = "E2"):
+    if max_row <= min_row:
+        return
+    chart = PieChart()
+    chart.title = title
+    data_ref = Reference(ws, min_col=2, min_row=min_row, max_row=max_row)
+    cats_ref = Reference(ws, min_col=1, min_row=min_row + 1, max_row=max_row)
+    chart.add_data(data_ref, titles_from_data=True)
+    chart.set_categories(cats_ref)
+    chart.dataLabels = DataLabelList()
+    chart.dataLabels.showPercent = True
+    chart.dataLabels.showVal = True
+    chart.width = 14
+    chart.height = 9
+    ws.add_chart(chart, anchor)
+
+
+class NoticeAnalyticsExportAPIView(APIView):
+    """Export category analytics summary, breakdowns, and native Excel charts (XLSX/CSV)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, slug: str):
+        norm_slug = slug.strip().lower().replace("_", "-")
+        category = SLUG_TO_CATEGORY.get(norm_slug)
+        view_cls = _ANALYTICS_VIEW_MAP.get(norm_slug)
+        if not category or not view_cls:
+            return Response({"error": f"Unknown analytics category '{slug}'."}, status=status.HTTP_404_NOT_FOUND)
+        if category not in allowed_categories_for_user(request.user):
+            return Response({"error": f"Access denied to {category} analytics export."}, status=status.HTTP_403_FORBIDDEN)
+
+        fmt = (request.query_params.get("export_format") or request.query_params.get("format") or "xlsx").strip().lower()
+        if fmt not in ("xlsx", "csv"):
+            return Response({"error": "Invalid format. Use 'xlsx' or 'csv'."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Reuse the exact live analytics API logic (RBAC, scoping, filters, NULL rules)
+        analytics_resp = view_cls().get(request)
+        if analytics_resp.status_code != status.HTTP_200_OK:
+            return analytics_resp
+        data = analytics_resp.data
+
+        stamp = timezone.now().strftime("%Y%m%d_%H%M")
+        filename_base = f"tcet_{norm_slug.replace('-', '_')}_analytics_{stamp}"
+
+        summary_rows = [[k.replace("_", " ").title(), v] for k, v in (data.get("summary") or {}).items()]
+        scope_note = data.get("scope_note") or ""
+
+        if fmt == "csv":
+            buf = io.StringIO()
+            writer = csv.writer(buf)
+            writer.writerow([f"TCET {category} Analytics Export", timezone.now().strftime("%Y-%m-%d %H:%M")])
+            if scope_note:
+                writer.writerow(["Note", scope_note])
+            writer.writerow([])
+            writer.writerow(["Metric", "Value"])
+            for row in summary_rows:
+                writer.writerow([_safe_cell(v) for v in row])
+            if norm_slug == "placement" and data.get("ctc_stats"):
+                writer.writerow([])
+                writer.writerow(["CTC Statistic", "Value"])
+                for k, v in data["ctc_stats"].items():
+                    writer.writerow([_safe_cell(k.replace("_", " ").title()), _safe_cell(v)])
+            for section_key in (
+                "job_profiles", "departments", "batches", "skills", "companies",
+                "compensation_split", "domains",
+                "by_department", "by_batch", "by_semester", "by_mode",
+                "by_category", "by_domain", "by_venue", "by_item_particulars",
+                "by_faculty", "by_event",
+            ):
+                items = data.get(section_key)
+                if not items:
+                    continue
+                writer.writerow([])
+                writer.writerow([section_key.replace("_", " ").title()])
+                cols = list(items[0].keys())
+                writer.writerow([c.replace("_", " ").title() for c in cols])
+                for item in items:
+                    writer.writerow([
+                        _safe_cell(", ".join(map(str, item[c])) if isinstance(item[c], list) else item[c])
+                        for c in cols
+                    ])
+            resp = HttpResponse("\ufeff" + buf.getvalue(), content_type="text/csv; charset=utf-8")
+            resp["Content-Disposition"] = f'attachment; filename="{filename_base}.csv"'
+            return resp
+
+        # Build multi-sheet Excel workbook with native embedded charts
+        wb = openpyxl.Workbook()
+        ws_sum = wb.active
+        ws_sum.title = "Summary & KPIs"
+        ws_sum["A1"] = f"TCET Notice Data Analytics — {category}"
+        ws_sum["A1"].font = _TITLE_FONT
+        row_cursor = 2
+        if scope_note:
+            ws_sum.cell(row=row_cursor, column=1, value=scope_note).font = _NOTE_FONT
+            row_cursor += 1
+        ws_sum.cell(row=row_cursor, column=1, value=f"Generated: {timezone.now().strftime('%Y-%m-%d %H:%M')}").font = _NOTE_FONT
+        row_cursor += 2
+        last_kpi_row = _style_sheet_table(ws_sum, ["Metric", "Value"], summary_rows, start_row=row_cursor)
+        ws_sum.freeze_panes = f"A{row_cursor + 1}"
+
+        if norm_slug == "placement":
+            ctc = data.get("ctc_stats") or {}
+            ctc_rows = [
+                ["Minimum CTC (LPA)", ctc.get("min_lpa")],
+                ["Maximum CTC (LPA)", ctc.get("max_lpa")],
+                ["Average CTC (LPA)", ctc.get("avg_lpa")],
+                ["Median CTC (LPA)", ctc.get("median_lpa")],
+                ["Profiles with CTC Specified", ctc.get("count_with_ctc")],
+                ["Profiles with CTC Unspecified (Excluded)", ctc.get("count_missing_ctc")],
+            ]
+            last_kpi_row = _style_sheet_table(ws_sum, ["CTC Metric", "Value"], ctc_rows, start_row=last_kpi_row + 2)
+
+            pipe = data.get("pipeline_context")
+            if pipe:
+                pipe_start = last_kpi_row + 2
+                pipe_rows = [
+                    ["Opportunities Announced", pipe.get("opportunities_announced")],
+                    ["Applications Received", pipe.get("applications_received")],
+                    ["Shortlisted (Aptitude)", pipe.get("students_shortlisted")],
+                    ["Selected / Offered", pipe.get("students_selected")],
+                    ["Offers Accepted", pipe.get("offers_accepted")],
+                ]
+                pipe_end = _style_sheet_table(ws_sum, ["Pipeline Stage", "Count"], pipe_rows, start_row=pipe_start)
+                _add_bar_chart(ws_sum, "Opportunities vs Actual Pipeline", pipe_start, pipe_end, anchor="D4")
+
+            def _sheet(title, headers, rows, chart_title=None, chart_val_cols=None, horizontal=False, chart_anchor="E2"):
+                ws = wb.create_sheet(title=title[:31])
+                end_r = _style_sheet_table(ws, headers, rows, start_row=1)
+                ws.freeze_panes = "A2"
+                if chart_title and rows:
+                    _add_bar_chart(ws, chart_title, 1, end_r, val_cols=chart_val_cols, anchor=chart_anchor, horizontal=horizontal)
+                return ws
+
+            _sheet(
+                "Job Profiles",
+                ["Job Profile", "Opportunities", "Companies", "Min CTC (LPA)", "Max CTC (LPA)", "Avg CTC (LPA)"],
+                [[p["job_profile"], p["opportunities"], p["companies"], p["min_ctc_lpa"], p["max_ctc_lpa"], p["avg_ctc_lpa"]] for p in data.get("job_profiles") or []],
+                chart_title="Opportunities by Job Profile",
+                chart_val_cols=[2],
+                horizontal=True,
+                chart_anchor="H2",
+            )
+            _sheet(
+                "Departments",
+                ["Department", "Opportunities", "Companies", "Top Profile"],
+                [[d["department"], d["opportunities"], d["companies"], d.get("top_profile") or ""] for d in data.get("departments") or []],
+                chart_title="Department-wise Opportunities",
+                chart_val_cols=[2],
+                chart_anchor="F2",
+            )
+            _sheet(
+                "Batches",
+                ["Batch", "Notices", "Job Profiles", "Companies"],
+                [[b["batch"], b["opportunities"], b["job_profiles"], b["companies"]] for b in data.get("batches") or []],
+                chart_title="Batch-wise Comparison",
+                chart_val_cols=[2, 3],
+                chart_anchor="F2",
+            )
+            _sheet(
+                "Skills",
+                ["Skill (Normalized)", "Count"],
+                [[s["skill"], s["count"]] for s in data.get("skills") or []],
+                chart_title="In-Demand Skills",
+                chart_val_cols=[2],
+                chart_anchor="D2",
+            )
+            _sheet(
+                "Companies",
+                ["Company", "Visits", "Job Profiles", "Departments", "Batches", "Min CTC (LPA)", "Max CTC (LPA)", "Avg CTC (LPA)"],
+                [
+                    [
+                        c["company_name"],
+                        c["visits"],
+                        ", ".join(c.get("job_profiles") or []),
+                        ", ".join(c.get("departments") or []),
+                        ", ".join(c.get("batches") or []),
+                        c.get("min_ctc_lpa"),
+                        c.get("max_ctc_lpa"),
+                        c.get("avg_ctc_lpa"),
+                    ]
+                    for c in data.get("companies") or []
+                ],
+            )
+
+        elif norm_slug == "internship":
+            st = data.get("stipend_stats") or {}
+            _style_sheet_table(
+                ws_sum,
+                ["Stipend Metric", "Value"],
+                [
+                    ["Minimum Stipend", st.get("min_amount")],
+                    ["Maximum Stipend", st.get("max_amount")],
+                    ["Average Stipend", st.get("avg_amount")],
+                    ["Median Stipend", st.get("median_amount")],
+                    ["Offers with Stipend Specified", st.get("count_with_stipend")],
+                ],
+                start_row=last_kpi_row + 2,
+            )
+            ws_pie = wb.create_sheet("Paid vs Unpaid")
+            end_r = _style_sheet_table(ws_pie, ["Compensation Type", "Offers"], [[x["label"], x["count"]] for x in data.get("compensation_split") or []])
+            _add_pie_chart(ws_pie, "Paid vs Unpaid Internships", 1, end_r, anchor="D2")
+
+            for title, key, field, ctitle in [
+                ("Departments", "departments", "department", "Department-wise Internships"),
+                ("Batches", "batches", "batch", "Batch-wise Internships"),
+                ("Domains", "domains", "domain", "Internship Domains"),
+                ("Companies", "companies", "company_name", "Top Internship Companies"),
+                ("Skills", "skills", "skill", "Internship Skills"),
+            ]:
+                ws = wb.create_sheet(title)
+                er = _style_sheet_table(ws, [title, "Count"], [[x[field], x["count"]] for x in data.get(key) or []])
+                ws.freeze_panes = "A2"
+                if data.get(key):
+                    _add_bar_chart(ws, ctitle, 1, er, anchor="D2")
+
+        elif norm_slug == "training":
+            for title, key, field, ctitle in [
+                ("By Department", "by_department", "department", "Programs by Department"),
+                ("By Mode", "by_mode", "mode", "Programs by Mode"),
+                ("By Batch", "by_batch", "batch", "Programs by Batch"),
+                ("By Semester", "by_semester", "semester", "Programs by Semester"),
+                ("By Category", "by_category", "category", "Programs by Category"),
+                ("By Domain", "by_domain", "domain", "Programs by Domain"),
+            ]:
+                ws = wb.create_sheet(title)
+                er = _style_sheet_table(ws, [title, "Programs"], [[x[field], x["count"]] for x in data.get(key) or []])
+                ws.freeze_panes = "A2"
+                if data.get(key):
+                    _add_bar_chart(ws, ctitle, 1, er, anchor="D2")
+
+        elif norm_slug == "infrastructure":
+            for title, key, field, ctitle in [
+                ("By Category", "by_category", "category", "Infrastructure Notices by Category"),
+                ("By Venue", "by_venue", "venue", "Usage by Venue"),
+                ("By Department", "by_department", "department", "Notices by Department"),
+                ("Resource Items", "by_item_particulars", "item", "Requested Resource Items"),
+            ]:
+                ws = wb.create_sheet(title)
+                er = _style_sheet_table(ws, [title, "Count"], [[x[field], x["count"]] for x in data.get(key) or []])
+                ws.freeze_panes = "A2"
+                if data.get(key):
+                    _add_bar_chart(ws, ctitle, 1, er, anchor="D2")
+
+        else:  # duty-chart
+            ws_f = wb.create_sheet("By Faculty")
+            ef = _style_sheet_table(
+                ws_f,
+                ["Faculty Name", "Department", "Assignments"],
+                [[x["faculty_name"], x["department"], x["assignments"]] for x in data.get("by_faculty") or []],
+            )
+            ws_f.freeze_panes = "A2"
+            if data.get("by_faculty"):
+                _add_bar_chart(ws_f, "Faculty-wise Duty Allocation", 1, ef, val_cols=[3], horizontal=True, anchor="E2")
+
+            ws_d = wb.create_sheet("By Department")
+            ed = _style_sheet_table(ws_d, ["Department", "Assignments"], [[x["department"], x["count"]] for x in data.get("by_department") or []])
+            ws_d.freeze_panes = "A2"
+            if data.get("by_department"):
+                _add_bar_chart(ws_d, "Department-wise Duty Distribution", 1, ed, anchor="D2")
+
+            ws_e = wb.create_sheet("By Event")
+            _style_sheet_table(
+                ws_e,
+                ["Event / Duty Chart", "Notice Date", "Assignments"],
+                [[x["title"], x["notice_date"] or "", x["assignments"]] for x in data.get("by_event") or []],
+            )
+            ws_e.freeze_panes = "A2"
 
         stream = io.BytesIO()
         wb.save(stream)

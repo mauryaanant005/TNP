@@ -20,6 +20,7 @@ import {
   Skeleton,
 } from "@mui/material";
 import { api } from "@/lib/api";
+import toast from "react-hot-toast";
 import RegisterDetailDrawer from "./RegisterDetailDrawer";
 import {
   DutyChartRecord,
@@ -182,7 +183,7 @@ const REGISTER_CONFIGS: Record<RegisterSlug, RegisterConfig> = {
         render: (raw) => fmtDate((raw as unknown as PlacementRecord).registration_deadline),
       },
       {
-        key: "created_by_email",
+        key: "created_by_name",
         label: "Created By",
         defaultVisible: false,
         minWidth: 150,
@@ -576,6 +577,8 @@ const NoticeRegisterPage: React.FC<NoticeRegisterPageProps> = ({ slug }) => {
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
+    } catch {
+      toast.error(`Failed to export ${fmt.toUpperCase()} file.`);
     } finally {
       setExportingFmt(null);
     }

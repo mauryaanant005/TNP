@@ -170,6 +170,8 @@ PERMISSION_MATRIX = [
      ("staff", "principal", "placement_officer", "department_coordinator", "program_coordinator", "faculty")),
     ("GET", "/api/notice-data/registers/placement/export/",
      ("staff", "principal", "placement_officer", "department_coordinator", "program_coordinator", "faculty")),
+    ("GET", "/api/notice-data/analytics/placement/export/",
+     ("staff", "principal", "placement_officer", "department_coordinator", "program_coordinator", "faculty")),
     ("GET", "/api/notice-data/sync-logs/",
      ("staff", "principal", "placement_officer", "internship_officer", "training_officer")),
     ("GET", "/api/notice-data/audit-history/",

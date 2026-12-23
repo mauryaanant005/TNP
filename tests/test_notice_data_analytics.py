@@ -270,7 +270,50 @@ def test_excel_and_csv_exports_and_formula_guard(analytics_data):
     assert len(data_analyst_rows) == 1
     assert data_analyst_rows[0][11] in (None, "")  # CTC Avg (LPA) column
 
+    # Confirm Created By uses user's full name (not email)
+    headers = [ws.cell(1, c).value for c in range(1, ws.max_column + 1)]
+    created_by_col = headers.index("Created By") + 1
+    assert ws.cell(2, created_by_col).value == "Staff S4"
+
     # Smoke check remaining 4 register exports return 200
     for slug in ("internship", "training", "infrastructure", "duty-chart"):
         r = staff.get(f"/api/notice-data/registers/{slug}/export/?export_format=xlsx")
         assert r.status_code == status.HTTP_200_OK
+
+
+@pytest.mark.django_db
+def test_analytics_excel_and_csv_exports_include_native_charts(analytics_data):
+    staff = _client_for(analytics_data["staff"])
+    stud = _client_for(analytics_data["student"])
+
+    assert stud.get("/api/notice-data/analytics/placement/export/").status_code == status.HTTP_403_FORBIDDEN
+    assert staff.get("/api/notice-data/analytics/placement/export/?export_format=pdf").status_code == status.HTTP_400_BAD_REQUEST
+    assert staff.get("/api/notice-data/analytics/unknown/export/").status_code == status.HTTP_404_NOT_FOUND
+
+    # Placement Analytics Excel must contain multiple sheets & native Excel charts
+    res = staff.get("/api/notice-data/analytics/placement/export/?export_format=xlsx")
+    assert res.status_code == status.HTTP_200_OK
+    assert "spreadsheetml" in res["Content-Type"]
+    wb = openpyxl.load_workbook(io.BytesIO(res.content))
+    assert "Summary & KPIs" in wb.sheetnames
+    assert "Job Profiles" in wb.sheetnames
+    assert "Departments" in wb.sheetnames
+    assert "Batches" in wb.sheetnames
+    assert "Skills" in wb.sheetnames
+    assert "Companies" in wb.sheetnames
+    total_charts = sum(len(wb[name]._charts) for name in wb.sheetnames)
+    assert total_charts >= 4
+
+    # Internship / Training / Infrastructure / Duty Chart analytics exports
+    for slug in ("internship", "training", "infrastructure", "duty-chart"):
+        r = staff.get(f"/api/notice-data/analytics/{slug}/export/?export_format=xlsx")
+        assert r.status_code == status.HTTP_200_OK
+        wb_other = openpyxl.load_workbook(io.BytesIO(r.content))
+        assert sum(len(wb_other[name]._charts) for name in wb_other.sheetnames) >= 1
+
+    # CSV export
+    csv_r = staff.get("/api/notice-data/analytics/placement/export/?export_format=csv")
+    assert csv_r.status_code == status.HTTP_200_OK
+    text = csv_r.content.decode("utf-8-sig")
+    assert "TCET Placement Analytics Export" in text
+    assert "Job Profiles" in text

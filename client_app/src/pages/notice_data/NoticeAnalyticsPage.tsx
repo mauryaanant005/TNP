@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import { AlertCircle, Download, RefreshCw } from "lucide-react";
 import { Skeleton } from "@mui/material";
+import toast from "react-hot-toast";
 import { api } from "@/lib/api";
 import { OverviewResponse, RegisterSlug } from "./types";
 
@@ -32,6 +33,7 @@ const CATEGORY_TABS: { slug: RegisterSlug; label: string }[] = [
 
 const NoticeAnalyticsPage: React.FC = () => {
   const [selectedSlug, setSelectedSlug] = useState<RegisterSlug | null>(null);
+  const [exportingFmt, setExportingFmt] = useState<"xlsx" | "csv" | null>(null);
   const [filters, setFilters] = useState({
     academic_session: "",
     batch: "",
@@ -82,18 +84,26 @@ const NoticeAnalyticsPage: React.FC = () => {
   });
 
   const handleExport = async (fmt: "xlsx" | "csv") => {
-    const res = await api.get(`/api/notice-data/registers/${activeSlug}/export/`, {
-      params: { ...queryParams, export_format: fmt },
-      responseType: "blob",
-    });
-    const url = window.URL.createObjectURL(new Blob([res.data]));
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute("download", `tcet_${activeSlug}_register.${fmt}`);
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.URL.revokeObjectURL(url);
+    try {
+      setExportingFmt(fmt);
+      const res = await api.get(`/api/notice-data/analytics/${activeSlug}/export/`, {
+        params: { ...queryParams, export_format: fmt },
+        responseType: "blob",
+      });
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", `tcet_${activeSlug.replace("-", "_")}_analytics.${fmt}`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success(`Analytics ${fmt.toUpperCase()} downloaded!`);
+    } catch {
+      toast.error(`Failed to export analytics ${fmt.toUpperCase()}.`);
+    } finally {
+      setExportingFmt(null);
+    }
   };
 
   const opts = overviewData?.filter_options;
@@ -123,15 +133,16 @@ const NoticeAnalyticsPage: React.FC = () => {
           <button type="button" onClick={() => refetch()} disabled={isFetching} style={btnStyle}>
             <RefreshCw size={13} /> Refresh
           </button>
-          <button type="button" onClick={() => handleExport("csv")} style={btnStyle}>
-            <Download size={13} /> Export CSV
+          <button type="button" onClick={() => handleExport("csv")} disabled={exportingFmt !== null} style={btnStyle}>
+            <Download size={13} /> {exportingFmt === "csv" ? "Exporting..." : "Export CSV"}
           </button>
           <button
             type="button"
             onClick={() => handleExport("xlsx")}
+            disabled={exportingFmt !== null}
             style={{ ...btnStyle, backgroundColor: NAVY, borderColor: NAVY, color: "#ffffff" }}
           >
-            <Download size={13} /> Export Excel
+            <Download size={13} /> {exportingFmt === "xlsx" ? "Exporting..." : "Export Excel (with Charts)"}
           </button>
         </div>
       </div>

@@ -38,6 +38,7 @@ export interface SyncLogEntry {
   records_deactivated: number;
   error_message: string;
   details: Record<string, unknown>;
+  triggered_by_name: string;
   triggered_by_email: string;
   created_at: string;
 }
@@ -65,6 +66,7 @@ export interface OverviewResponse {
     date: string;
     published_at: string | null;
     updated_at: string;
+    created_by__full_name?: string | null;
     created_by__email: string | null;
   }[];
   recent_syncs: SyncLogEntry[];

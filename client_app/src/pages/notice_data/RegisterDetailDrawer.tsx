@@ -319,10 +319,10 @@ const RegisterDetailDrawer: React.FC<RegisterDetailDrawerProps> = ({ open, onClo
             {(data.audit_history || []).length === 0 ? (
               <Typography sx={{ fontSize: "12px", color: "#64748b" }}>No audit events recorded yet.</Typography>
             ) : (
-              (data.audit_history || []).map((log: { id: number; action: string; version_number: number | null; performed_by_email: string; timestamp: string }) => (
+              (data.audit_history || []).map((log: { id: number; action: string; version_number: number | null; performed_by_name?: string; performed_by_email: string; timestamp: string }) => (
                 <Box key={log.id} sx={{ py: 0.75, borderBottom: "1px solid #f1f5f9", fontSize: "12px" }}>
                   <strong>{log.action}</strong>
-                  {log.version_number ? ` (v${log.version_number})` : ""} · {log.performed_by_email || "System"}
+                  {log.version_number ? ` (v${log.version_number})` : ""} · {log.performed_by_name || log.performed_by_email || "System"}
                   <div style={{ color: "#64748b", fontSize: "11px" }}>
                     {new Date(log.timestamp).toLocaleString()}
                   </div>

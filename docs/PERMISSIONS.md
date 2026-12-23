@@ -257,6 +257,7 @@ Manual resync (`POST /api/notice-data/resync/`) is superuser / `system_admin` on
 | `GET /api/notice-data/analytics/infrastructure/` | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ |
 | `GET /api/notice-data/analytics/duty-chart/` | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ |
 | `GET /api/notice-data/registers/placement/export/` | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ |
+| `GET /api/notice-data/analytics/placement/export/` | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ |
 | `GET /api/notice-data/sync-logs/` | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `GET /api/notice-data/audit-history/` | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `POST /api/notice-data/resync/` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |

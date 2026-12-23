@@ -35,6 +35,7 @@ class NoticeAuditSummarySerializer(serializers.ModelSerializer):
 class NoticeSyncLogSerializer(serializers.ModelSerializer):
     notice_subject = serializers.CharField(source="notice.subject", read_only=True, default="")
     notice_sr_no = serializers.CharField(source="notice.sr_no", read_only=True, default="")
+    triggered_by_name = serializers.CharField(source="triggered_by.full_name", read_only=True, default="")
     triggered_by_email = serializers.EmailField(source="triggered_by.email", read_only=True, default="")
 
     class Meta:
@@ -53,6 +54,7 @@ class NoticeSyncLogSerializer(serializers.ModelSerializer):
             "records_deactivated",
             "error_message",
             "details",
+            "triggered_by_name",
             "triggered_by_email",
             "created_at",
         ]

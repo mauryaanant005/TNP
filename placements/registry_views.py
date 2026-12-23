@@ -232,6 +232,7 @@ class NoticeDataOverviewAPIView(APIView):
                 "date",
                 "published_at",
                 "updated_at",
+                "created_by__full_name",
                 "created_by__email",
             )
         )

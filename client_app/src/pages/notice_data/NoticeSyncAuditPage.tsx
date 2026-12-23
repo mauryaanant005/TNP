@@ -300,7 +300,7 @@ const NoticeSyncAuditPage: React.FC = () => {
                           <td style={{ ...tdStyle, fontSize: "12px", whiteSpace: "nowrap" }}>
                             +{log.records_created} / ~{log.records_updated} / -{log.records_deactivated}
                           </td>
-                          <td style={{ ...tdStyle, fontSize: "12px" }}>{log.triggered_by_email || "System"}</td>
+                          <td style={{ ...tdStyle, fontSize: "12px" }}>{log.triggered_by_name || log.triggered_by_email || "System"}</td>
                           <td style={{ ...tdStyle, fontSize: "12px", color: log.error_message ? "#991b1b" : "#64748b" }}>
                             {log.error_message || "—"}
                           </td>
