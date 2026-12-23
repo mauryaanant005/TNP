@@ -185,7 +185,8 @@ class TestPlacementNoticeAutomation:
         assert data["sr_no"].startswith("TCET/T&P/OFF/")
         assert data["company_registration_link"] == sample_company.website
 
-        # Verify internship opportunity receives TCET/T&P/INT/ serial number
+        # Verify internship opportunity receives TCET/T&P/INT {n} of {year} serial number
+        import re
         intern_opp = PlacementOpportunity.objects.create(
             company=sample_company,
             batch="2027",
@@ -201,7 +202,7 @@ class TestPlacementNoticeAutomation:
         res_intern = client.get(url_intern)
         assert res_intern.status_code == status.HTTP_200_OK
         data_intern = res_intern.json()
-        assert data_intern["sr_no"].startswith("TCET/T&P/INT/")
+        assert re.fullmatch(r"TCET/T&P/INT \d+ of \d{4}", data_intern["sr_no"])
 
     def test_opportunity_autofill_data_different_batches(self, staff_user, sample_company):
         """Verify autofill dynamically supports all batches (e.g. 2026) without position details in subject/intro."""
