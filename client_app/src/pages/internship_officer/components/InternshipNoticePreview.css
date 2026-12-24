@@ -119,7 +119,7 @@
 .int-body-content {
   position: relative;
   z-index: 1;
-  padding: 0 13mm;
+  padding: 0 5mm;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -294,14 +294,11 @@
   margin-bottom: 1.5px;
 }
 
-/* Signature + Copy To atomic indivisible block */
+/* Signature + Copy To block directly after last notice point */
 .int-bottom-block {
-  display: inline-block;
+  display: block;
   width: 100%;
-  vertical-align: top;
-  break-inside: avoid;
-  page-break-inside: avoid;
-  margin-top: 16px;
+  margin-top: 10px;
   padding: 0;
   box-sizing: border-box;
   background: transparent !important;
@@ -549,7 +546,7 @@
   .int-body-content {
     display: block !important;
     width: 100% !important;
-    padding: 1mm 13mm 2mm 13mm !important;
+    padding: 1mm 5mm 2mm 5mm !important;
     box-sizing: border-box !important;
     overflow: visible !important;
     background: transparent !important;
@@ -651,12 +648,9 @@
   }
 
   .int-bottom-block {
-    display: inline-block !important;
+    display: block !important;
     width: 100% !important;
-    vertical-align: top !important;
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
-    margin: 16px 0 0 0 !important;
+    margin: 10px 0 0 0 !important;
     padding: 0 !important;
     box-sizing: border-box !important;
     background: transparent !important;
@@ -666,16 +660,12 @@
     display: block !important;
     text-align: right !important;
     margin-bottom: 2px !important;
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
   }
 
   .int-signature-box {
     display: inline-block !important;
     text-align: center !important;
     min-width: 170px !important;
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
   }
 
   .int-copyto-block,
