@@ -182,7 +182,7 @@ class TestPlacementNoticeAutomation:
         assert data["eligibility_criteria"] == sample_opportunity.eligibility_criteria
         assert len(data["table_data"]) == 1
         assert data["table_data"][0]["salary"] == "₹7.5 LPA"
-        assert data["sr_no"].startswith("TCET/T&P/OFF/")
+        assert data["sr_no"].startswith("TCET/T&P/PMT/")
         assert data["company_registration_link"] == sample_company.website
 
         # Verify internship opportunity receives TCET/T&P/INT {n} of {year} serial number
