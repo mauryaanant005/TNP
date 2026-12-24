@@ -272,7 +272,7 @@ class NoticeDraftSaveSerializer(serializers.Serializer):
                 if raw_val is None:
                     return
                 stipend_str = str(raw_val).strip()
-                if not stipend_str or stipend_str.lower() == "not specified":
+                if not stipend_str or stipend_str.lower() in ("not specified", "unpaid"):
                     return
                 if not re.fullmatch(r"\d+(?:\.\d{1,2})?", stipend_str):
                     raise serializers.ValidationError({

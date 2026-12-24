@@ -82,6 +82,9 @@ PYEOF
   if [ -f "reports/management/commands/seed_report_2025.py" ] && [ -f "reports/fixtures/report_2025_data.json" ]; then
     python manage.py seed_report_2025
   fi
+  if [ -f "placements/management/commands/seed_official_notices.py" ]; then
+    python manage.py seed_official_notices
+  fi
   python manage.py shell <<'PYEOF'
 from student.models import Student
 from reports.models import PlacementReport

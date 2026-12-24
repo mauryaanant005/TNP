@@ -215,7 +215,7 @@ const getRoleFieldContent = (
   if (!raw) return null;
   if (spec.mode === "bullets") return renderAlwaysBullets(raw, compact);
   if (spec.mode === "multiline") return renderMultilineText(raw, compact);
-  return <span>{raw}</span>;
+  return <span style={{ whiteSpace: "pre-line" }}>{raw}</span>;
 };
 
 const chunkColumns = <T,>(items: T[], maxItems = 5): T[][] => {

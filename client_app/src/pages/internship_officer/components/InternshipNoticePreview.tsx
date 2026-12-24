@@ -67,6 +67,7 @@ const formatBranches = (branches?: string[]): string => {
 const formatStipend = (raw?: string): string => {
   const val = (raw || "").trim();
   if (!val || val.toLowerCase() === "not specified") return "Not Specified";
+  if (val.toLowerCase() === "unpaid") return "Unpaid";
   if (/^\d+(?:\.\d{1,2})?$/.test(val)) {
     return `₹${Number(val).toLocaleString("en-IN")} / month`;
   }

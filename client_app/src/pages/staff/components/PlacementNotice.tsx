@@ -404,7 +404,7 @@ const PlacementNotice: React.FC = () => {
         From: n.from_field || "",
         From_designation: n.from_designation || "",
         location: n.location || "",
-        deadline: n.deadline || "",
+        deadline: custom.deadline_text || n.deadline || "",
         batch: loadedBatch,
         roles_responsibilities: n.roles_responsibilities || custom.roles_responsibilities || "",
       });
@@ -507,6 +507,16 @@ const PlacementNotice: React.FC = () => {
     setIsDirty(false);
   };
 
+  const toIsoDeadlineDate = (rawDeadline?: string): string | null => {
+    const clean = (rawDeadline || "").trim();
+    if (!clean) return null;
+    const iso = clean.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (iso) return iso[1];
+    const dmy = clean.match(/(\d{2})[./-](\d{2})[./-](\d{4})/);
+    if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+    return null;
+  };
+
   const buildNoticePayload = () => {
     const cleanedRoles = cleanPlacementRoles(placementRoles);
     const activeRoles = cleanedRoles.filter(isPlacementRoleActive);
@@ -523,6 +533,8 @@ const PlacementNotice: React.FC = () => {
       .map((r) => r.roles_responsibilities)
       .filter(Boolean)
       .join("\n");
+
+    const rawDeadline = formData.deadline.trim();
 
     return {
       opportunity_id: selectedOpportunity?.id || undefined,
@@ -544,7 +556,7 @@ const PlacementNotice: React.FC = () => {
       from_field: formData.From,
       from_designation: formData.From_designation,
       location: formData.location,
-      deadline: formData.deadline || null,
+      deadline: toIsoDeadlineDate(rawDeadline),
       sr_no: formData.srNo,
       notice_type: "Placement",
       table_data: validRows,
@@ -557,6 +569,7 @@ const PlacementNotice: React.FC = () => {
         role_table_layout: roleTableLayout,
         layout_spacing: layoutSpacing,
         college_registration_link: formData.College_registration_Link.trim(),
+        deadline_text: rawDeadline,
         skills_list: skillTags,
         roles_responsibilities: formData.roles_responsibilities || "",
       },
