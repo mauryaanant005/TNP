@@ -398,7 +398,7 @@ const InternshipNoticePreview = forwardRef<HTMLDivElement, Props>(({ data }, ref
                     </p>
 
                     <p className="int-subject-row">
-                      <span className="int-subject-underline">Sub: {subjectText}</span>
+                      Sub: {subjectText}
                     </p>
 
                     <ol className="int-points-list">
@@ -416,66 +416,62 @@ const InternshipNoticePreview = forwardRef<HTMLDivElement, Props>(({ data }, ref
                         )
                       )}
                     </ol>
-                  </div>
-                </td>
-              </tr>
 
-              {/* Signature (Right, Above) & Copy To (Left, Below) anchored above footer */}
-              <tr className="int-bottom-row">
-                <td>
-                  <div className="int-bottom-block">
-                    {spacing.signatureGapLines > 0 && (
-                      <div
-                        className="int-word-spacer"
-                        style={{ height: `${spacing.signatureGapLines * 14}px` }}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <div className="int-signature-row">
-                      <div className="int-signature-box">
-                        <p className="int-sig-sd">Sd/-</p>
-                        <p className="int-sig-name">(Dr. Zahir Aalam)</p>
-                        <p className="int-sig-desig">Dean (TP&amp;IL)</p>
+                    {/* Indivisible Signature (Right, Above) & Copy To (Left, Below) block */}
+                    <section className="int-bottom-block" aria-label="Signature and Copy To">
+                      {spacing.signatureGapLines > 0 && (
+                        <div
+                          className="int-word-spacer"
+                          style={{ height: `${spacing.signatureGapLines * 14}px` }}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <div className="int-signature-row">
+                        <div className="int-signature-box">
+                          <p className="int-sig-sd">Sd/-</p>
+                          <p className="int-sig-name">(Dr. Zahir Aalam)</p>
+                          <p className="int-sig-desig">Dean (TP&amp;IL)</p>
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="int-copyto-block">
-                      <div className="int-copyto-heading">Copy to:</div>
-                      <table className="int-copyto-table">
-                        <tbody>
-                          <tr>
-                            <td className="int-copyto-recipient">Principal</td>
-                            <td rowSpan={2} className="int-copyto-brace">
-                              &#125;
-                            </td>
-                            <td rowSpan={2} className="int-copyto-note">
-                              For kind information please
-                            </td>
-                          </tr>
-                          <tr>
-                            <td className="int-copyto-recipient">Vice-Principal</td>
-                          </tr>
-                          <tr>
-                            <td className="int-copyto-recipient">All Deans</td>
-                            <td rowSpan={4} className="int-copyto-brace-tall">
-                              &#125;
-                            </td>
-                            <td rowSpan={4} className="int-copyto-note">
-                              For necessary communication
-                            </td>
-                          </tr>
-                          <tr>
-                            <td className="int-copyto-recipient">T&amp;P Coordinator</td>
-                          </tr>
-                          <tr>
-                            <td className="int-copyto-recipient">Website</td>
-                          </tr>
-                          <tr>
-                            <td className="int-copyto-recipient">Notice Board of TCET</td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </div>
+                      <div className="int-copyto-block">
+                        <div className="int-copyto-heading">Copy to:</div>
+                        <table className="int-copyto-table">
+                          <tbody>
+                            <tr>
+                              <td className="int-copyto-recipient">Principal</td>
+                              <td rowSpan={2} className="int-copyto-brace">
+                                &#125;
+                              </td>
+                              <td rowSpan={2} className="int-copyto-note">
+                                ---------------For kind information please
+                              </td>
+                            </tr>
+                            <tr>
+                              <td className="int-copyto-recipient">Vice Principal</td>
+                            </tr>
+                            <tr>
+                              <td className="int-copyto-recipient">All Deans</td>
+                              <td rowSpan={4} className="int-copyto-brace-tall">
+                                &#125;
+                              </td>
+                              <td rowSpan={4} className="int-copyto-note">
+                                -------For necessary communication
+                              </td>
+                            </tr>
+                            <tr>
+                              <td className="int-copyto-recipient">T&amp;P Coordinator</td>
+                            </tr>
+                            <tr>
+                              <td className="int-copyto-recipient">Website</td>
+                            </tr>
+                            <tr>
+                              <td className="int-copyto-recipient">Notice Board of TCET</td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
                   </div>
                 </td>
               </tr>

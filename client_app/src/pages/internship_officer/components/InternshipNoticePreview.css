@@ -26,15 +26,15 @@
   min-height: 297mm;
   box-sizing: border-box;
   padding: 0;
-  background: #ffffff;
-  color: #111827;
+  background: transparent;
+  color: #000000;
   display: flex;
   flex-direction: column;
-  border: 1px solid #000000;
-  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.08);
-  border-radius: 2px;
+  border: 1px solid #d1d5db;
+  box-shadow: none;
+  border-radius: 0;
   margin: 0 auto;
-  line-height: var(--int-line-height, 1.45);
+  line-height: var(--int-line-height, 1.32);
   overflow: hidden;
 }
 
@@ -44,9 +44,9 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: 92mm;
+  width: 96mm;
   height: auto;
-  opacity: 0.075;
+  opacity: 0.1;
   pointer-events: none;
   user-select: none;
   z-index: 0;
@@ -104,13 +104,9 @@
   flex: 0 0 auto;
 }
 
-.int-page-tbody > tr.int-bottom-row {
-  flex: 0 0 auto;
-}
-
 .int-header-container {
   width: 100%;
-  background: #ffffff;
+  background: transparent;
 }
 
 .int-header-image {
@@ -136,7 +132,7 @@
   align-items: center;
   font-size: 9.5pt;
   font-weight: 700;
-  color: #111827;
+  color: #000000;
   margin-top: 6px;
   margin-bottom: 2px;
 }
@@ -145,17 +141,19 @@
   text-align: center;
   font-size: 11pt;
   font-weight: 700;
-  color: #111827;
-  margin-bottom: 4px;
+  color: #000000;
+  margin: 0;
+  line-height: 1.25;
 }
 
 .int-notice-heading {
   text-align: center;
-  font-size: 14pt;
+  font-size: 11pt;
   font-weight: 700;
-  letter-spacing: 0.25em;
+  letter-spacing: 0.02em;
   color: #000000;
-  margin: 4px 0 10px 0;
+  margin: 0 0 6px 0;
+  line-height: 1.25;
 }
 
 .int-meta-row {
@@ -163,7 +161,7 @@
   justify-content: space-between;
   align-items: baseline;
   font-size: 10pt;
-  color: #111827;
+  color: #000000;
   margin-bottom: 10px;
 }
 
@@ -173,7 +171,7 @@
 
 .int-to-row {
   font-size: 10pt;
-  color: #111827;
+  color: #000000;
   margin: 0 0 8px 0;
 }
 
@@ -195,9 +193,9 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--int-field-gap, 7px);
+  gap: var(--int-field-gap, 6px);
   font-size: 9.8pt;
-  color: #111827;
+  color: #000000;
 }
 
 .int-point-item {
@@ -257,7 +255,7 @@
   table-layout: fixed;
   font-size: 8.5pt;
   line-height: 1.35;
-  background: rgba(255, 255, 255, 0.85);
+  background: transparent;
 }
 
 .int-roles-table thead {
@@ -266,18 +264,19 @@
 
 .int-roles-table th,
 .int-roles-table td {
-  border: 1px solid #1f2937;
+  border: 1px solid #000000;
   padding: 5px 6px;
   vertical-align: top;
   text-align: left;
   overflow-wrap: anywhere;
   word-break: break-word;
+  color: #000000;
 }
 
 .int-roles-table th {
-  background: #f1f5f9;
+  background: transparent;
   font-weight: 700;
-  color: #0f172a;
+  color: #000000;
 }
 
 .int-roles-table tr {
@@ -295,37 +294,52 @@
   margin-bottom: 1.5px;
 }
 
-.int-flexible-spacer {
-  flex: 1 1 auto;
-  min-height: 16px;
-}
-
-/* Signature + Copy To atomic bottom block */
+/* Signature + Copy To atomic indivisible block */
 .int-bottom-block {
+  display: inline-block;
+  width: 100%;
+  vertical-align: top;
   break-inside: avoid;
   page-break-inside: avoid;
-  padding: 18px 13mm 10px 13mm;
+  margin-top: 16px;
+  padding: 0;
   box-sizing: border-box;
-  width: 100%;
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  color: #000000 !important;
+}
+
+.int-bottom-block * {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  color: #000000 !important;
 }
 
 .int-signature-row {
   display: flex;
   justify-content: flex-end;
-  margin-bottom: 14px;
+  margin-bottom: 2px;
 }
 
 .int-signature-box {
   text-align: center;
   min-width: 170px;
   font-size: 10pt;
-  line-height: 1.35;
-  color: #111827;
+  line-height: 1.25;
+  color: #000000;
 }
 
 .int-sig-sd {
-  font-weight: 700;
-  margin: 0 0 18px 0;
+  font-weight: 400;
+  margin: 0;
 }
 
 .int-sig-name {
@@ -334,25 +348,26 @@
 }
 
 .int-sig-desig {
-  font-weight: 600;
+  font-weight: 400;
   margin: 0;
 }
 
 .int-copyto-block {
-  font-size: 9pt;
-  color: #111827;
+  font-size: 8.8pt;
+  color: #000000;
 }
 
 .int-copyto-heading {
   font-weight: 700;
-  margin-bottom: 3px;
+  margin-bottom: 1px;
 }
 
 .int-copyto-table {
   border-collapse: collapse;
   border: none;
-  font-size: 8.8pt;
-  line-height: 1.32;
+  font-size: 8.6pt;
+  line-height: 1.28;
+  margin-left: 34px;
 }
 
 .int-copyto-table td {
@@ -370,7 +385,7 @@
   font-family: "Times New Roman", Times, serif;
   font-size: 20pt;
   line-height: 1;
-  color: #111827;
+  color: #000000;
   padding: 0 4px !important;
 }
 
@@ -378,13 +393,13 @@
   font-family: "Times New Roman", Times, serif;
   font-size: 40pt;
   line-height: 0.9;
-  color: #111827;
+  color: #000000;
   padding: 0 4px !important;
 }
 
 .int-copyto-note {
   font-size: 8.6pt;
-  color: #111827;
+  color: #000000;
   white-space: nowrap;
 }
 
@@ -435,7 +450,8 @@
     height: auto !important;
     min-height: 0 !important;
     overflow: visible !important;
-    background: #ffffff !important;
+    background: transparent !important;
+    color: #000000 !important;
   }
 
   .int-watermark {
@@ -443,9 +459,9 @@
     top: 50% !important;
     left: 50% !important;
     transform: translate(-50%, -50%) !important;
-    width: 92mm !important;
+    width: 96mm !important;
     height: auto !important;
-    opacity: 0.075 !important;
+    opacity: 0.1 !important;
     z-index: 0 !important;
     print-color-adjust: exact !important;
     -webkit-print-color-adjust: exact !important;
@@ -499,19 +515,6 @@
     height: auto !important;
   }
 
-  .int-page-tbody > tr.int-bottom-row {
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
-  }
-
-  .int-page-tbody > tr.int-bottom-row > td {
-    display: table-cell !important;
-    padding: 0 !important;
-    border: none !important;
-    vertical-align: top !important;
-    height: auto !important;
-  }
-
   .int-page-tfoot > tr > td {
     vertical-align: bottom !important;
     height: 1px !important;
@@ -520,13 +523,13 @@
   .int-header-container {
     display: block !important;
     width: 100% !important;
-    background: #ffffff !important;
+    background: transparent !important;
   }
 
   .int-footer-spacer {
     display: block !important;
     width: 100% !important;
-    height: 22mm !important;
+    height: 21mm !important;
   }
 
   .int-footer-fixed {
@@ -546,9 +549,10 @@
   .int-body-content {
     display: block !important;
     width: 100% !important;
-    padding: 2mm 13mm 4mm 13mm !important;
+    padding: 1mm 13mm 2mm 13mm !important;
     box-sizing: border-box !important;
     overflow: visible !important;
+    background: transparent !important;
   }
 
   .int-points-list {
@@ -561,7 +565,7 @@
   .int-point-item {
     display: table !important;
     width: 100% !important;
-    margin: 0 0 7px 0 !important;
+    margin: 0 0 6px 0 !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }
@@ -612,7 +616,7 @@
     table-layout: fixed !important;
     break-inside: auto !important;
     page-break-inside: auto !important;
-    background: rgba(255, 255, 255, 0.9) !important;
+    background: transparent !important;
   }
 
   .int-roles-table thead {
@@ -629,9 +633,8 @@
   }
 
   .int-roles-table th {
-    background: #f1f5f9 !important;
-    print-color-adjust: exact !important;
-    -webkit-print-color-adjust: exact !important;
+    background: transparent !important;
+    color: #000000 !important;
   }
 
   .int-link {
@@ -648,28 +651,46 @@
   }
 
   .int-bottom-block {
-    display: block !important;
+    display: inline-block !important;
+    width: 100% !important;
+    vertical-align: top !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
-    padding: 18px 13mm 6px 13mm !important;
-    margin: 0 !important;
+    margin: 16px 0 0 0 !important;
+    padding: 0 !important;
     box-sizing: border-box !important;
-    width: 100% !important;
+    background: transparent !important;
   }
 
   .int-signature-row {
     display: block !important;
     text-align: right !important;
-    margin-bottom: 12px !important;
+    margin-bottom: 2px !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   .int-signature-box {
     display: inline-block !important;
     text-align: center !important;
     min-width: 170px !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
-  .int-copyto-block {
+  .int-copyto-block,
+  .int-copyto-table,
+  .int-copyto-table tbody {
     display: block !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .int-copyto-table {
+    display: table !important;
+  }
+
+  .int-copyto-table tbody {
+    display: table-row-group !important;
   }
 }
