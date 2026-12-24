@@ -342,9 +342,9 @@ OFFICIAL_NOTICES: List[Dict[str, Any]] = [
             {
                 "id": "seed-lds-role-1",
                 "designation": "Inside Sales Executive (B2B Sales)",
-                "offer_type": "Regular",
+                "offer_type": "",
                 "job_profile": "",
-                "job_description": "",
+                "job_description": "It will be a Post internship offer, (10% retention bonus policy. This means that every month, 10% of the employee's salary will be retained by the company, and the total amount will be returned to the employee after the successful completion of one year.)",
                 "roles_responsibilities": (
                     "• The ideal candidate will be able to lead discussions and foster relationships with customers. Individual will be required to monitor and track business commitments against plans/forecasts.\n"
                     "• Identify structure, negotiate and maintain relationship with customers in the region. Collaborate with internal stakeholders to drive business development and strategy decisions.\n"
@@ -363,7 +363,7 @@ OFFICIAL_NOTICES: List[Dict[str, Any]] = [
                 "internship_duration": "6 Month",
                 "stipend": "",
                 "compensation": "15 k for 3 months and then 3.6 Lacs Per annum this will be fixed and apart of this there will be Incentives (Travelling Allowance (who visits client location) + Insurance + Company Sim card + gratuity (for someone who completes 5 years) these will be provided by the company as a complementary.",
-                "additional_requirements": "It will be a Post internship offer, (10% retention bonus policy. This means that every month, 10% of the employee's salary will be retained by the company, and the total amount will be returned to the employee after the successful completion of one year.)",
+                "additional_requirements": "",
             }
         ],
         "table_data": [
@@ -405,7 +405,7 @@ OFFICIAL_NOTICES: List[Dict[str, Any]] = [
                 "designation": "Quality Assurance",
                 "offer_type": "PLI",
                 "job_profile": "",
-                "job_description": "",
+                "job_description": "There would be an 18-month lock in period from the date of joining.",
                 "roles_responsibilities": (
                     "• Understand project requirements and create detailed, comprehensive, and well-structured test plans and test cases.\n"
                     "• Develop and maintain automated test scripts using tools like Selenium, TestNG, JUnit, or similar frameworks.\n"
@@ -421,14 +421,14 @@ OFFICIAL_NOTICES: List[Dict[str, Any]] = [
                 "internship_duration": "6 Month",
                 "stipend": "",
                 "compensation": "INR 4.5 LPA",
-                "additional_requirements": "There would be an 18-month lock in period from the date of joining.",
+                "additional_requirements": "",
             },
             {
                 "id": "seed-arcon-role-2",
                 "designation": "Implementation Engineer",
                 "offer_type": "PLI",
                 "job_profile": "",
-                "job_description": "",
+                "job_description": "There would be an 18-month lock in period from the date of joining.",
                 "roles_responsibilities": (
                     "• Implementation and Delivery:\n"
                     "• Providing technical and product expertise for deploying and integrating our Privilege Identity Mgmt. solution within a customer environment.\n"
@@ -447,14 +447,14 @@ OFFICIAL_NOTICES: List[Dict[str, Any]] = [
                 "internship_duration": "6 Month",
                 "stipend": "",
                 "compensation": "INR 4.5 LPA",
-                "additional_requirements": "There would be an 18-month lock in period from the date of joining.",
+                "additional_requirements": "",
             },
             {
                 "id": "seed-arcon-role-3",
                 "designation": "Devops Engineer",
                 "offer_type": "PLI",
                 "job_profile": "",
-                "job_description": "",
+                "job_description": "There would be an 18-month lock in period from the date of joining.",
                 "roles_responsibilities": (
                     "• Collaborate with the development and QA teams to ensure smooth deployment of applications.\n"
                     "• Monitor system performance and availability using tools like Prometheus, Grafana, or ELK stack.\n"
@@ -471,14 +471,14 @@ OFFICIAL_NOTICES: List[Dict[str, Any]] = [
                 "internship_duration": "6 Month",
                 "stipend": "",
                 "compensation": "INR 4.5 LPA",
-                "additional_requirements": "There would be an 18-month lock in period from the date of joining.",
+                "additional_requirements": "",
             },
             {
                 "id": "seed-arcon-role-4",
                 "designation": "Software Developer",
                 "offer_type": "PLI",
                 "job_profile": "",
-                "job_description": "",
+                "job_description": "There would be an 18-month lock in period from the date of joining.",
                 "roles_responsibilities": (
                     "• Design & Development of .Net applications\n"
                     "• Proficiency in one or more programming languages such as C#, Java, Python, JavaScript or C++\n"
@@ -498,14 +498,14 @@ OFFICIAL_NOTICES: List[Dict[str, Any]] = [
                 "internship_duration": "6 Month",
                 "stipend": "",
                 "compensation": "INR 5.5 LPA",
-                "additional_requirements": "There would be an 18-month lock in period from the date of joining.",
+                "additional_requirements": "",
             },
             {
                 "id": "seed-arcon-role-5",
                 "designation": "Security Analyst",
                 "offer_type": "PLI",
                 "job_profile": "",
-                "job_description": "",
+                "job_description": "There would be an 18-month lock in period from the date of joining.",
                 "roles_responsibilities": (
                     "• Find technical resolutions on issues or queries related to unknown or new scenarios\n"
                     "• Able to work & Knowledge of Windows Server\n"
@@ -533,7 +533,7 @@ OFFICIAL_NOTICES: List[Dict[str, Any]] = [
                 "internship_duration": "6 Month",
                 "stipend": "",
                 "compensation": "INR 4.5 LPA",
-                "additional_requirements": "There would be an 18-month lock in period from the date of joining.",
+                "additional_requirements": "",
             },
         ],
         "table_data": [
@@ -627,7 +627,7 @@ OFFICIAL_NOTICES: List[Dict[str, Any]] = [
         "batch": "2027 / 2028",
         "to": "All concerned students of the 2027 / 2028 batch",
         "subject": "Registrations for Placement Drive by PracVerse",
-        "programme_type": "",
+        "programme_type": "Regular",
         "company_name": "PracVerse",
         "company_website": "https://www.pracverse.com/",
         "college_registration_link": "https://forms.gle/e3AqZ2pmuLcu1diH9",
@@ -644,7 +644,8 @@ OFFICIAL_NOTICES: List[Dict[str, Any]] = [
             {
                 "id": "seed-pracverse-role-1",
                 "designation": "Sales & Marketing Intern",
-                "offer_type": "Hybrid (On-ground + Remote)",
+                "batch": "2028",
+                "offer_type": "",
                 "job_profile": "",
                 "job_description": "",
                 "roles_responsibilities": (
@@ -659,17 +660,19 @@ OFFICIAL_NOTICES: List[Dict[str, Any]] = [
                     "• Prepare reports on campaign activities and outcomes."
                 ),
                 "skills": "",
-                "eligibility_criteria": "2028: B.E / B.Tech (All Branch)",
-                "location": "Pan India",
+                "eligibility_criteria": "B.E / B.Tech (All Branch)",
+                "location": "",
                 "internship_duration": "1 Month",
                 "stipend": "",
                 "compensation": "NA",
+                "mode": "Hybrid (On-ground + Remote)",
                 "additional_requirements": "",
             },
             {
                 "id": "seed-pracverse-role-2",
                 "designation": "HR Intern",
-                "offer_type": "Part Time / Remote",
+                "batch": "2027",
+                "offer_type": "",
                 "job_profile": "",
                 "job_description": "",
                 "roles_responsibilities": (
@@ -687,17 +690,19 @@ OFFICIAL_NOTICES: List[Dict[str, Any]] = [
                     "• Ability to manage multiple tasks and meet deadlines.\n"
                     "• Ownership, discipline, and willingness to learn."
                 ),
-                "eligibility_criteria": "2027: B.E / B.Tech (All Branch) / Higher Studies + OJT / AEDP",
-                "location": "Pan India",
+                "eligibility_criteria": "B.E / B.Tech (All Branch) / Higher Studies + OJT / AEDP",
+                "location": "",
                 "internship_duration": "6 Month",
                 "stipend": "INR 2,000 per month + Incentives",
                 "compensation": "NA",
+                "mode": "Part Time / Remote",
                 "additional_requirements": "",
             },
             {
                 "id": "seed-pracverse-role-3",
                 "designation": "AI & Drone Instructor | Teaching + AI Projects - Intern",
-                "offer_type": "On site",
+                "batch": "2027 PLI Cum Placement",
+                "offer_type": "",
                 "job_profile": "",
                 "job_description": "",
                 "roles_responsibilities": (
@@ -711,11 +716,12 @@ OFFICIAL_NOTICES: List[Dict[str, Any]] = [
                     "• Students interested in AI, robotics, drones, coding, and emerging technologies.\n"
                     "• Candidates comfortable with teaching, public speaking, and interacting with school students."
                 ),
-                "eligibility_criteria": "2027 PLI Cum Placement: B.E / B.Tech (AI&DS / AI&ML / COMP / CSE / E&CS / IOT / IT / E&TC)",
-                "location": "Pan India",
+                "eligibility_criteria": "B.E / B.Tech (AI&DS / AI&ML / COMP / CSE / E&CS / IOT / IT / E&TC)",
+                "location": "",
                 "internship_duration": "6 Months",
                 "stipend": "INR 500 per hour, up to INR 1,000 per day.",
                 "compensation": "INR 6 to 12 LPA, subject to role availability and selection",
+                "mode": "On site",
                 "additional_requirements": "",
             },
         ],
@@ -880,6 +886,7 @@ def _build_notice_fields(spec: Dict[str, Any], company: Company) -> Dict[str, An
         )
         custom_data = {
             "batch": spec["batch"],
+            "batches": re.findall(r"\b(20\d{2})\b", spec["batch"]),
             "programme_type": spec.get("programme_type", ""),
             "company_name": spec["company_name"],
             "placement_roles": roles_list,

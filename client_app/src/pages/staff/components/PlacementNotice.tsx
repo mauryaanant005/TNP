@@ -22,6 +22,8 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   SelectChangeEvent,
+  Checkbox,
+  ListItemText,
 } from "@mui/material";
 import {
   Send,
@@ -55,12 +57,12 @@ import {
   NoticeLayoutSpacing,
   PLACEMENT_BATCH_OPTIONS,
   PROGRAMME_TYPE_OPTIONS,
-  PlacementBatch,
   PlacementRoleItem,
   ProgrammeType,
   RoleTableLayout,
   cleanPlacementRoles,
   createEmptyPlacementRole,
+  formatPlacementBatchDisplay,
   generatePlacementIntro,
   generatePlacementRecipient,
   generatePlacementSubject,
@@ -70,7 +72,7 @@ import {
   isProgrammeType,
   legacyNoticeToPlacementRoles,
   normalizeNoticeSpacing,
-  normalizePlacementBatch,
+  normalizePlacementBatches,
   normalizeRoleTableLayout,
   roleItemsToTableRows,
   splitBulletLines,
@@ -90,6 +92,11 @@ const PlacementNotice: React.FC = () => {
   const [programmeType, setProgrammeType] = useState<ProgrammeType>("");
   const [legacySubject, setLegacySubject] = useState<string>("");
   const [introIsAuto, setIntroIsAuto] = useState<boolean>(true);
+  const [selectedBatches, setSelectedBatches] = useState<string[]>([]);
+  const batchDisplay = useMemo(
+    () => formatPlacementBatchDisplay(selectedBatches),
+    [selectedBatches]
+  );
   const [formData, setFormData] = useState({
     company_name: "",
     srNo: "",
@@ -101,12 +108,10 @@ const PlacementNotice: React.FC = () => {
     Walk_in_interview: "",
     Company_registration_Link: "",
     College_registration_Link: "",
-    Note: "",
     From: "Dr. Zahir Aalam",
     From_designation: "Dean (TP&IL)",
     location: "",
     deadline: "",
-    batch: "" as PlacementBatch,
     roles_responsibilities: "",
   });
 
@@ -163,20 +168,31 @@ const PlacementNotice: React.FC = () => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const handleBatchChange = (event: SelectChangeEvent<string>) => {
-    const nextBatch = normalizePlacementBatch(event.target.value);
+  const applyBatchSelection = (nextBatches: string[]) => {
+    setSelectedBatches(nextBatches);
     setIsDirty(true);
     setFormData((prev) => ({
       ...prev,
-      batch: nextBatch,
-      to: nextBatch ? generatePlacementRecipient(nextBatch) : "",
+      to: nextBatches.length > 0 ? generatePlacementRecipient(nextBatches) : "",
       intro: syncPlacementIntroWithBatch(
         prev.intro,
-        nextBatch,
+        nextBatches,
         prev.company_name,
         introIsAuto
       ),
     }));
+  };
+
+  const handleBatchChange = (event: SelectChangeEvent<string[]>) => {
+    const raw =
+      typeof event.target.value === "string"
+        ? event.target.value.split(",")
+        : event.target.value;
+    applyBatchSelection(normalizePlacementBatches(raw));
+  };
+
+  const handleRemoveBatch = (batchToRemove: string) => {
+    applyBatchSelection(selectedBatches.filter((b) => b !== batchToRemove));
   };
 
   const handleProgrammeTypeChange = (event: SelectChangeEvent<string>) => {
@@ -193,7 +209,7 @@ const PlacementNotice: React.FC = () => {
       ...prev,
       company_name: newName,
       intro: introIsAuto
-        ? generatePlacementIntro(prev.batch, newName)
+        ? generatePlacementIntro(selectedBatches, newName)
         : prev.intro,
       about: newName ? `${newName} is a leading organization in its industry.` : prev.about,
     }));
@@ -274,15 +290,16 @@ const PlacementNotice: React.FC = () => {
 
       // Cleanly replace previously auto-filled values without leaking prior company data.
       // Intentionally preserve Programme Type so Subject always respects it.
-      const matchedBatch = normalizePlacementBatch(auto.batch || opp.batch);
-      const generatedRecipient = matchedBatch
-        ? generatePlacementRecipient(matchedBatch)
+      const matchedBatches = normalizePlacementBatches(auto.batch || opp.batch);
+      const generatedRecipient = matchedBatches.length > 0
+        ? generatePlacementRecipient(matchedBatches)
         : (auto.to || "");
-      const generatedIntro = matchedBatch
-        ? generatePlacementIntro(matchedBatch, compName)
+      const generatedIntro = matchedBatches.length > 0
+        ? generatePlacementIntro(matchedBatches, compName)
         : (auto.intro || generatePlacementIntro("", compName));
       setLegacySubject("");
       setIntroIsAuto(true);
+      setSelectedBatches(matchedBatches);
       setFormData({
         company_name: compName,
         srNo: auto.sr_no || "",
@@ -294,12 +311,10 @@ const PlacementNotice: React.FC = () => {
         Walk_in_interview: auto.walk_in_interview || "Online Assessment followed by Technical and HR Interviews.",
         Company_registration_Link: auto.company_registration_link || opp.company_website || "",
         College_registration_Link: "",
-        Note: auto.note || "Students must report on time in formal attire. Late entries will not be permitted.",
         From: auto.from_field || "Dr. Zahir Aalam",
         From_designation: auto.from_designation || "Dean (TP&IL)",
         location: auto.location || "TCET Campus / Online",
         deadline: "",
-        batch: matchedBatch,
         roles_responsibilities: "",
       });
 
@@ -349,6 +364,7 @@ const PlacementNotice: React.FC = () => {
     setSelectedOpportunity(null);
     setLegacySubject("");
     setIntroIsAuto(true);
+    setSelectedBatches([]);
     setFormData((prev) => ({
       ...prev,
       company_name: "",
@@ -357,7 +373,6 @@ const PlacementNotice: React.FC = () => {
       about: "",
       eligibility_criteria: "",
       Company_registration_Link: "",
-      batch: "",
       roles_responsibilities: "",
     }));
     setPlacementRoles([createEmptyPlacementRole()]);
@@ -381,13 +396,18 @@ const PlacementNotice: React.FC = () => {
       const loadedProgramme: ProgrammeType = isProgrammeType(custom.programme_type)
         ? custom.programme_type
         : "";
-      const loadedBatch: PlacementBatch = normalizePlacementBatch(n.batch || custom.batch);
+      const loadedBatches = normalizePlacementBatches(
+        Array.isArray(custom.batches) && custom.batches.length > 0
+          ? custom.batches
+          : n.batch || custom.batch
+      );
       const loadedIntro = n.intro || "";
       setProgrammeType(loadedProgramme);
       setLegacySubject(loadedProgramme ? "" : (n.subject || ""));
       setRoleTableLayout(normalizeRoleTableLayout(custom.role_table_layout));
       setLayoutSpacing(normalizeNoticeSpacing(custom.layout_spacing));
       setIntroIsAuto(isAutoGeneratedPlacementIntro(loadedIntro));
+      setSelectedBatches(loadedBatches);
 
       setFormData({
         company_name: compName,
@@ -400,12 +420,10 @@ const PlacementNotice: React.FC = () => {
         Walk_in_interview: n.walk_in_interview || "",
         Company_registration_Link: n.company_registration_link || "",
         College_registration_Link: custom.college_registration_link || "",
-        Note: n.note || "",
         From: n.from_field || "",
         From_designation: n.from_designation || "",
         location: n.location || "",
         deadline: custom.deadline_text || n.deadline || "",
-        batch: loadedBatch,
         roles_responsibilities: n.roles_responsibilities || custom.roles_responsibilities || "",
       });
 
@@ -415,7 +433,8 @@ const PlacementNotice: React.FC = () => {
             createEmptyPlacementRole({
               id: typeof r?.id === "string" && r.id ? r.id : undefined,
               designation: String(r?.designation || ""),
-              offer_type: String(r?.offer_type ?? "Regular"),
+              batch: String(r?.batch || ""),
+              offer_type: String(r?.offer_type || ""),
               job_profile: String(r?.job_profile || ""),
               job_description: String(r?.job_description || ""),
               roles_responsibilities: String(r?.roles_responsibilities || ""),
@@ -425,7 +444,8 @@ const PlacementNotice: React.FC = () => {
               internship_duration: String(r?.internship_duration || ""),
               stipend: String(r?.stipend || ""),
               compensation: String(r?.compensation || ""),
-              additional_requirements: String(r?.additional_requirements || ""),
+              mode: String(r?.mode || r?.additional_requirements || ""),
+              additional_requirements: "",
             })
           )
         );
@@ -472,6 +492,7 @@ const PlacementNotice: React.FC = () => {
     setIntroIsAuto(true);
     setRoleTableLayout("horizontal");
     setLayoutSpacing({ ...DEFAULT_NOTICE_SPACING });
+    setSelectedBatches([]);
     setSkillTags([]);
     setSkillInput("");
     setPlacementRoles([createEmptyPlacementRole()]);
@@ -486,12 +507,10 @@ const PlacementNotice: React.FC = () => {
       Walk_in_interview: "",
       Company_registration_Link: "",
       College_registration_Link: "",
-      Note: "",
       From: "Dr. Zahir Aalam",
       From_designation: "Dean (TP&IL)",
       location: "",
       deadline: "",
-      batch: "",
       roles_responsibilities: "",
     });
 
@@ -540,7 +559,7 @@ const PlacementNotice: React.FC = () => {
       opportunity_id: selectedOpportunity?.id || undefined,
       company_id: selectedOpportunity?.company_id || undefined,
       company_name: formData.company_name.trim(),
-      batch: formData.batch || "",
+      batch: batchDisplay,
       subject: derivedSubject,
       date: formData.date,
       to: formData.to,
@@ -552,7 +571,7 @@ const PlacementNotice: React.FC = () => {
       walk_in_interview: formData.Walk_in_interview,
       company_registration_link: formData.Company_registration_Link,
       college_registration_link: formData.College_registration_Link,
-      note: formData.Note,
+      note: "",
       from_field: formData.From,
       from_designation: formData.From_designation,
       location: formData.location,
@@ -562,7 +581,8 @@ const PlacementNotice: React.FC = () => {
       table_data: validRows,
       roles_responsibilities: combinedResponsibilities,
       custom_data: {
-        batch: formData.batch || "",
+        batch: batchDisplay,
+        batches: selectedBatches,
         programme_type: programmeType,
         company_name: formData.company_name.trim(),
         placement_roles: activeRoles,
@@ -606,12 +626,12 @@ const PlacementNotice: React.FC = () => {
   // --- Publish Handler (Version 1 or Version N+1) ---
   const handlePublish = async () => {
     // Basic pre-publish validations
-    if (!formData.batch) {
-      toast.error("Batch is required (select 2026–2030).");
+    if (selectedBatches.length === 0) {
+      toast.error("At least one Batch is required (select 2026–2030).");
       return;
     }
     if (!programmeType) {
-      toast.error("Programme Type is required (select PLI, AEDP, or Both).");
+      toast.error("Programme Type is required (select Regular, PLI, AEDP, or Both).");
       return;
     }
     if (!formData.company_name.trim()) {
@@ -741,7 +761,7 @@ const PlacementNotice: React.FC = () => {
       Walk_in_interview: formData.Walk_in_interview,
       Company_registration_Link: formData.Company_registration_Link,
       College_registration_Link: formData.College_registration_Link,
-      Note: formData.Note,
+      Note: "",
       From: formData.From,
       From_designation: formData.From_designation,
       location: formData.location,
@@ -754,22 +774,22 @@ const PlacementNotice: React.FC = () => {
   // --- Missing Information Quality Indicators ---
   const qualityChecklist = useMemo(() => {
     const items = [];
-    if (!formData.batch) items.push({ label: "Batch is required (select 2026–2030)", critical: true });
-    if (!programmeType) items.push({ label: "Programme Type is required (PLI, AEDP, or Both)", critical: true });
+    if (selectedBatches.length === 0) items.push({ label: "Batch is required (select 2026–2030)", critical: true });
+    if (!programmeType) items.push({ label: "Programme Type is required (Regular, PLI, AEDP, or Both)", critical: true });
     if (!formData.company_name.trim()) items.push({ label: "Company Name is required to generate Subject", critical: true });
     if (!derivedSubject.trim()) items.push({ label: "Notice Subject is missing", critical: true });
     if (!formData.to.trim()) items.push({ label: "Recipient (To) is missing", critical: true });
     if (!formData.eligibility_criteria.trim()) items.push({ label: "Eligibility criteria is missing", critical: true });
     const hasRoleSkills = activeRoles.some((r) => splitBulletLines(r.skills).length > 0);
     if (activeRoles.length === 0) {
-      items.push({ label: "No job role added (Job description section will be hidden)", critical: false });
+      items.push({ label: "No job role added (Job details section will be hidden)", critical: false });
     } else if (activeRoles.every((r) => !r.compensation.trim() && !r.stipend.trim() && !r.designation.trim())) {
       items.push({ label: "Job designation & compensation not specified", critical: false });
     }
     if (!formData.Company_registration_Link.trim()) items.push({ label: "Company registration link is empty", critical: false });
     if (skillTags.length === 0 && !hasRoleSkills) items.push({ label: "No skills added", critical: false });
     return items;
-  }, [programmeType, derivedSubject, formData, activeRoles, skillTags]);
+  }, [programmeType, derivedSubject, formData, selectedBatches, activeRoles, skillTags]);
 
   return (
     <Container maxWidth="xl" sx={{ py: 3, px: { xs: 1, sm: 2, md: 3 }, width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
@@ -836,44 +856,53 @@ const PlacementNotice: React.FC = () => {
                 />
               </Grid>
               <Grid item xs={12} sm={6}>
-                <FormControl fullWidth size="small" required error={!formData.batch && isDirty}>
+                <FormControl fullWidth size="small" required error={selectedBatches.length === 0 && isDirty}>
                   <InputLabel id="placement-batch-label" shrink>
                     Batch
                   </InputLabel>
                   <Select
+                    multiple
                     labelId="placement-batch-label"
                     id="placement-batch"
                     name="batch"
-                    value={formData.batch}
+                    value={selectedBatches}
                     input={<OutlinedInput label="Batch" notched />}
                     onChange={handleBatchChange}
                     displayEmpty
                     renderValue={(selected) => {
-                      if (!selected) {
+                      const list = normalizePlacementBatches(selected as string[]);
+                      if (list.length === 0) {
                         return (
                           <span style={{ color: "#64748b", fontStyle: "normal" }}>
-                            Select Batch
+                            Select Batch(es)
                           </span>
                         );
                       }
-                      return selected;
-                    }}
-                    sx={{
-                      "& .MuiSelect-select": {
-                        display: "flex",
-                        alignItems: "center",
-                        fontStyle: "normal",
-                      },
+                      return (
+                        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+                          {list.map((b) => (
+                            <Chip
+                              key={b}
+                              label={b}
+                              size="small"
+                              onDelete={() => handleRemoveBatch(b)}
+                              onMouseDown={(e) => e.stopPropagation()}
+                              sx={{ height: 22 }}
+                            />
+                          ))}
+                        </Box>
+                      );
                     }}
                   >
                     {PLACEMENT_BATCH_OPTIONS.map((year) => (
                       <MenuItem key={year} value={year}>
-                        {year}
+                        <Checkbox checked={selectedBatches.includes(year)} size="small" />
+                        <ListItemText primary={year} />
                       </MenuItem>
                     ))}
                   </Select>
                   <FormHelperText>
-                    Auto-fills Recipient &amp; batch year in Intro
+                    Select one or more batches (2026–2030) — auto-fills Recipient &amp; Intro
                   </FormHelperText>
                 </FormControl>
               </Grid>
@@ -1191,39 +1220,31 @@ const PlacementNotice: React.FC = () => {
                       </Grid>
                       <Grid item xs={12} sm={5}>
                         <TextField
-                          label="Offer Type"
-                          value={role.offer_type}
-                          onChange={(e) => handleRoleChange(index, "offer_type", e.target.value)}
+                          label="Batch (Role-specific, optional)"
+                          value={role.batch}
+                          onChange={(e) => handleRoleChange(index, "batch", e.target.value)}
                           fullWidth
                           size="small"
-                          placeholder="e.g. Regular / Dream"
+                          placeholder="e.g. 2027 / 2028"
                         />
                       </Grid>
                       <Grid item xs={12}>
                         <TextField
-                          label="Job Profile"
-                          value={role.job_profile}
-                          onChange={(e) => handleRoleChange(index, "job_profile", e.target.value)}
-                          fullWidth
-                          size="small"
-                          placeholder="e.g. Full Stack Development / Data Engineering"
-                        />
-                      </Grid>
-                      <Grid item xs={12}>
-                        <TextField
-                          label="Job Description"
-                          value={role.job_description}
-                          onChange={(e) => handleRoleChange(index, "job_description", e.target.value)}
+                          label="Eligibility Criteria (Role-specific, optional)"
+                          value={role.eligibility_criteria}
+                          onChange={(e) =>
+                            handleRoleChange(index, "eligibility_criteria", e.target.value)
+                          }
                           fullWidth
                           multiline
                           rows={2}
                           size="small"
-                          placeholder="Optional summary of the role"
+                          placeholder="Leave blank if same as common eligibility criteria"
                         />
                       </Grid>
                       <Grid item xs={12}>
                         <TextField
-                          label="Roles & Responsibilities"
+                          label="Role & Responsibility"
                           value={role.roles_responsibilities}
                           onChange={(e) =>
                             handleRoleChange(index, "roles_responsibilities", e.target.value)
@@ -1247,42 +1268,6 @@ const PlacementNotice: React.FC = () => {
                           placeholder="Enter one skill per line"
                         />
                       </Grid>
-                      <Grid item xs={12}>
-                        <TextField
-                          label="Eligibility Criteria (Role-specific, optional)"
-                          value={role.eligibility_criteria}
-                          onChange={(e) =>
-                            handleRoleChange(index, "eligibility_criteria", e.target.value)
-                          }
-                          fullWidth
-                          multiline
-                          rows={2}
-                          size="small"
-                          placeholder="Leave blank if same as common eligibility criteria"
-                        />
-                      </Grid>
-                      <Grid item xs={12} sm={6}>
-                        <TextField
-                          label="Job Location (Role-specific)"
-                          value={role.location}
-                          onChange={(e) => handleRoleChange(index, "location", e.target.value)}
-                          fullWidth
-                          size="small"
-                          placeholder="e.g. Mumbai / Pune"
-                        />
-                      </Grid>
-                      <Grid item xs={12} sm={6}>
-                        <TextField
-                          label="Internship Duration"
-                          value={role.internship_duration}
-                          onChange={(e) =>
-                            handleRoleChange(index, "internship_duration", e.target.value)
-                          }
-                          fullWidth
-                          size="small"
-                          placeholder="e.g. 6 Months"
-                        />
-                      </Grid>
                       <Grid item xs={12} sm={6}>
                         <TextField
                           label="Stipend"
@@ -1295,7 +1280,7 @@ const PlacementNotice: React.FC = () => {
                       </Grid>
                       <Grid item xs={12} sm={6}>
                         <TextField
-                          label="Compensation / CTC"
+                          label="Compensation (CTC)"
                           value={role.compensation}
                           onChange={(e) => handleRoleChange(index, "compensation", e.target.value)}
                           fullWidth
@@ -1303,18 +1288,58 @@ const PlacementNotice: React.FC = () => {
                           placeholder="e.g. ₹7.5 LPA"
                         />
                       </Grid>
+                      <Grid item xs={12} sm={6}>
+                        <TextField
+                          label="Duration"
+                          value={role.internship_duration}
+                          onChange={(e) =>
+                            handleRoleChange(index, "internship_duration", e.target.value)
+                          }
+                          fullWidth
+                          size="small"
+                          placeholder="e.g. 6 Months"
+                        />
+                      </Grid>
+                      <Grid item xs={12} sm={6}>
+                        <TextField
+                          label="Mode"
+                          value={role.mode}
+                          onChange={(e) => handleRoleChange(index, "mode", e.target.value)}
+                          fullWidth
+                          size="small"
+                          placeholder="e.g. On site / Hybrid / Remote"
+                        />
+                      </Grid>
+                      <Grid item xs={12} sm={6}>
+                        <TextField
+                          label="Job Profile (optional)"
+                          value={role.job_profile}
+                          onChange={(e) => handleRoleChange(index, "job_profile", e.target.value)}
+                          fullWidth
+                          size="small"
+                          placeholder="e.g. Full Stack Development / Data Engineering"
+                        />
+                      </Grid>
+                      <Grid item xs={12} sm={6}>
+                        <TextField
+                          label="Job Location (Role-specific, optional)"
+                          value={role.location}
+                          onChange={(e) => handleRoleChange(index, "location", e.target.value)}
+                          fullWidth
+                          size="small"
+                          placeholder="e.g. Mumbai / Pune"
+                        />
+                      </Grid>
                       <Grid item xs={12}>
                         <TextField
-                          label="Additional Requirements"
-                          value={role.additional_requirements}
-                          onChange={(e) =>
-                            handleRoleChange(index, "additional_requirements", e.target.value)
-                          }
+                          label="Job Details (optional)"
+                          value={role.job_description}
+                          onChange={(e) => handleRoleChange(index, "job_description", e.target.value)}
                           fullWidth
                           multiline
                           rows={2}
                           size="small"
-                          placeholder="Optional bond, shift, or certification notes"
+                          placeholder="Optional summary or service conditions of the role"
                         />
                       </Grid>
                     </Grid>
@@ -1428,18 +1453,6 @@ const PlacementNotice: React.FC = () => {
                   fullWidth
                   size="small"
                   placeholder="https://www.company.com/"
-                />
-              </Grid>
-              <Grid item xs={12}>
-                <TextField
-                  label="Important Note for Students"
-                  name="Note"
-                  value={formData.Note}
-                  onChange={handleChange}
-                  fullWidth
-                  multiline
-                  rows={2}
-                  size="small"
                 />
               </Grid>
               <Grid item xs={12} sm={6}>
@@ -1572,8 +1585,10 @@ const PlacementNotice: React.FC = () => {
           const snapProgramme: ProgrammeType = isProgrammeType(snapCustom.programme_type)
             ? snapCustom.programme_type
             : "";
-          const snapBatch: PlacementBatch = normalizePlacementBatch(
-            snap.batch || snapCustom.batch
+          const snapBatches = normalizePlacementBatches(
+            Array.isArray(snapCustom.batches) && snapCustom.batches.length > 0
+              ? snapCustom.batches
+              : snap.batch || snapCustom.batch
           );
           const snapIntro = snap.intro || "";
           setProgrammeType(snapProgramme);
@@ -1581,6 +1596,7 @@ const PlacementNotice: React.FC = () => {
           setRoleTableLayout(normalizeRoleTableLayout(snapCustom.role_table_layout));
           setLayoutSpacing(normalizeNoticeSpacing(snapCustom.layout_spacing));
           setIntroIsAuto(isAutoGeneratedPlacementIntro(snapIntro));
+          setSelectedBatches(snapBatches);
 
           setFormData((prev) => ({
             ...prev,
@@ -1589,7 +1605,6 @@ const PlacementNotice: React.FC = () => {
             to: snap.to || prev.to,
             date: snap.date || prev.date,
             intro: snapIntro || prev.intro,
-            batch: snapBatch || prev.batch,
             about: snap.about || prev.about,
             eligibility_criteria: snap.eligibility_criteria || prev.eligibility_criteria,
             roles_responsibilities:
@@ -1599,11 +1614,10 @@ const PlacementNotice: React.FC = () => {
             Walk_in_interview: snap.walk_in_interview || prev.Walk_in_interview,
             Company_registration_Link:
               snap.company_registration_link || prev.Company_registration_Link,
-            Note: snap.note || prev.Note,
             From: snap.from_field || prev.From,
             From_designation: snap.from_designation || prev.From_designation,
             location: snap.location || prev.location,
-            deadline: snap.deadline || prev.deadline,
+            deadline: snapCustom.deadline_text || snap.deadline || prev.deadline,
           }));
           if (Array.isArray(snapCustom.placement_roles)) {
             setPlacementRoles(

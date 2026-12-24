@@ -193,26 +193,36 @@ interface RoleFieldSpec {
 }
 
 const ROLE_FIELD_SPECS: RoleFieldSpec[] = [
+  { key: "batch", label: "Batch", verticalHeader: "Batch", mode: "inline", weight: 10 },
   { key: "eligibility_criteria", label: "Eligibility Criteria", verticalHeader: "Eligibility Criteria", mode: "multiline", weight: 18 },
-  { key: "job_profile", label: "Job Profile", verticalHeader: "Job Profile", mode: "inline", weight: 14 },
-  { key: "job_description", label: "Job Description", verticalHeader: "Job Description", mode: "multiline", weight: 20 },
-  { key: "roles_responsibilities", label: "Roles & Responsibility", verticalHeader: "Roles & Responsibility", mode: "bullets", weight: 26 },
+  { key: "roles_responsibilities", label: "Role & Responsibility", verticalHeader: "Role & Responsibility", mode: "bullets", weight: 26 },
   { key: "skills", label: "Skills Required", verticalHeader: "Skills Required", mode: "bullets", weight: 18 },
   { key: "stipend", label: "Stipend", verticalHeader: "Stipend", mode: "inline", weight: 12 },
   { key: "compensation", label: "Compensation (CTC)", verticalHeader: "Compensation (CTC)", mode: "inline", weight: 13 },
-  { key: "internship_duration", label: "Internship Duration", verticalHeader: "Duration", mode: "inline", weight: 11 },
+  { key: "internship_duration", label: "Duration", verticalHeader: "Duration", mode: "inline", weight: 11 },
+  { key: "mode", label: "Mode", verticalHeader: "Mode", mode: "inline", weight: 12 },
+  { key: "job_profile", label: "Job Profile", verticalHeader: "Job Profile", mode: "inline", weight: 14 },
+  { key: "job_description", label: "Job Details", verticalHeader: "Job Details", mode: "multiline", weight: 20 },
   { key: "location", label: "Location", verticalHeader: "Location", mode: "inline", weight: 12 },
-  { key: "offer_type", label: "Offer / Mode", verticalHeader: "Mode", mode: "inline", weight: 10 },
-  { key: "additional_requirements", label: "Job Conditions / Additional Requirements", verticalHeader: "Additional Requirements", mode: "multiline", weight: 18 },
+  { key: "offer_type", label: "Offer Type", verticalHeader: "Offer Type", mode: "inline", weight: 10 },
+  { key: "additional_requirements", label: "Additional Details", verticalHeader: "Additional Details", mode: "multiline", weight: 14 },
 ];
+
+const hasDisplayRoleFieldValue = (role: PlacementRoleItem, spec: RoleFieldSpec): boolean => {
+  const raw = (role[spec.key] || "").trim();
+  if (!raw) return false;
+  if (spec.key === "offer_type" && raw.toLowerCase() === "regular") return false;
+  if (spec.key === "additional_requirements" && (role.mode || "").trim()) return false;
+  return true;
+};
 
 const getRoleFieldContent = (
   role: PlacementRoleItem,
   spec: RoleFieldSpec,
   compact: boolean
 ) => {
+  if (!hasDisplayRoleFieldValue(role, spec)) return null;
   const raw = (role[spec.key] || "").trim();
-  if (!raw) return null;
   if (spec.mode === "bullets") return renderAlwaysBullets(raw, compact);
   if (spec.mode === "multiline") return renderMultilineText(raw, compact);
   return <span style={{ whiteSpace: "pre-line" }}>{raw}</span>;
@@ -439,7 +449,7 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(
                                 <div className="notice-clause" style={{ marginBottom: 4 }}>
                                   <span className="notice-clause-num">{nextClause()}</span>
                                   <div className="notice-clause-body">
-                                    <span className="notice-label">Job Description:</span>
+                                    <span className="notice-label">Job Details:</span>
                                   </div>
                                 </div>
 
@@ -447,7 +457,7 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(
                                   chunkRolesForHorizontalTable(activePlacementRoles, 3).map(
                                     (roleGroup, groupIdx, allGroups) => {
                                       const visibleSpecs = ROLE_FIELD_SPECS.filter((spec) =>
-                                        roleGroup.some((r) => Boolean((r[spec.key] || "").trim()))
+                                        roleGroup.some((r) => hasDisplayRoleFieldValue(r, spec))
                                       );
                                       const labelWidth = roleGroup.length === 3 ? 22 : roleGroup.length === 2 ? 24 : 26;
                                       const colWidth = (100 - labelWidth) / roleGroup.length;
@@ -490,7 +500,7 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(
                                 {roleTableLayout === "vertical" &&
                                   (() => {
                                     const activeSpecs = ROLE_FIELD_SPECS.filter((spec) =>
-                                      activePlacementRoles.some((r) => Boolean((r[spec.key] || "").trim()))
+                                      activePlacementRoles.some((r) => hasDisplayRoleFieldValue(r, spec))
                                     );
                                     const specGroups = chunkColumns(activeSpecs, 5);
                                     const effectiveGroups = specGroups.length > 0 ? specGroups : [[]];

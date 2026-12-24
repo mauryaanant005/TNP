@@ -350,27 +350,28 @@ class TestInternshipOfficerFixes:
         draft1_id = res1.json()["notice"]["id"]
         assert res1.json()["notice"]["sr_no"] == "TCET/T&P/INT 1 of 2031"
 
-        # Blank stipend and "Not Specified" are accepted (optional field)
-        blank_stipend = {
-            **payload_1,
-            "table_data": [{"type": "Internship", "salary": "", "position": "Junior Site Engineer"}],
-            "custom_data": {
-                **payload_1["custom_data"],
-                "roles_data": [{**payload_1["custom_data"]["roles_data"][0], "stipend": "Not Specified"}],
-            },
-        }
-        assert client.post(reverse("placement-notice-drafts"), blank_stipend, format="json").status_code == status.HTTP_201_CREATED
+        # Blank stipend, "Not Specified", and "Unpaid" are accepted
+        for idx_s, valid_stipend in enumerate(("", "Not Specified", "Unpaid")):
+            ok_stip = {
+                **payload_1,
+                "table_data": [{"type": "Internship", "salary": "Unpaid" if valid_stipend == "Unpaid" else "", "position": "Junior Site Engineer"}],
+                "custom_data": {
+                    **payload_1["custom_data"],
+                    "roles_data": [{**payload_1["custom_data"]["roles_data"][0], "stipend": valid_stipend}],
+                },
+            }
+            assert client.post(reverse("placement-notice-drafts"), ok_stip, format="json").status_code == status.HTTP_201_CREATED
 
-        # Alphabetic ("Unpaid") and negative stipends are rejected
-        for invalid_stipend in ("Unpaid", "abc", "-500"):
+        # Invalid alphabetic garbage and negative stipends are still rejected
+        for invalid_stipend in ("abc", "-500"):
             bad_stip = {
                 **payload_1,
                 "table_data": [{"type": "Internship", "salary": invalid_stipend, "position": "Junior Site Engineer"}],
             }
             assert client.post(reverse("placement-notice-drafts"), bad_stip, format="json").status_code == status.HTTP_400_BAD_REQUEST
 
-        # Next new notice in 2031 increments to 3 (after res1 and blank_stipend); 2032 resets to 1
-        assert generate_next_serial_number("Internship", target_date=date(2031, 2, 1)) == "TCET/T&P/INT 3 of 2031"
+        # Next new notice in 2031 increments to 5 (after res1 and 3 valid stipend drafts); 2032 resets to 1
+        assert generate_next_serial_number("Internship", target_date=date(2031, 2, 1)) == "TCET/T&P/INT 5 of 2031"
         assert generate_next_serial_number("Internship", target_date=date(2032, 1, 1)) == "TCET/T&P/INT 1 of 2032"
 
         # Updating existing draft preserves its serial number

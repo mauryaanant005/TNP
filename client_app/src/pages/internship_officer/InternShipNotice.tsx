@@ -93,7 +93,7 @@ const toFullRegistrationUrl = (rawLink?: string): string => {
 const isValidStipendValue = (val?: string): boolean => {
   const trimmed = (val || "").trim();
   if (!trimmed) return true;
-  if (trimmed.toLowerCase() === "not specified") return true;
+  if (trimmed.toLowerCase() === "not specified" || trimmed.toLowerCase() === "unpaid") return true;
   return /^\d+(?:\.\d{1,2})?$/.test(trimmed);
 };
 
@@ -129,6 +129,7 @@ const normalizeBranchSelection = (selected: string[], previous: string[]): strin
 const extractStipendString = (val?: string): string => {
   if (!val) return "";
   const trimmed = val.trim();
+  if (trimmed.toLowerCase() === "unpaid") return "Unpaid";
   if (/^\d+(?:\.\d{1,2})?$/.test(trimmed)) return trimmed;
   if (trimmed.toUpperCase().includes("LPA") || trimmed.toUpperCase().includes("NOT SPECIFIED")) {
     return "";
@@ -139,11 +140,11 @@ const extractStipendString = (val?: string): string => {
 
 const parseBatches = (raw?: string | string[]): string[] => {
   const tokens = Array.isArray(raw)
-    ? raw.map((b) => String(b || "").trim())
+    ? raw.flatMap((b) => String(b || "").split(/[,/|]+|\s+/))
     : String(raw || "")
-        .split(",")
+        .split(/[,/|]+|\s+/)
         .map((b) => b.trim());
-  const validSet = new Set(tokens.filter((b) => BATCH_OPTIONS.includes(b)));
+  const validSet = new Set(tokens.map((t) => t.trim()).filter((b) => BATCH_OPTIONS.includes(b)));
   return BATCH_OPTIONS.filter((b) => validSet.has(b));
 };
 
@@ -1144,7 +1145,7 @@ const InternshipNotice: React.FC = () => {
                               if (val.trim() && !isValidStipendValue(val)) {
                                 nextRoles[index] = {
                                   ...(nextRoles[index] || {}),
-                                  stipend: "Enter a non-negative numeric amount only (leave blank for Not Specified).",
+                                  stipend: "Enter numeric amount, type Unpaid, or leave blank for Not Specified.",
                                 };
                               } else if (nextRoles[index]?.stipend) {
                                 nextRoles[index] = { ...nextRoles[index], stipend: undefined };
@@ -1152,12 +1153,26 @@ const InternshipNotice: React.FC = () => {
                               return { ...prev, roles: nextRoles };
                             });
                           }}
-                          inputProps={{ inputMode: "decimal", min: 0 }}
                           fullWidth
                           size="small"
                           error={Boolean(rErr.stipend)}
-                          helperText={rErr.stipend || "Numeric only (blank displays Not Specified)"}
-                          placeholder="e.g. 20000"
+                          helperText={rErr.stipend || "Amount, Unpaid, or blank (Not Specified)"}
+                          placeholder="e.g. 20000 or Unpaid"
+                          InputProps={{
+                            endAdornment: (
+                              <Chip
+                                label="Unpaid"
+                                size="small"
+                                clickable
+                                onClick={() => {
+                                  handleRoleChange(index, "stipend", "Unpaid");
+                                }}
+                                variant={role.stipend.trim().toLowerCase() === "unpaid" ? "filled" : "outlined"}
+                                color={role.stipend.trim().toLowerCase() === "unpaid" ? "primary" : "default"}
+                                sx={{ height: 22, fontSize: "11px" }}
+                              />
+                            ),
+                          }}
                         />
                       </Grid>
                       <Grid item xs={7} sm={4}>
