@@ -50,7 +50,7 @@ def generate_next_serial_number(
 ) -> str:
     """Generate the next unique institutional Notice serial number safely.
     
-    Placement Format:  TCET/T&P/OFF/{YEAR}/PL-{SEQ:03d}
+    Placement Format:  TCET/T&P/PMT/{YEAR}/PL-{SEQ:03d}
     Internship Format: TCET/T&P/INT {SEQ} of {YEAR}
     Training Format:   TCET/T&P/TRG/{YEAR}/TRG-{SEQ:03d}
     """
@@ -102,18 +102,19 @@ def generate_next_serial_number(
         prefix = f"TCET/T&P/{dept_code}/{year}/{type_code}-"
         pattern = re.compile(rf"^TCET/T&P/{dept_code}/{year}/(?:TRG)-(\d+)$")
     else:
-        dept_code = "OFF"
+        dept_code = "PMT"
         type_code = "PL"
         query_type = "Placement"
         prefix = f"TCET/T&P/{dept_code}/{year}/{type_code}-"
         pattern = re.compile(rf"^TCET/T&P/{dept_code}/{year}/PL-(\d+)$")
 
-    existing_notices = list(
-        Notice.objects.filter(
-            notice_type=query_type,
-            sr_no__startswith=f"TCET/T&P/{dept_code}/{year}/"
-        ).values_list("sr_no", flat=True)
+    existing_qs = Notice.objects.filter(
+        notice_type=query_type,
+        sr_no__startswith=f"TCET/T&P/{dept_code}/{year}/",
     )
+    if lock:
+        existing_qs = existing_qs.select_for_update()
+    existing_notices = list(existing_qs.values_list("sr_no", flat=True))
 
     if is_training:
         legacy_pattern = re.compile(rf"TCET/T&P/\s*TRG\s+(\d+)\s+of\s+{year}", re.IGNORECASE)
@@ -951,6 +952,21 @@ def save_notice_draft(user, draft_id: Optional[int], data: Dict[str, Any], ip_ad
         if notice.notice_type == "Internship":
             if created or not notice.sr_no:
                 notice.sr_no = generate_next_serial_number("Internship", target_date=target_dt, lock=True)
+        elif notice.notice_type == "Placement":
+            if created or not notice.sr_no:
+                if req_sr and not Notice.objects.select_for_update().filter(
+                    notice_type="Placement",
+                    sr_no=req_sr,
+                ).exists():
+                    notice.sr_no = req_sr
+                else:
+                    notice.sr_no = generate_next_serial_number("Placement", target_date=target_dt, lock=True)
+            elif req_sr and req_sr != notice.sr_no:
+                if not Notice.objects.select_for_update().filter(
+                    notice_type="Placement",
+                    sr_no=req_sr,
+                ).exclude(pk=notice.pk).exists():
+                    notice.sr_no = req_sr
         elif req_sr:
             notice.sr_no = req_sr
         elif not notice.sr_no:
