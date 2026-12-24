@@ -3,6 +3,65 @@ import type { NoticeTableRow } from "@/pages/placement_officer/components/notice
 export type ProgrammeType = "" | "PLI" | "AEDP" | "Both";
 export type PlacementBatch = "" | "2026" | "2027" | "2028" | "2029" | "2030";
 export type RoleTableLayout = "horizontal" | "vertical";
+export type NoticeSpacingPreset = "compact" | "standard" | "relaxed" | "custom";
+
+export interface NoticeLayoutSpacing {
+  preset: NoticeSpacingPreset;
+  fieldGapPx: number;
+  lineHeight: number;
+  signatureGapLines: number;
+}
+
+export const NOTICE_SPACING_PRESETS: Record<
+  Exclude<NoticeSpacingPreset, "custom">,
+  Omit<NoticeLayoutSpacing, "preset">
+> = {
+  compact: { fieldGapPx: 4, lineHeight: 1.28, signatureGapLines: 1 },
+  standard: { fieldGapPx: 7, lineHeight: 1.42, signatureGapLines: 2 },
+  relaxed: { fieldGapPx: 12, lineHeight: 1.58, signatureGapLines: 3 },
+};
+
+export const DEFAULT_NOTICE_SPACING: NoticeLayoutSpacing = {
+  preset: "standard",
+  ...NOTICE_SPACING_PRESETS.standard,
+};
+
+const clamp = (val: number, min: number, max: number) => Math.min(max, Math.max(min, val));
+
+export const normalizeNoticeSpacing = (raw: unknown): NoticeLayoutSpacing => {
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_NOTICE_SPACING };
+  const obj = raw as Partial<NoticeLayoutSpacing>;
+  const preset: NoticeSpacingPreset =
+    obj.preset === "compact" || obj.preset === "standard" || obj.preset === "relaxed"
+      ? obj.preset
+      : "custom";
+  const base =
+    preset !== "custom" ? NOTICE_SPACING_PRESETS[preset] : NOTICE_SPACING_PRESETS.standard;
+  return {
+    preset,
+    fieldGapPx: clamp(
+      typeof obj.fieldGapPx === "number" && !Number.isNaN(obj.fieldGapPx)
+        ? obj.fieldGapPx
+        : base.fieldGapPx,
+      2,
+      24
+    ),
+    lineHeight: clamp(
+      typeof obj.lineHeight === "number" && !Number.isNaN(obj.lineHeight)
+        ? Number(obj.lineHeight.toFixed(2))
+        : base.lineHeight,
+      1.15,
+      1.9
+    ),
+    signatureGapLines: clamp(
+      typeof obj.signatureGapLines === "number" && !Number.isNaN(obj.signatureGapLines)
+        ? Math.round(obj.signatureGapLines)
+        : base.signatureGapLines,
+      0,
+      12
+    ),
+  };
+};
 
 export const PROGRAMME_TYPE_OPTIONS: Array<{ value: Exclude<ProgrammeType, "">; label: string }> = [
   { value: "PLI", label: "PLI" },

@@ -5,10 +5,12 @@ import noticeHeader from "@/assets/tcet header.png";
 import noticeFooter from "@/assets/tcet footer.png";
 import tcetLogo from "@/assets/img/logo.png";
 import {
+  NoticeLayoutSpacing,
   PlacementRoleItem,
   RoleTableLayout,
   chunkRolesForHorizontalTable,
   isPlacementRoleActive,
+  normalizeNoticeSpacing,
   splitBulletLines,
 } from "../../staff/components/placement/placementNoticeRoles";
 
@@ -42,6 +44,7 @@ export interface NoticeData {
   deadline?: string;
   placementRoles?: PlacementRoleItem[];
   roleTableLayout?: RoleTableLayout;
+  layoutSpacing?: NoticeLayoutSpacing;
 }
 
 interface NoticeProps {
@@ -190,17 +193,17 @@ interface RoleFieldSpec {
 }
 
 const ROLE_FIELD_SPECS: RoleFieldSpec[] = [
-  { key: "offer_type", label: "Offer Type", verticalHeader: "Offer Type", mode: "inline", weight: 10 },
+  { key: "eligibility_criteria", label: "Eligibility Criteria", verticalHeader: "Eligibility Criteria", mode: "multiline", weight: 18 },
   { key: "job_profile", label: "Job Profile", verticalHeader: "Job Profile", mode: "inline", weight: 14 },
   { key: "job_description", label: "Job Description", verticalHeader: "Job Description", mode: "multiline", weight: 20 },
-  { key: "roles_responsibilities", label: "Roles & Responsibilities", verticalHeader: "Roles & Responsibilities", mode: "bullets", weight: 26 },
-  { key: "skills", label: "Skills Required", verticalHeader: "Skills", mode: "bullets", weight: 18 },
-  { key: "eligibility_criteria", label: "Eligibility Criteria", verticalHeader: "Eligibility Criteria", mode: "multiline", weight: 18 },
-  { key: "location", label: "Job Location", verticalHeader: "Location", mode: "inline", weight: 12 },
-  { key: "internship_duration", label: "Internship Duration", verticalHeader: "Duration", mode: "inline", weight: 11 },
+  { key: "roles_responsibilities", label: "Roles & Responsibility", verticalHeader: "Roles & Responsibility", mode: "bullets", weight: 26 },
+  { key: "skills", label: "Skills Required", verticalHeader: "Skills Required", mode: "bullets", weight: 18 },
   { key: "stipend", label: "Stipend", verticalHeader: "Stipend", mode: "inline", weight: 12 },
-  { key: "compensation", label: "Compensation", verticalHeader: "Compensation", mode: "inline", weight: 13 },
-  { key: "additional_requirements", label: "Additional Requirements", verticalHeader: "Additional Requirements", mode: "multiline", weight: 18 },
+  { key: "compensation", label: "Compensation (CTC)", verticalHeader: "Compensation (CTC)", mode: "inline", weight: 13 },
+  { key: "internship_duration", label: "Internship Duration", verticalHeader: "Duration", mode: "inline", weight: 11 },
+  { key: "location", label: "Location", verticalHeader: "Location", mode: "inline", weight: 12 },
+  { key: "offer_type", label: "Offer / Mode", verticalHeader: "Mode", mode: "inline", weight: 10 },
+  { key: "additional_requirements", label: "Job Conditions / Additional Requirements", verticalHeader: "Additional Requirements", mode: "multiline", weight: 18 },
 ];
 
 const getRoleFieldContent = (
@@ -274,11 +277,33 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(
 
     const formattedDate = formatNoticeDate(formData.date);
     const { containerRef, previewZoom } = useA4PreviewZoom();
+    const spacing = normalizeNoticeSpacing(formData.layoutSpacing);
+    const noticeStyleVars = {
+      "--notice-field-gap": `${spacing.fieldGapPx}px`,
+      "--notice-line-height": `${spacing.lineHeight}`,
+    } as React.CSSProperties;
+
+    // Sequential clause numbering matching official TCET DOCX notices (1., 2., 3., ...)
+    let clauseNum = 0;
+    const nextClause = () => {
+      clauseNum += 1;
+      return `${clauseNum}.`;
+    };
+
+    const anyRoleHasLocation = activePlacementRoles.some((r) => Boolean(r.location.trim()));
+    const anyRoleHasEligibility = activePlacementRoles.some((r) => Boolean(r.eligibility_criteria.trim()));
+    const showTopEligibility =
+      Boolean(formData.eligibility_criteria && formData.eligibility_criteria.trim()) &&
+      !(useDynamicRoles && activePlacementRoles.length >= 2 && anyRoleHasEligibility);
+
+    const collegeRegLink = (formData.College_registration_Link || "").trim();
+    const companyWebLink = (formData.Company_registration_Link || "").trim();
+    const isPlacementDocxMode = isPlacement && useDynamicRoles;
 
     return (
       <div className="notice-document-wrapper" ref={containerRef}>
         <div className="notice-zoom-stage" style={{ zoom: previewZoom }}>
-          <div className="main-notice" ref={ref}>
+          <div className="main-notice main-notice--flow-end" ref={ref} style={noticeStyleVars}>
             {/* Faint centred TCET logo watermark */}
             <img src={tcetLogo} alt="" aria-hidden="true" className="notice-watermark" />
 
@@ -338,341 +363,498 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(
                         {/* 5. Subject (Both label and content underlined) */}
                         <p className="notice-row subject-row">
                           <u className="subject-underline">
-                            <span className="notice-label">Subject:</span>{" "}
+                            <span className="notice-label">Sub:</span>{" "}
                             <span className="subject-text">{formData.subject}</span>
                           </u>
                         </p>
 
-                        {/* 6. Introduction */}
-                        {formData.intro && (
-                          <p className="notice-row">
-                            <span className="notice-label">Intro:</span>
-                            <span>{formData.intro}</span>
-                          </p>
-                        )}
-
-                        {/* 7. Eligibility Criteria */}
-                        {formData.eligibility_criteria && (
-                          <p className="notice-row">
-                            <span className="notice-label">Eligibility Criteria:</span>
-                            <div>{renderBulletList(formData.eligibility_criteria)}</div>
-                          </p>
-                        )}
-
-                        {/* 8. About Company */}
-                        {formData.about && formData.about.trim() && (
-                          <p className="notice-row">
-                            <span className="notice-label">About Company:</span>
-                            <span>{formData.about}</span>
-                          </p>
-                        )}
-
-                        {/* 9. Location */}
-                        {formData.location && (
-                          <p className="notice-row">
-                            <span className="notice-label">Location:</span>
-                            <span>{formData.location}</span>
-                          </p>
-                        )}
-
-                        {/* 10. Placement Details — Dynamic Role-Based Layout or Legacy Table */}
-                        {useDynamicRoles ? (
+                        {isPlacementDocxMode ? (
                           <>
-                            {activePlacementRoles.length === 1 && (
-                              <div className="notice-single-role">
-                                {activePlacementRoles[0].designation.trim() && (
-                                  <p className="notice-row notice-single-role-item">
-                                    <span className="notice-label">Designation:</span>
-                                    <span>{activePlacementRoles[0].designation.trim()}</span>
-                                  </p>
-                                )}
-                                {ROLE_FIELD_SPECS.map((spec) => {
-                                  const content = getRoleFieldContent(
-                                    activePlacementRoles[0],
-                                    spec,
-                                    false
-                                  );
-                                  if (!content) return null;
-                                  const isBlock =
-                                    spec.mode === "bullets" ||
-                                    (spec.mode === "multiline" &&
-                                      splitBulletLines(activePlacementRoles[0][spec.key]).length > 1);
-                                  if (isBlock) {
-                                    return (
-                                      <div key={spec.key} className="notice-row notice-single-role-item">
-                                        <span className="notice-label">{spec.label}:</span>
-                                        <div>{content}</div>
-                                      </div>
-                                    );
-                                  }
-                                  return (
-                                    <p key={spec.key} className="notice-row notice-single-role-item">
-                                      <span className="notice-label">{spec.label}:</span>
-                                      {content}
-                                    </p>
-                                  );
-                                })}
+                            {/* Clause 1: Introduction (no "Intro:" label — exact TCET DOCX format) */}
+                            {formData.intro && formData.intro.trim() && (
+                              <div className="notice-clause">
+                                <span className="notice-clause-num">{nextClause()}</span>
+                                <div className="notice-clause-body">{formData.intro}</div>
                               </div>
                             )}
 
-                            {activePlacementRoles.length >= 2 && roleTableLayout === "horizontal" && (
-                              <div className="notice-role-table-wrapper">
-                                <div className="notice-row" style={{ marginBottom: 6 }}>
-                                  <span className="notice-label">Role Details:</span>
+                            {/* Clause 2: Shared Eligibility Criteria (omitted if shown per role in multi-role table) */}
+                            {showTopEligibility && (
+                              <div className="notice-clause">
+                                <span className="notice-clause-num">{nextClause()}</span>
+                                <div className="notice-clause-body">
+                                  <span className="notice-label">Eligibility Criteria:</span>
+                                  {renderBulletList(formData.eligibility_criteria)}
                                 </div>
-                                {chunkRolesForHorizontalTable(activePlacementRoles, 3).map(
-                                  (roleGroup, groupIdx, allGroups) => {
-                                    const visibleSpecs = ROLE_FIELD_SPECS.filter((spec) =>
-                                      roleGroup.some((r) => Boolean((r[spec.key] || "").trim()))
-                                    );
-                                    const labelWidth = roleGroup.length === 3 ? 22 : roleGroup.length === 2 ? 24 : 26;
-                                    const colWidth = (100 - labelWidth) / roleGroup.length;
+                              </div>
+                            )}
+
+                            {/* Single role (1 active role) -> NON-TABULAR numbered clauses (KIME / LDS / EisnerAmper format) */}
+                            {activePlacementRoles.length === 1 && (() => {
+                              const role = activePlacementRoles[0];
+                              const singleSpecs = ROLE_FIELD_SPECS.filter((s) => s.key !== "eligibility_criteria" || !showTopEligibility);
+                              return (
+                                <div className="notice-single-role">
+                                  {role.designation.trim() && (
+                                    <div className="notice-clause notice-single-role-item">
+                                      <span className="notice-clause-num">{nextClause()}</span>
+                                      <div className="notice-clause-body">
+                                        <span className="notice-label">Designation:</span>
+                                        <span>{role.designation.trim()}</span>
+                                      </div>
+                                    </div>
+                                  )}
+                                  {singleSpecs.map((spec) => {
+                                    // Hide default "Regular" offer_type on single-role prose unless user actually customized it
+                                    if (
+                                      spec.key === "offer_type" &&
+                                      (!role.offer_type.trim() || role.offer_type.trim().toLowerCase() === "regular")
+                                    ) {
+                                      return null;
+                                    }
+                                    const content = getRoleFieldContent(role, spec, false);
+                                    if (!content) return null;
                                     return (
-                                      <div key={groupIdx} className="notice-role-table-group">
-                                        {allGroups.length > 1 && (
-                                          <div className="notice-role-group-label">
-                                            Roles Group {groupIdx + 1} of {allGroups.length}
-                                          </div>
-                                        )}
-                                        <table className="notice-role-table notice-role-table--horizontal">
-                                          <thead>
-                                            <tr>
-                                              <th style={{ width: `${labelWidth}%` }}>Particulars</th>
-                                              {roleGroup.map((role, rIdx) => (
-                                                <th key={role.id || rIdx} style={{ width: `${colWidth}%` }}>
-                                                  {role.designation.trim() || `Role ${rIdx + 1}`}
-                                                </th>
-                                              ))}
-                                            </tr>
-                                          </thead>
-                                          <tbody>
-                                            {visibleSpecs.map((spec) => (
-                                              <tr key={spec.key}>
-                                                <td className="notice-role-particular-cell">
-                                                  {spec.label}
-                                                </td>
+                                      <div key={spec.key} className="notice-clause notice-single-role-item">
+                                        <span className="notice-clause-num">{nextClause()}</span>
+                                        <div className="notice-clause-body">
+                                          <span className="notice-label">{spec.label}:</span>
+                                          {spec.mode === "bullets" ||
+                                          (spec.mode === "multiline" && splitBulletLines(role[spec.key]).length > 1) ? (
+                                            <div>{content}</div>
+                                          ) : (
+                                            content
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              );
+                            })()}
+
+                            {/* Multiple roles (2+ active roles) -> TABULAR format (PracVerse horizontal OR ARCON/Jerai vertical) */}
+                            {activePlacementRoles.length >= 2 && (
+                              <div className="notice-role-table-wrapper">
+                                <div className="notice-clause" style={{ marginBottom: 4 }}>
+                                  <span className="notice-clause-num">{nextClause()}</span>
+                                  <div className="notice-clause-body">
+                                    <span className="notice-label">Job Description:</span>
+                                  </div>
+                                </div>
+
+                                {roleTableLayout === "horizontal" &&
+                                  chunkRolesForHorizontalTable(activePlacementRoles, 3).map(
+                                    (roleGroup, groupIdx, allGroups) => {
+                                      const visibleSpecs = ROLE_FIELD_SPECS.filter((spec) =>
+                                        roleGroup.some((r) => Boolean((r[spec.key] || "").trim()))
+                                      );
+                                      const labelWidth = roleGroup.length === 3 ? 22 : roleGroup.length === 2 ? 24 : 26;
+                                      const colWidth = (100 - labelWidth) / roleGroup.length;
+                                      return (
+                                        <div key={groupIdx} className="notice-role-table-group">
+                                          {allGroups.length > 1 && (
+                                            <div className="notice-role-group-label">
+                                              Roles Group {groupIdx + 1} of {allGroups.length}
+                                            </div>
+                                          )}
+                                          <table className="notice-role-table notice-role-table--horizontal">
+                                            <thead>
+                                              <tr>
+                                                <th style={{ width: `${labelWidth}%` }}>Designations</th>
                                                 {roleGroup.map((role, rIdx) => (
-                                                  <td key={role.id || rIdx}>
-                                                    {getRoleFieldContent(role, spec, true) || "—"}
-                                                  </td>
+                                                  <th key={role.id || rIdx} style={{ width: `${colWidth}%` }}>
+                                                    {role.designation.trim() || `Role ${rIdx + 1}`}
+                                                  </th>
                                                 ))}
                                               </tr>
-                                            ))}
-                                          </tbody>
-                                        </table>
-                                      </div>
+                                            </thead>
+                                            <tbody>
+                                              {visibleSpecs.map((spec) => (
+                                                <tr key={spec.key}>
+                                                  <td className="notice-role-particular-cell">{spec.label}</td>
+                                                  {roleGroup.map((role, rIdx) => (
+                                                    <td key={role.id || rIdx}>
+                                                      {getRoleFieldContent(role, spec, true) || "—"}
+                                                    </td>
+                                                  ))}
+                                                </tr>
+                                              ))}
+                                            </tbody>
+                                          </table>
+                                        </div>
+                                      );
+                                    }
+                                  )}
+
+                                {roleTableLayout === "vertical" &&
+                                  (() => {
+                                    const activeSpecs = ROLE_FIELD_SPECS.filter((spec) =>
+                                      activePlacementRoles.some((r) => Boolean((r[spec.key] || "").trim()))
                                     );
-                                  }
-                                )}
+                                    const specGroups = chunkColumns(activeSpecs, 5);
+                                    const effectiveGroups = specGroups.length > 0 ? specGroups : [[]];
+                                    return effectiveGroups.map((specGroup, groupIdx) => {
+                                      const desigWeight = 16;
+                                      const totalWeight =
+                                        desigWeight + specGroup.reduce((acc, s) => acc + s.weight, 0);
+                                      const isDense = specGroup.length >= 5;
+                                      return (
+                                        <div key={groupIdx} className="notice-role-table-group">
+                                          {effectiveGroups.length > 1 && (
+                                            <div className="notice-role-group-label">
+                                              Role Details — Part {groupIdx + 1} of {effectiveGroups.length}
+                                            </div>
+                                          )}
+                                          <table
+                                            className={`notice-role-table notice-role-table--vertical${
+                                              isDense ? " notice-role-table--dense" : ""
+                                            }`}
+                                          >
+                                            <thead>
+                                              <tr>
+                                                <th style={{ width: `${(desigWeight / totalWeight) * 100}%` }}>
+                                                  Designation
+                                                </th>
+                                                {specGroup.map((spec) => (
+                                                  <th
+                                                    key={spec.key}
+                                                    style={{ width: `${(spec.weight / totalWeight) * 100}%` }}
+                                                  >
+                                                    {spec.verticalHeader}
+                                                  </th>
+                                                ))}
+                                              </tr>
+                                            </thead>
+                                            <tbody>
+                                              {activePlacementRoles.map((role, rIdx) => (
+                                                <tr key={role.id || rIdx}>
+                                                  <td className="notice-role-designation-cell">
+                                                    {role.designation.trim() || `Role ${rIdx + 1}`}
+                                                  </td>
+                                                  {specGroup.map((spec) => (
+                                                    <td key={spec.key}>
+                                                      {getRoleFieldContent(role, spec, true) || "—"}
+                                                    </td>
+                                                  ))}
+                                                </tr>
+                                              ))}
+                                            </tbody>
+                                          </table>
+                                        </div>
+                                      );
+                                    });
+                                  })()}
                               </div>
                             )}
 
-                            {activePlacementRoles.length >= 2 && roleTableLayout === "vertical" && (
-                              <div className="notice-role-table-wrapper">
-                                <div className="notice-row" style={{ marginBottom: 6 }}>
-                                  <span className="notice-label">Role Details:</span>
+                            {/* Common Skills (only if not entered per role) */}
+                            {!anyRoleHasSkills && formData.skill_required && formData.skill_required.trim() && (
+                              <div className="notice-clause">
+                                <span className="notice-clause-num">{nextClause()}</span>
+                                <div className="notice-clause-body">
+                                  <span className="notice-label">Skills Required:</span>
+                                  <div>{renderBulletList(formData.skill_required)}</div>
                                 </div>
-                                {(() => {
-                                  const activeSpecs = ROLE_FIELD_SPECS.filter((spec) =>
-                                    activePlacementRoles.some((r) => Boolean((r[spec.key] || "").trim()))
-                                  );
-                                  const specGroups = chunkColumns(activeSpecs, 5);
-                                  const effectiveGroups = specGroups.length > 0 ? specGroups : [[]];
-                                  return effectiveGroups.map((specGroup, groupIdx) => {
-                                    const desigWeight = 16;
-                                    const totalWeight =
-                                      desigWeight +
-                                      specGroup.reduce((acc, s) => acc + s.weight, 0);
-                                    const isDense = specGroup.length >= 5;
-                                    return (
-                                      <div key={groupIdx} className="notice-role-table-group">
-                                        {effectiveGroups.length > 1 && (
-                                          <div className="notice-role-group-label">
-                                            Role Details — Part {groupIdx + 1} of {effectiveGroups.length}
-                                          </div>
-                                        )}
-                                        <table
-                                          className={`notice-role-table notice-role-table--vertical${
-                                            isDense ? " notice-role-table--dense" : ""
-                                          }`}
-                                        >
-                                          <thead>
-                                            <tr>
-                                              <th style={{ width: `${(desigWeight / totalWeight) * 100}%` }}>
-                                                Designation
-                                              </th>
-                                              {specGroup.map((spec) => (
-                                                <th
-                                                  key={spec.key}
-                                                  style={{ width: `${(spec.weight / totalWeight) * 100}%` }}
-                                                >
-                                                  {spec.verticalHeader}
-                                                </th>
-                                              ))}
-                                            </tr>
-                                          </thead>
-                                          <tbody>
-                                            {activePlacementRoles.map((role, rIdx) => (
-                                              <tr key={role.id || rIdx}>
-                                                <td className="notice-role-designation-cell">
-                                                  {role.designation.trim() || `Role ${rIdx + 1}`}
-                                                </td>
-                                                {specGroup.map((spec) => (
-                                                  <td key={spec.key}>
-                                                    {getRoleFieldContent(role, spec, true) || "—"}
-                                                  </td>
-                                                ))}
-                                              </tr>
-                                            ))}
-                                          </tbody>
-                                        </table>
-                                      </div>
-                                    );
-                                  });
-                                })()}
                               </div>
                             )}
+
+                            {/* Common Roles & Responsibilities (only if not entered per role) */}
+                            {!anyRoleHasResp && rolesBullets.length > 0 && (
+                              <div className="notice-clause roles-responsibilities-row">
+                                <span className="notice-clause-num">{nextClause()}</span>
+                                <div className="notice-clause-body">
+                                  <span className="notice-label">Roles &amp; Responsibility:</span>
+                                  <ul className="notice-bullet-list">
+                                    {rolesBullets.map((bullet, idx) => (
+                                      <li key={idx} className="notice-bullet-item">{bullet}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Shared Location (only if not already listed inside role(s)) */}
+                            {!anyRoleHasLocation && formData.location && formData.location.trim() && (
+                              <div className="notice-clause">
+                                <span className="notice-clause-num">{nextClause()}</span>
+                                <div className="notice-clause-body">
+                                  <span className="notice-label">Location:</span>
+                                  <span>{formData.location}</span>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Selection Process */}
+                            {formData.Walk_in_interview && formData.Walk_in_interview.trim() && (
+                              <div className="notice-clause">
+                                <span className="notice-clause-num">{nextClause()}</span>
+                                <div className="notice-clause-body">
+                                  <span className="notice-label">Selection Process:</span>
+                                  <div>{renderBulletList(formData.Walk_in_interview)}</div>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* About Company (if provided) */}
+                            {formData.about && formData.about.trim() && (
+                              <div className="notice-clause">
+                                <span className="notice-clause-num">{nextClause()}</span>
+                                <div className="notice-clause-body">
+                                  <span className="notice-label">About Company:</span>
+                                  <span>{formData.about}</span>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Registration Deadline + Link directly beneath (exact DOCX format) */}
+                            {(formData.deadline?.trim() || collegeRegLink) && (
+                              <div className="notice-clause">
+                                <span className="notice-clause-num">{nextClause()}</span>
+                                <div className="notice-clause-body">
+                                  <div>
+                                    {formData.deadline?.trim()
+                                      ? formatDeadlineSentence(formData.deadline)
+                                      : "All the eligible and interested students are required to register their names online."}
+                                  </div>
+                                  {collegeRegLink && (
+                                    <div style={{ marginTop: 4, fontWeight: 700 }}>
+                                      Link for College Registration:{" "}
+                                      <a
+                                        href={collegeRegLink}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="notice-link"
+                                        style={{ fontWeight: 600 }}
+                                      >
+                                        {collegeRegLink}
+                                      </a>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Company website advice clause (exact DOCX format) */}
+                            {companyWebLink && (
+                              <div className="notice-clause">
+                                <span className="notice-clause-num">{nextClause()}</span>
+                                <div className="notice-clause-body">
+                                  Students are advised to see the website{" "}
+                                  <a
+                                    href={companyWebLink}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="notice-link"
+                                  >
+                                    {companyWebLink}
+                                  </a>{" "}
+                                  before registering their names for the campus drive.
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Standard closing clause + Note + Signature + Copy To kept TOGETHER so Sd/- never lands alone */}
+                            <div className="notice-closing-atomic">
+                              <div className="notice-clause">
+                                <span className="notice-clause-num">{nextClause()}</span>
+                                <div className="notice-clause-body">
+                                  All the registered students will receive mails from company or T&amp;P Cell regarding the process.
+                                </div>
+                              </div>
+
+                              {formData.Note && formData.Note.trim() && (
+                                <p className="notice-row note-row">
+                                  <span className="notice-label">Note:</span>
+                                  <span style={{ whiteSpace: "pre-line" }}>{formData.Note}</span>
+                                </p>
+                              )}
+
+                              {spacing.signatureGapLines > 0 && (
+                                <div
+                                  className="notice-word-spacer"
+                                  style={{ height: `${spacing.signatureGapLines * 14}px` }}
+                                  aria-hidden="true"
+                                />
+                              )}
+
+                              <div className="notice-bottom-section notice-footer-container">
+                                <div className="signature-row-wrapper">
+                                  <div className="fromto-signature-block signature-section">
+                                    <p className="sig-sd">Sd/-</p>
+                                    <p className="sig-name">
+                                      {formData.From ? `(${formData.From.replace(/^\(|\)$/g, "")})` : "(Dr. Zahir Aalam)"}
+                                    </p>
+                                    <p className="sig-designation">
+                                      {formData.From_designation || "Dean (TP&IL)"}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="notice-copyto-block copy-to-section">
+                                  <div className="copyto-header">Copy to:</div>
+                                  <div className="copyto-grid">
+                                    <div className="copyto-col-items">
+                                      <ul className="copyto-list">
+                                        <li>Principal</li>
+                                        <li>Vice Principal</li>
+                                        <li>All Deans</li>
+                                        <li>All HODs</li>
+                                        <li>Website</li>
+                                        <li>Notice Board of TCET</li>
+                                      </ul>
+                                    </div>
+                                    <div className="copyto-col-annotations">
+                                      <div className="annotation-tier tier-top">
+                                        <span className="brace-symbol">&#125;</span>
+                                        <span className="annotation-label">For kind information please</span>
+                                      </div>
+                                      <div className="annotation-tier tier-bottom">
+                                        <span className="brace-symbol-large">&#125;</span>
+                                        <span className="annotation-label">For necessary communication</span>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
                           </>
                         ) : (
-                          <div className="table-wrapper">
-                            <table className="placement-details-table">
-                              <thead>
-                                <tr>
-                                  <th style={{ width: "25%" }}>Type</th>
-                                  <th style={{ width: "30%" }}>{isPlacement ? "CTC" : "Stipend"}</th>
-                                  <th style={{ width: "45%" }}>Position</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {rows.map((row, index) => {
-                                  const rawSalary = (row.salary || "").trim();
-                                  const displaySalary =
-                                    !isPlacement && /^\d+(?:\.\d{1,2})?$/.test(rawSalary)
-                                      ? `₹${Number(rawSalary).toLocaleString("en-IN")} / month`
-                                      : row.salary;
-                                  return (
-                                    <tr key={index}>
-                                      <td>{row.type}</td>
-                                      <td>{displaySalary}</td>
-                                      <td>{row.position}</td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-
-                        {/* Skills Required if present (skip when already shown inside dynamic role(s)) */}
-                        {(!useDynamicRoles || !anyRoleHasSkills) &&
-                          formData.skill_required &&
-                          formData.skill_required.trim() && (
-                            <p className="notice-row">
-                              <span className="notice-label">Skills Required:</span>
-                              <div>{renderBulletList(formData.skill_required)}</div>
-                            </p>
-                          )}
-
-                        {/* 11. Roles & Responsibilities (skip when already shown inside dynamic role(s)) */}
-                        {(!useDynamicRoles || !anyRoleHasResp) && rolesBullets.length > 0 && (
-                          <div className="notice-row roles-responsibilities-row">
-                            <span className="notice-label">Roles &amp; Responsibilities:</span>
-                            <ul className="notice-bullet-list">
-                              {rolesBullets.map((bullet, idx) => (
-                                <li key={idx} className="notice-bullet-item">
-                                  {bullet}
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-
-                        {/* 12. Selection Process (Replaces Walk-in Interview) */}
-                        {formData.Walk_in_interview && formData.Walk_in_interview.trim() && (
-                          <p className="notice-row">
-                            <span className="notice-label">Selection Process:</span>
-                            <div>
-                              {renderBulletList(formData.Walk_in_interview)}
+                          <>
+                            {/* Legacy / Non-Placement notice rendering preserved unchanged */}
+                            {formData.intro && (
+                              <p className="notice-row">
+                                <span className="notice-label">Intro:</span>
+                                <span>{formData.intro}</span>
+                              </p>
+                            )}
+                            {formData.eligibility_criteria && (
+                              <p className="notice-row">
+                                <span className="notice-label">Eligibility Criteria:</span>
+                                <div>{renderBulletList(formData.eligibility_criteria)}</div>
+                              </p>
+                            )}
+                            {formData.about && formData.about.trim() && (
+                              <p className="notice-row">
+                                <span className="notice-label">About Company:</span>
+                                <span>{formData.about}</span>
+                              </p>
+                            )}
+                            {formData.location && (
+                              <p className="notice-row">
+                                <span className="notice-label">Location:</span>
+                                <span>{formData.location}</span>
+                              </p>
+                            )}
+                            <div className="table-wrapper">
+                              <table className="placement-details-table">
+                                <thead>
+                                  <tr>
+                                    <th style={{ width: "25%" }}>Type</th>
+                                    <th style={{ width: "30%" }}>{isPlacement ? "CTC" : "Stipend"}</th>
+                                    <th style={{ width: "45%" }}>Position</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {rows.map((row, index) => {
+                                    const rawSalary = (row.salary || "").trim();
+                                    const displaySalary =
+                                      !isPlacement && /^\d+(?:\.\d{1,2})?$/.test(rawSalary)
+                                        ? `₹${Number(rawSalary).toLocaleString("en-IN")} / month`
+                                        : row.salary;
+                                    return (
+                                      <tr key={index}>
+                                        <td>{row.type}</td>
+                                        <td>{displaySalary}</td>
+                                        <td>{row.position}</td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
                             </div>
-                          </p>
-                        )}
-
-                        {/* 13. Deadline to Register */}
-                        {formData.deadline && formData.deadline.trim() && (
-                          <p className="notice-row">
-                            <span className="notice-label">Deadline to Register:</span>
-                            <span>{formatDeadlineSentence(formData.deadline)}</span>
-                          </p>
-                        )}
-
-                        {/* 14. Company Registration Link (College Registration Link removed) */}
-                        {formData.Company_registration_Link &&
-                          formData.Company_registration_Link.trim() && (
-                            <p className="notice-row">
-                              <span className="notice-label">Registration Link:</span>
-                              <a
-                                href={formData.Company_registration_Link}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="notice-link"
-                              >
-                                {formData.Company_registration_Link}
-                              </a>
-                            </p>
-                          )}
-
-                        {/* 15. Important Note */}
-                        {formData.Note && formData.Note.trim() && (
-                          <p className="notice-row note-row">
-                            <span className="notice-label">Note:</span>
-                            <span>{formData.Note}</span>
-                          </p>
-                        )}
-                      </div>
-
-                      {/* Flexible Vertical Spacer (consumes available vertical space dynamically) */}
-                      <div className="notice-flexible-spacer" />
-
-                      {/* 16 & 17. Atomic Institutional Bottom Block: Signature (Right, ABOVE) & Copy To (Left, BELOW) */}
-                      <div className="notice-bottom-section notice-footer-container">
-                        {/* Signature / Issuing Authority Block — Right Aligned, ABOVE Copy to */}
-                        <div className="signature-row-wrapper">
-                          <div className="fromto-signature-block signature-section">
-                            <p className="sig-sd">Sd/-</p>
-                            <p className="sig-name">{formData.From || "(Dr. Zahir Aalam)"}</p>
-                            <p className="sig-designation">
-                              {formData.From_designation ||
-                                "Training and Placement Officer (TPO), TCET"}
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* Copy To Section (Structured Institutional Layout) — Left Aligned, BELOW Signature */}
-                        <div className="notice-copyto-block copy-to-section">
-                          <div className="copyto-header">Copy to:</div>
-                          <div className="copyto-grid">
-                            <div className="copyto-col-items">
-                              <ul className="copyto-list">
-                                <li>Principal</li>
-                                <li>Vice Principal</li>
-                                <li>All Deans</li>
-                                <li>All HODs</li>
-                                <li>Website</li>
-                                <li>Notice Board of TCET</li>
-                              </ul>
-                            </div>
-                            <div className="copyto-col-annotations">
-                              <div className="annotation-tier tier-top">
-                                <span className="brace-symbol">&#125;</span>
-                                <span className="annotation-label">For kind information please</span>
+                            {formData.skill_required && formData.skill_required.trim() && (
+                              <p className="notice-row">
+                                <span className="notice-label">Skills Required:</span>
+                                <div>{renderBulletList(formData.skill_required)}</div>
+                              </p>
+                            )}
+                            {rolesBullets.length > 0 && (
+                              <div className="notice-row roles-responsibilities-row">
+                                <span className="notice-label">Roles &amp; Responsibilities:</span>
+                                <ul className="notice-bullet-list">
+                                  {rolesBullets.map((bullet, idx) => (
+                                    <li key={idx} className="notice-bullet-item">{bullet}</li>
+                                  ))}
+                                </ul>
                               </div>
-                              <div className="annotation-tier tier-bottom">
-                                <span className="brace-symbol-large">&#125;</span>
-                                <span className="annotation-label">For necessary communication</span>
+                            )}
+                            {formData.Walk_in_interview && formData.Walk_in_interview.trim() && (
+                              <p className="notice-row">
+                                <span className="notice-label">Selection Process:</span>
+                                <div>{renderBulletList(formData.Walk_in_interview)}</div>
+                              </p>
+                            )}
+                            {formData.deadline && formData.deadline.trim() && (
+                              <p className="notice-row">
+                                <span className="notice-label">Deadline to Register:</span>
+                                <span>{formatDeadlineSentence(formData.deadline)}</span>
+                              </p>
+                            )}
+                            {companyWebLink && (
+                              <p className="notice-row">
+                                <span className="notice-label">Registration Link:</span>
+                                <a href={companyWebLink} target="_blank" rel="noopener noreferrer" className="notice-link">
+                                  {companyWebLink}
+                                </a>
+                              </p>
+                            )}
+                            <div className="notice-closing-atomic">
+                              {formData.Note && formData.Note.trim() && (
+                                <p className="notice-row note-row">
+                                  <span className="notice-label">Note:</span>
+                                  <span>{formData.Note}</span>
+                                </p>
+                              )}
+                              <div className="notice-bottom-section notice-footer-container">
+                                <div className="signature-row-wrapper">
+                                  <div className="fromto-signature-block signature-section">
+                                    <p className="sig-sd">Sd/-</p>
+                                    <p className="sig-name">{formData.From || "(Dr. Zahir Aalam)"}</p>
+                                    <p className="sig-designation">
+                                      {formData.From_designation || "Training and Placement Officer (TPO), TCET"}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="notice-copyto-block copy-to-section">
+                                  <div className="copyto-header">Copy to:</div>
+                                  <div className="copyto-grid">
+                                    <div className="copyto-col-items">
+                                      <ul className="copyto-list">
+                                        <li>Principal</li>
+                                        <li>Vice Principal</li>
+                                        <li>All Deans</li>
+                                        <li>All HODs</li>
+                                        <li>Website</li>
+                                        <li>Notice Board of TCET</li>
+                                      </ul>
+                                    </div>
+                                    <div className="copyto-col-annotations">
+                                      <div className="annotation-tier tier-top">
+                                        <span className="brace-symbol">&#125;</span>
+                                        <span className="annotation-label">For kind information please</span>
+                                      </div>
+                                      <div className="annotation-tier tier-bottom">
+                                        <span className="brace-symbol-large">&#125;</span>
+                                        <span className="annotation-label">For necessary communication</span>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        </div>
+                          </>
+                        )}
                       </div>
                     </div>
                   </td>

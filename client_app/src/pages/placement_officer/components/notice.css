@@ -281,9 +281,46 @@
 }
 
 .notice-row {
-  margin-bottom: 9px;
-  line-height: 1.55;
+  margin-bottom: var(--notice-field-gap, 9px);
+  line-height: var(--notice-line-height, 1.48);
   word-break: break-word;
+}
+
+/* ── Official TCET Numbered Clauses (matches MS Word numbered DOCX notices) ── */
+.notice-clause {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: var(--notice-field-gap, 7px);
+  line-height: var(--notice-line-height, 1.42);
+  word-break: break-word;
+}
+
+.notice-clause-num {
+  flex: 0 0 22px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.notice-clause-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.notice-word-spacer {
+  display: block;
+  width: 100%;
+}
+
+/* Keep final clause + Note + Sd/- + Copy To together so signature never lands alone */
+.notice-closing-atomic {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+}
+
+.main-notice--flow-end .notice-bottom-section,
+.main-notice--flow-end .notice-footer-container {
+  margin-top: 10px;
 }
 
 .notice-label {
@@ -901,13 +938,26 @@
   }
 
   .notice-row {
-    margin-bottom: 4.5px !important;
-    line-height: 1.4 !important;
+    margin-bottom: var(--notice-field-gap, 5px) !important;
+    line-height: var(--notice-line-height, 1.38) !important;
+  }
+
+  .notice-clause {
+    display: flex !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+    margin-bottom: var(--notice-field-gap, 5px) !important;
+    line-height: var(--notice-line-height, 1.38) !important;
+  }
+
+  .notice-closing-atomic {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
 
   .notice-bullet-item {
     margin-bottom: 2px !important;
-    line-height: 1.35 !important;
+    line-height: var(--notice-line-height, 1.35) !important;
   }
 
   .table-wrapper {
@@ -1028,8 +1078,8 @@
 
   /* Dynamic multi-role tables paginate cleanly across pages with repeating headers */
   .notice-single-role-item {
-    margin-bottom: 5px !important;
-    line-height: 1.4 !important;
+    margin-bottom: var(--notice-field-gap, 5px) !important;
+    line-height: var(--notice-line-height, 1.38) !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }
