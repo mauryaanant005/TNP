@@ -146,7 +146,7 @@ class TestTemplateGeneration:
         )
         headers, mapping, raw_rows = parse_uploaded_file(f)
         assert headers == CANONICAL_COLUMNS
-        assert len(raw_rows) == 19
+        assert len(raw_rows) == 8
 
         cache = ExistingCompaniesCache()
         seen = set()
@@ -156,7 +156,11 @@ class TestTemplateGeneration:
         internships = [res for res in results if res["normalized_data"]["placement_internship"] == "Internship"]
         placements = [res for res in results if res["normalized_data"]["placement_internship"] == "Placement"]
         assert len(internships) == 2
-        assert len(placements) == 17
+        assert len(placements) == 6
+        by_company = {res["normalized_data"]["company_name"]: res["normalized_data"] for res in results}
+        assert len(by_company["Jerai Fitness Limited"]["job_profiles"]) == 6
+        assert len(by_company["ARCON Techsolutions Pvt. Ltd."]["job_profiles"]) == 5
+        assert len(by_company["PracVerse"]["job_profiles"]) == 3
 
     def test_legacy_36_column_headers_remain_compatible(self):
         from placements.bulk_import.constants import LEGACY_CANONICAL_COLUMNS

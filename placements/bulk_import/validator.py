@@ -411,7 +411,7 @@ def validate_row(
         })
     normalized["placement_internship"] = placement_internship
 
-    # 9. Job Profiles (legacy Job Profile 1–5, or fallback to Designation)
+    # 9. Job Profiles (legacy Job Profile 1–5, or split multi-line numbered Designation)
     roles_responsibility = str(mapped.get("Roles & Responsibility", "") or "").strip()
     normalized["roles_responsibility"] = roles_responsibility
     job_profiles = []
@@ -420,7 +420,12 @@ def validate_row(
         if p_val:
             job_profiles.append(p_val)
     if not job_profiles and designation:
-        job_profiles = [designation[:500]]
+        desig_lines = [
+            re.sub(r"^\s*\d+[.)]\s*", "", ln).strip()
+            for ln in designation.splitlines()
+            if ln.strip()
+        ]
+        job_profiles = [ln[:255] for ln in desig_lines if ln] or [designation[:255]]
     normalized["job_profiles"] = job_profiles
 
     # 10. Skills (24-col 'Skills Required' OR legacy Skillset Required 1–8)
