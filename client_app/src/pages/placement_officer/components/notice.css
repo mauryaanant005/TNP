@@ -171,8 +171,39 @@
   align-items: center !important;
   font-size: 13.5px !important;
   font-weight: bold !important;
-  color: #0f172a !important;
+  color: #000000 !important;
   font-family: Arial, Helvetica, sans-serif !important;
+}
+
+.top-doc-grid {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+  column-gap: 8px;
+  font-family: Arial, Helvetica, sans-serif !important;
+  color: #000000 !important;
+}
+
+.top-doc-grid .doc-code {
+  justify-self: start;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #000000;
+  line-height: 1.25;
+}
+
+.top-doc-grid .doc-revision {
+  justify-self: end;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #000000;
+  line-height: 1.25;
+}
+
+.top-center-titles {
+  justify-self: center;
+  text-align: center;
+  margin-top: 8px;
 }
 
 .doc-code { text-align: left; }
@@ -180,10 +211,11 @@
 
 .top-cell-title {
   text-align: center !important;
-  font-size: 15px !important;
+  font-size: 13.5px !important;
   font-weight: bold !important;
-  color: #0f172a !important;
-  margin-top: 6px !important;
+  color: #000000 !important;
+  margin: 0 !important;
+  line-height: 1.2 !important;
   font-family: Arial, Helvetica, sans-serif !important;
 }
 
@@ -217,9 +249,23 @@
   overflow: hidden;
 }
 
-/* Preview-only: .notice-document-wrapper wraps only on-screen preview, ensuring clear spacing below header without touching print/PDF */
+/* Preview-only: keep clear spacing matching print header margin */
 .notice-document-wrapper .notice-header-container {
-  margin: 0 0 12px 0;
+  margin: 0 0 6px 0;
+}
+
+.main-notice--placement {
+  color: #000000;
+  line-height: 1.35;
+}
+
+.main-notice--placement .notice-body-content {
+  padding: 0 8mm;
+}
+
+.main-notice--placement .constant-top-block {
+  margin-top: 2px;
+  margin-bottom: 6px;
 }
 
 .header-image {
@@ -239,15 +285,41 @@
   font-size: 22px;
   font-weight: 800;
   letter-spacing: 3px;
-  color: #0f172a;
+  color: #000000;
   text-transform: uppercase;
   font-family: Arial, Helvetica, sans-serif !important;
 }
 
+.top-center-titles .content-header {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  color: #000000;
+}
+
 /* ── Subject underline ──────────────────────────────────────────────────── */
-.subject-underline,
+.subject-underline {
+  text-decoration: underline !important;
+}
+
 .notice-row\.subject-row {
   text-decoration: underline !important;
+}
+
+.main-notice--placement .notice-row\.subject-row,
+.main-notice--placement .subject-row {
+  text-decoration: none !important;
+  font-weight: 700;
+  color: #000000;
+  margin-bottom: 6px;
+}
+
+.notice-to-row {
+  font-weight: 700;
+  color: #000000;
+  margin-bottom: 5px;
 }
 
 /* ── Metadata Row (Serial No. and Date) ─────────────────────────────────── */
@@ -256,33 +328,34 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 16px;
-  font-size: 13.5px;
+  font-size: 12.5px;
+  color: #000000;
   border-bottom: none;
-  padding-bottom: 6px;
-  margin-bottom: 14px;
+  padding-bottom: 2px;
+  margin-bottom: 7px;
 }
 
 .metadata-item {
   margin: 0;
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 4px;
 }
 
 .metadata-val {
-  color: #1e293b;
-  font-weight: 500;
+  color: #000000;
+  font-weight: 400;
 }
 
 /* ── Main Body Rows ─────────────────────────────────────────────────────── */
 .main-body {
-  font-size: 13.5px;
-  color: #1e293b;
+  font-size: 12.5px;
+  color: #000000;
 }
 
 .notice-row {
-  margin-bottom: var(--notice-field-gap, 9px);
-  line-height: var(--notice-line-height, 1.48);
+  margin-bottom: var(--notice-field-gap, 6px);
+  line-height: var(--notice-line-height, 1.35);
   word-break: break-word;
 }
 
@@ -291,15 +364,16 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-bottom: var(--notice-field-gap, 7px);
-  line-height: var(--notice-line-height, 1.42);
+  margin-bottom: var(--notice-field-gap, 5px);
+  line-height: var(--notice-line-height, 1.32);
   word-break: break-word;
+  color: #000000;
 }
 
 .notice-clause-num {
-  flex: 0 0 22px;
-  font-weight: 600;
-  color: #0f172a;
+  flex: 0 0 18px;
+  font-weight: 400;
+  color: #000000;
 }
 
 .notice-clause-body {
@@ -320,18 +394,18 @@
 
 .main-notice--flow-end .notice-bottom-section,
 .main-notice--flow-end .notice-footer-container {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .notice-label {
   font-weight: 700;
-  color: #0f172a;
-  margin-right: 6px;
+  color: #000000;
+  margin-right: 4px;
 }
 
 .subject-text {
-  font-weight: 600;
-  color: #0f172a;
+  font-weight: 700;
+  color: #000000;
 }
 
 /* ── Note ───────────────────────────────────────────────────────────────── */
@@ -392,12 +466,12 @@
 
 .notice-role-table-wrapper {
   width: 100%;
-  margin: 10px 0 12px 0;
+  margin: 4px 0 6px 0;
 }
 
 .notice-role-table-group {
   width: 100%;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .notice-role-table-group:last-child {
@@ -407,7 +481,7 @@
 .notice-role-group-label {
   font-size: 9pt;
   font-weight: 700;
-  color: #334155;
+  color: #000000;
   margin: 4px 0 4px 0;
 }
 
@@ -415,9 +489,10 @@
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font-size: 8.6pt;
-  line-height: 1.35;
-  background: rgba(255, 255, 255, 0.88);
+  font-size: 8.5pt;
+  line-height: 1.24;
+  background: transparent;
+  color: #000000;
 }
 
 .notice-role-table--dense {
@@ -431,17 +506,20 @@
 .notice-role-table th,
 .notice-role-table td {
   border: 1px solid #000000;
-  padding: 5px 7px;
+  padding: 3px 5px;
   vertical-align: top;
   text-align: left;
   overflow-wrap: anywhere;
   word-break: break-word;
+  color: #000000;
 }
 
 .notice-role-table th {
-  background-color: #f1f5f9;
+  background-color: transparent;
   font-weight: 700;
-  color: #0f172a;
+  color: #000000;
+  text-align: center;
+  vertical-align: middle;
 }
 
 .notice-role-table tr {
@@ -452,19 +530,39 @@
 .notice-role-particular-cell,
 .notice-role-designation-cell {
   font-weight: 700;
-  color: #0f172a;
+  color: #000000;
+  text-align: center !important;
+  vertical-align: middle !important;
+}
+
+.notice-role-value-cell--center {
+  text-align: center !important;
+  vertical-align: middle !important;
+}
+
+.notice-role-subheading,
+.notice-subheading {
+  font-weight: 700;
+  color: #000000;
+  margin: 2px 0 1px 0;
+  line-height: 1.24;
+}
+
+.notice-role-subheading:first-child,
+.notice-subheading:first-child {
+  margin-top: 0;
 }
 
 .notice-role-cell-list {
   margin: 0;
-  padding-left: 14px;
+  padding-left: 13px;
   list-style-type: disc;
   list-style-position: outside;
 }
 
 .notice-role-cell-list li {
-  margin-bottom: 2px;
-  line-height: 1.32;
+  margin-bottom: 1.5px;
+  line-height: 1.24;
 }
 
 .notice-role-cell-list li:last-child {
@@ -473,11 +571,11 @@
 
 /* ── Hyperlinks ─────────────────────────────────────────────────────────── */
 .notice-link {
-  color: #1d4ed8;
+  color: #0000ee;
   text-decoration: underline;
   word-break: break-all;
 }
-.notice-link:hover { color: #1e40af; }
+.notice-link:hover { color: #0000bb; }
 
 /* ── Atomic Bottom Section: Signature + Copy To ────────────────────────── */
 /*
@@ -493,9 +591,10 @@
   margin-top: auto;
   padding-top: 4px;
   padding-bottom: 0px;
-  gap: 12px;
+  gap: 6px;
   page-break-inside: avoid !important;
   break-inside: avoid !important;
+  color: #000000;
 }
 
 .signature-row-wrapper {
@@ -510,15 +609,61 @@
   padding-top: 0;
   page-break-inside: avoid;
   break-inside: avoid;
+  color: #000000;
+  font-size: 8.8pt;
 }
 
 .copyto-header {
   font-weight: 700;
-  font-size: 11.5px;
+  font-size: 8.8pt;
   text-decoration: underline;
-  color: #0f172a;
-  margin-bottom: 2px;
+  color: #000000;
+  margin-bottom: 1px;
   line-height: 1.25;
+}
+
+.notice-copyto-table {
+  border-collapse: collapse;
+  border: none;
+  font-size: 8.6pt;
+  line-height: 1.28;
+  margin-left: 34px;
+  color: #000000;
+}
+
+.notice-copyto-table td {
+  border: none;
+  padding: 0 6px 0 0;
+  vertical-align: middle;
+  color: #000000;
+}
+
+.copyto-recipient {
+  min-width: 112px;
+  padding-left: 4px;
+  color: #000000;
+}
+
+.copyto-brace {
+  font-family: "Times New Roman", Times, serif;
+  font-size: 20pt;
+  line-height: 1;
+  color: #000000;
+  padding: 0 4px !important;
+}
+
+.copyto-brace-tall {
+  font-family: "Times New Roman", Times, serif;
+  font-size: 40pt;
+  line-height: 0.9;
+  color: #000000;
+  padding: 0 4px !important;
+}
+
+.copyto-note {
+  font-size: 8.6pt;
+  color: #000000;
+  white-space: nowrap;
 }
 
 .copyto-grid {
@@ -535,7 +680,7 @@
   margin: 0 0 0 14px;
   padding: 0;
   line-height: 1.35;
-  color: #1e293b;
+  color: #000000;
 }
 
 .copyto-list li {
@@ -553,15 +698,15 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  color: #475569;
-  font-style: italic;
+  color: #000000;
+  font-style: normal;
   font-size: 9.5px;
 }
 
 .brace-symbol {
   font-size: 20px;
   line-height: 1;
-  color: #64748b;
+  color: #000000;
   font-weight: 300;
   font-family: "Times New Roman", Times, serif;
 }
@@ -569,7 +714,7 @@
 .brace-symbol-large {
   font-size: 32px;
   line-height: 1;
-  color: #64748b;
+  color: #000000;
   font-weight: 300;
   font-family: "Times New Roman", Times, serif;
 }
@@ -580,32 +725,37 @@
 .fromto-signature-block {
   margin-top: 0;
   margin-bottom: 0;
-  text-align: right;
+  text-align: center;
   page-break-inside: avoid;
   break-inside: avoid;
+  min-width: 165px;
   padding-right: 4px;
   flex: 0 0 auto;
+  color: #000000;
 }
 
 .fromto-signature-block .sig-sd {
-  font-weight: 600;
-  font-size: 12px;
-  margin: 0 0 4px 0;
-  color: #0f172a;
+  font-weight: 400;
+  font-size: 12.5px;
+  margin: 0;
+  line-height: 1.25;
+  color: #000000;
 }
 
 .fromto-signature-block .sig-name {
   font-weight: 700;
   font-size: 12.5px;
-  margin: 0 0 2px 0;
-  color: #0f172a;
+  margin: 0;
+  line-height: 1.25;
+  color: #000000;
 }
 
 .fromto-signature-block .sig-designation {
-  font-size: 10.5px;
+  font-size: 12px;
   margin: 0;
-  color: #334155;
-  font-weight: 500;
+  line-height: 1.25;
+  color: #000000;
+  font-weight: 400;
 }
 
 /* ── Institutional Bottom Bar ───────────────────────────────────────────── */
@@ -808,8 +958,8 @@
     padding: 0 !important;
     border: none !important;
     vertical-align: bottom !important;
-    height: 27mm !important;
-    min-height: 27mm !important;
+    height: 26.5mm !important;
+    min-height: 26.5mm !important;
   }
 
   .notice-page-tbody {
@@ -858,8 +1008,13 @@
     box-sizing: border-box !important;
   }
 
+  .main-notice--placement .notice-body-content {
+    padding: 0 8mm 2mm 8mm !important;
+  }
+
   .main-body {
-    font-size: 12px !important;
+    font-size: 12.2px !important;
+    color: #000000 !important;
   }
 
   .notice-flexible-spacer {
@@ -874,18 +1029,53 @@
     display: flex !important;
     flex-direction: column !important;
     align-items: stretch !important;
-    margin-top: 10px !important;
+    margin-top: 8px !important;
     padding-top: 2px !important;
     padding-bottom: 0px !important;
-    gap: 8px !important;
+    gap: 6px !important;
     page-break-inside: avoid !important;
     break-inside: avoid !important;
+    color: #000000 !important;
   }
 
   .copyto-header {
-    font-size: 11.5px !important;
-    margin-bottom: 2px !important;
+    font-size: 8.8pt !important;
+    margin-bottom: 1px !important;
     line-height: 1.25 !important;
+    color: #000000 !important;
+  }
+
+  .notice-copyto-table {
+    border-collapse: collapse !important;
+    border: none !important;
+    font-size: 8.6pt !important;
+    line-height: 1.28 !important;
+    margin-left: 34px !important;
+    color: #000000 !important;
+  }
+
+  .notice-copyto-table td {
+    border: none !important;
+    padding: 0 6px 0 0 !important;
+    vertical-align: middle !important;
+    color: #000000 !important;
+  }
+
+  .copyto-brace {
+    font-size: 20pt !important;
+    line-height: 1 !important;
+    color: #000000 !important;
+  }
+
+  .copyto-brace-tall {
+    font-size: 40pt !important;
+    line-height: 0.9 !important;
+    color: #000000 !important;
+  }
+
+  .copyto-note {
+    font-size: 8.6pt !important;
+    color: #000000 !important;
   }
 
   .copyto-grid {
@@ -916,25 +1106,52 @@
   }
 
   .fromto-signature-block {
+    text-align: center !important;
+    min-width: 165px !important;
     padding-right: 4px !important;
+    color: #000000 !important;
   }
 
   .fromto-signature-block .sig-sd {
-    font-size: 12px !important;
-    margin: 0 0 3px 0 !important;
+    font-size: 12.2px !important;
+    font-weight: 400 !important;
+    margin: 0 !important;
+    line-height: 1.25 !important;
+    color: #000000 !important;
   }
 
   .fromto-signature-block .sig-name {
-    font-size: 12.5px !important;
+    font-size: 12.2px !important;
+    font-weight: 700 !important;
+    margin: 0 !important;
+    line-height: 1.25 !important;
+    color: #000000 !important;
   }
 
   .fromto-signature-block .sig-designation {
-    font-size: 10.5px !important;
+    font-size: 12px !important;
+    font-weight: 400 !important;
+    margin: 0 !important;
+    line-height: 1.25 !important;
+    color: #000000 !important;
   }
 
   .constant-top-block {
     margin-top: 2px !important;
     margin-bottom: 4px !important;
+  }
+
+  .main-notice--placement .notice-row {
+    margin-bottom: var(--notice-field-gap, 5px) !important;
+    line-height: var(--notice-line-height, 1.34) !important;
+  }
+
+  .main-notice--placement .notice-clause {
+    display: flex !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+    margin-bottom: var(--notice-field-gap, 4px) !important;
+    line-height: var(--notice-line-height, 1.32) !important;
   }
 
   .notice-row {
@@ -957,7 +1174,7 @@
 
   .notice-bullet-item {
     margin-bottom: 2px !important;
-    line-height: var(--notice-line-height, 1.35) !important;
+    line-height: var(--notice-line-height, 1.32) !important;
   }
 
   .table-wrapper {
@@ -972,13 +1189,23 @@
 
   .metadata-row {
     margin-bottom: 6px !important;
-    padding-bottom: 3px !important;
-    font-size: 12.5px !important;
+    padding-bottom: 2px !important;
+    font-size: 12.2px !important;
+    color: #000000 !important;
   }
 
   .content-header {
     margin: 4px 0 6px 0 !important;
     font-size: 18px !important;
+  }
+
+  .top-center-titles .content-header {
+    margin: 0 !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.02em !important;
+    line-height: 1.25 !important;
+    color: #000000 !important;
   }
 
   .note-row {
@@ -1088,7 +1315,7 @@
     display: block !important;
     width: 100% !important;
     overflow: visible !important;
-    margin: 6px 0 8px 0 !important;
+    margin: 4px 0 6px 0 !important;
     break-inside: auto !important;
     page-break-inside: auto !important;
   }
@@ -1096,7 +1323,7 @@
   .notice-role-table-group {
     display: block !important;
     width: 100% !important;
-    margin-bottom: 8px !important;
+    margin-bottom: 6px !important;
     break-inside: auto !important;
     page-break-inside: auto !important;
   }
@@ -1106,11 +1333,12 @@
     width: 100% !important;
     border-collapse: collapse !important;
     table-layout: fixed !important;
-    font-size: 8.5pt !important;
-    line-height: 1.32 !important;
+    font-size: 8.3pt !important;
+    line-height: 1.24 !important;
     break-inside: auto !important;
     page-break-inside: auto !important;
-    background: rgba(255, 255, 255, 0.92) !important;
+    background: transparent !important;
+    color: #000000 !important;
   }
 
   .notice-role-table--dense {
@@ -1133,15 +1361,35 @@
   .notice-role-table th,
   .notice-role-table td {
     border: 1px solid #000000 !important;
-    padding: 4px 6px !important;
+    padding: 3px 5px !important;
     vertical-align: top !important;
     overflow-wrap: anywhere !important;
     word-break: break-word !important;
+    color: #000000 !important;
   }
 
   .notice-role-table th {
-    background-color: #f1f5f9 !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
+    background-color: transparent !important;
+    text-align: center !important;
+    vertical-align: middle !important;
+    font-weight: 700 !important;
+    color: #000000 !important;
+  }
+
+  .notice-role-table td.notice-role-particular-cell,
+  .notice-role-table td.notice-role-designation-cell,
+  .notice-role-table td.notice-role-value-cell--center {
+    text-align: center !important;
+    vertical-align: middle !important;
+  }
+
+  .notice-role-table td.notice-role-particular-cell,
+  .notice-role-table td.notice-role-designation-cell {
+    font-weight: 700 !important;
+  }
+
+  .notice-role-cell-list li {
+    margin-bottom: 1.5px !important;
+    line-height: 1.22 !important;
   }
 }

@@ -90,19 +90,18 @@ const parseResponsibilityBullets = (data?: string | string[]): string[] => {
 
 const formatNoticeDate = (dateStr?: string): string => {
   if (!dateStr) {
-    return new Date().toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
+    const d = new Date();
+    return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
   }
-  const parsed = new Date(dateStr);
-  if (isNaN(parsed.getTime())) return dateStr;
-  return parsed.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
+  const clean = dateStr.trim();
+  if (/^\d{2}[/.]\d{2}[/.]\d{4}$/.test(clean)) return clean;
+  const isoMatch = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
+  const parsed = new Date(clean);
+  if (isNaN(parsed.getTime())) return clean;
+  return `${String(parsed.getDate()).padStart(2, "0")}/${String(parsed.getMonth() + 1).padStart(2, "0")}/${parsed.getFullYear()}`;
 };
 
 const formatDeadlineSentence = (deadlineStr?: string): string => {
@@ -155,17 +154,71 @@ const renderBulletList = (text?: string) => {
   );
 };
 
+const EXPLICIT_BULLET_PREFIX = /^(?:[•●◦▪]|\-\s+|\*\s+|\d+[.)]\s+)/;
+
+const stripBulletPrefix = (line: string): string =>
+  line
+    .replace(/^[•●◦▪\-*\s]+/, "")
+    .replace(/^\d+[.)]\s*/, "")
+    .trim();
+
 const renderAlwaysBullets = (text?: string, compact = false) => {
-  const lines = splitBulletLines(text);
-  if (lines.length === 0) return null;
+  if (!text || !text.trim()) return null;
+  const rawLines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (rawLines.length === 0) return null;
+
+  const hasExplicitBullets = rawLines.some((line) => EXPLICIT_BULLET_PREFIX.test(line));
+  if (!hasExplicitBullets) {
+    const lines = splitBulletLines(text);
+    if (lines.length === 0) return null;
+    return (
+      <ul className={compact ? "notice-role-cell-list" : "notice-bullet-list"}>
+        {lines.map((line, idx) => (
+          <li key={idx} className={compact ? undefined : "notice-bullet-item"}>
+            {line}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  const blocks: Array<{ kind: "heading"; text: string } | { kind: "list"; items: string[] }> = [];
+  for (const line of rawLines) {
+    if (EXPLICIT_BULLET_PREFIX.test(line)) {
+      const cleaned = stripBulletPrefix(line);
+      if (!cleaned) continue;
+      const last = blocks[blocks.length - 1];
+      if (last && last.kind === "list") {
+        last.items.push(cleaned);
+      } else {
+        blocks.push({ kind: "list", items: [cleaned] });
+      }
+    } else {
+      blocks.push({ kind: "heading", text: stripBulletPrefix(line) });
+    }
+  }
+
   return (
-    <ul className={compact ? "notice-role-cell-list" : "notice-bullet-list"}>
-      {lines.map((line, idx) => (
-        <li key={idx} className={compact ? undefined : "notice-bullet-item"}>
-          {line}
-        </li>
-      ))}
-    </ul>
+    <>
+      {blocks.map((block, bIdx) =>
+        block.kind === "heading" ? (
+          <div key={bIdx} className={compact ? "notice-role-subheading" : "notice-subheading"}>
+            {block.text}
+          </div>
+        ) : (
+          <ul key={bIdx} className={compact ? "notice-role-cell-list" : "notice-bullet-list"}>
+            {block.items.map((item, idx) => (
+              <li key={idx} className={compact ? undefined : "notice-bullet-item"}>
+                {item}
+              </li>
+            ))}
+          </ul>
+        )
+      )}
+    </>
   );
 };
 
@@ -173,15 +226,7 @@ const renderMultilineText = (text?: string, compact = false) => {
   const lines = splitBulletLines(text);
   if (lines.length === 0) return null;
   if (lines.length === 1) return <span>{lines[0]}</span>;
-  return (
-    <ul className={compact ? "notice-role-cell-list" : "notice-bullet-list"}>
-      {lines.map((line, idx) => (
-        <li key={idx} className={compact ? undefined : "notice-bullet-item"}>
-          {line}
-        </li>
-      ))}
-    </ul>
-  );
+  return renderAlwaysBullets(text, compact);
 };
 
 interface RoleFieldSpec {
@@ -313,7 +358,7 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(
     return (
       <div className="notice-document-wrapper" ref={containerRef}>
         <div className="notice-zoom-stage" style={{ zoom: previewZoom }}>
-          <div className="main-notice main-notice--flow-end" ref={ref} style={noticeStyleVars}>
+          <div className="main-notice main-notice--flow-end main-notice--placement" ref={ref} style={noticeStyleVars}>
             {/* Faint centred TCET logo watermark */}
             <img src={tcetLogo} alt="" aria-hidden="true" className="notice-watermark" />
 
@@ -340,15 +385,15 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(
                     <div className="notice-body-content">
                       {/* Constant Institutional Metadata Top Block */}
                       <div className="constant-top-block">
-                        <div className="top-doc-meta">
+                        <div className="top-doc-grid">
                           <span className="doc-code">TCET/FRM/MP-04/11</span>
+                          <div className="top-center-titles">
+                            <div className="top-cell-title">Training and Placement Cell</div>
+                            <h2 className="content-header">NOTICE</h2>
+                          </div>
                           <span className="doc-revision">Revision: B</span>
                         </div>
-                        <div className="top-cell-title">Training and Placement Cell</div>
                       </div>
-
-                      {/* 2. Notice Title */}
-                      <h2 className="content-header">NOTICE</h2>
 
                       {/* 3. Notice Metadata (Serial No. & Date) */}
                       <div className="flex-container metadata-row">
@@ -365,17 +410,15 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(
                       {/* Main Notice Body */}
                       <div className="main-body text-black">
                         {/* 4. To Section */}
-                        <p className="notice-row">
+                        <p className="notice-row notice-to-row">
                           <span className="notice-label">To:</span>
                           <span>{formData.to || ""}</span>
                         </p>
 
-                        {/* 5. Subject (Both label and content underlined) */}
+                        {/* 5. Subject (Bold, un-underlined matching TCET DOCX format) */}
                         <p className="notice-row subject-row">
-                          <u className="subject-underline">
-                            <span className="notice-label">Sub:</span>{" "}
-                            <span className="subject-text">{formData.subject}</span>
-                          </u>
+                          <span className="notice-label">Sub:</span>
+                          <span className="subject-text">{formData.subject}</span>
                         </p>
 
                         {isPlacementDocxMode ? (
@@ -459,7 +502,7 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(
                                       const visibleSpecs = ROLE_FIELD_SPECS.filter((spec) =>
                                         roleGroup.some((r) => hasDisplayRoleFieldValue(r, spec))
                                       );
-                                      const labelWidth = roleGroup.length === 3 ? 22 : roleGroup.length === 2 ? 24 : 26;
+                                      const labelWidth = roleGroup.length === 3 ? 15 : roleGroup.length === 2 ? 18 : 22;
                                       const colWidth = (100 - labelWidth) / roleGroup.length;
                                       return (
                                         <div key={groupIdx} className="notice-role-table-group">
@@ -483,11 +526,25 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(
                                               {visibleSpecs.map((spec) => (
                                                 <tr key={spec.key}>
                                                   <td className="notice-role-particular-cell">{spec.label}</td>
-                                                  {roleGroup.map((role, rIdx) => (
-                                                    <td key={role.id || rIdx}>
-                                                      {getRoleFieldContent(role, spec, true) || "—"}
-                                                    </td>
-                                                  ))}
+                                                  {roleGroup.map((role, rIdx) => {
+                                                    const rawCellText = (role[spec.key] || "").trim();
+                                                    const isCenteredCell =
+                                                      spec.mode === "inline" ||
+                                                      (spec.key === "eligibility_criteria" &&
+                                                        !EXPLICIT_BULLET_PREFIX.test(rawCellText));
+                                                    return (
+                                                      <td
+                                                        key={role.id || rIdx}
+                                                        className={
+                                                          isCenteredCell
+                                                            ? "notice-role-value-cell--center"
+                                                            : undefined
+                                                        }
+                                                      >
+                                                        {getRoleFieldContent(role, spec, true) || ""}
+                                                      </td>
+                                                    );
+                                                  })}
                                                 </tr>
                                               ))}
                                             </tbody>
@@ -544,7 +601,7 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(
                                                   </td>
                                                   {specGroup.map((spec) => (
                                                     <td key={spec.key}>
-                                                      {getRoleFieldContent(role, spec, true) || "—"}
+                                                      {getRoleFieldContent(role, spec, true) || ""}
                                                     </td>
                                                   ))}
                                                 </tr>
@@ -703,28 +760,40 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(
 
                                 <div className="notice-copyto-block copy-to-section">
                                   <div className="copyto-header">Copy to:</div>
-                                  <div className="copyto-grid">
-                                    <div className="copyto-col-items">
-                                      <ul className="copyto-list">
-                                        <li>Principal</li>
-                                        <li>Vice Principal</li>
-                                        <li>All Deans</li>
-                                        <li>All HODs</li>
-                                        <li>Website</li>
-                                        <li>Notice Board of TCET</li>
-                                      </ul>
-                                    </div>
-                                    <div className="copyto-col-annotations">
-                                      <div className="annotation-tier tier-top">
-                                        <span className="brace-symbol">&#125;</span>
-                                        <span className="annotation-label">For kind information please</span>
-                                      </div>
-                                      <div className="annotation-tier tier-bottom">
-                                        <span className="brace-symbol-large">&#125;</span>
-                                        <span className="annotation-label">For necessary communication</span>
-                                      </div>
-                                    </div>
-                                  </div>
+                                  <table className="notice-copyto-table">
+                                    <tbody>
+                                      <tr>
+                                        <td className="copyto-recipient">Principal</td>
+                                        <td rowSpan={2} className="copyto-brace">
+                                          &#125;
+                                        </td>
+                                        <td rowSpan={2} className="copyto-note">
+                                          ---------------For kind information please
+                                        </td>
+                                      </tr>
+                                      <tr>
+                                        <td className="copyto-recipient">Vice-Principal</td>
+                                      </tr>
+                                      <tr>
+                                        <td className="copyto-recipient">All Deans</td>
+                                        <td rowSpan={4} className="copyto-brace-tall">
+                                          &#125;
+                                        </td>
+                                        <td rowSpan={4} className="copyto-note">
+                                          -------For necessary communication
+                                        </td>
+                                      </tr>
+                                      <tr>
+                                        <td className="copyto-recipient">All HODs</td>
+                                      </tr>
+                                      <tr>
+                                        <td className="copyto-recipient">Website</td>
+                                      </tr>
+                                      <tr>
+                                        <td className="copyto-recipient">Notice Board of TCET</td>
+                                      </tr>
+                                    </tbody>
+                                  </table>
                                 </div>
                               </div>
                             </div>
@@ -838,28 +907,40 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(
                                 </div>
                                 <div className="notice-copyto-block copy-to-section">
                                   <div className="copyto-header">Copy to:</div>
-                                  <div className="copyto-grid">
-                                    <div className="copyto-col-items">
-                                      <ul className="copyto-list">
-                                        <li>Principal</li>
-                                        <li>Vice Principal</li>
-                                        <li>All Deans</li>
-                                        <li>All HODs</li>
-                                        <li>Website</li>
-                                        <li>Notice Board of TCET</li>
-                                      </ul>
-                                    </div>
-                                    <div className="copyto-col-annotations">
-                                      <div className="annotation-tier tier-top">
-                                        <span className="brace-symbol">&#125;</span>
-                                        <span className="annotation-label">For kind information please</span>
-                                      </div>
-                                      <div className="annotation-tier tier-bottom">
-                                        <span className="brace-symbol-large">&#125;</span>
-                                        <span className="annotation-label">For necessary communication</span>
-                                      </div>
-                                    </div>
-                                  </div>
+                                  <table className="notice-copyto-table">
+                                    <tbody>
+                                      <tr>
+                                        <td className="copyto-recipient">Principal</td>
+                                        <td rowSpan={2} className="copyto-brace">
+                                          &#125;
+                                        </td>
+                                        <td rowSpan={2} className="copyto-note">
+                                          ---------------For kind information please
+                                        </td>
+                                      </tr>
+                                      <tr>
+                                        <td className="copyto-recipient">Vice-Principal</td>
+                                      </tr>
+                                      <tr>
+                                        <td className="copyto-recipient">All Deans</td>
+                                        <td rowSpan={4} className="copyto-brace-tall">
+                                          &#125;
+                                        </td>
+                                        <td rowSpan={4} className="copyto-note">
+                                          -------For necessary communication
+                                        </td>
+                                      </tr>
+                                      <tr>
+                                        <td className="copyto-recipient">All HODs</td>
+                                      </tr>
+                                      <tr>
+                                        <td className="copyto-recipient">Website</td>
+                                      </tr>
+                                      <tr>
+                                        <td className="copyto-recipient">Notice Board of TCET</td>
+                                      </tr>
+                                    </tbody>
+                                  </table>
                                 </div>
                               </div>
                             </div>
