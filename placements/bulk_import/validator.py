@@ -58,21 +58,104 @@ def normalize_batch(batch_str: Any) -> Tuple[str, str]:
     return raw, raw
 
 
+def extract_departments_from_text(text: str) -> List[str]:
+    """Extract normalized TCET department codes from free-text eligibility descriptions."""
+    if not text or not str(text).strip():
+        return []
+    raw = str(text)
+    upper = raw.upper()
+
+    # Whole-campus eligibility phrases (avoid matching words like "overall" / "shall")
+    if re.search(
+        r"\bALL\s+(?:BRANCH(?:ES)?|DEPTT?\.?|DEPARTMENTS?|DISCIPLINES?|ENGINEERING|STREAMS?|B\.?E\.?|B\.?TECH\.?|STUDENTS?)\b",
+        upper,
+    ):
+        return list(DEPARTMENT_COLUMNS)
+
+    patterns = [
+        ("AI&DS", r"\bAI\s*&\s*DS\b|\bAIDS\b|ARTIFICIAL\s+INTELLIGENCE\s*(?:&|AND)\s*DATA\s+SCIENCE"),
+        ("AI&ML", r"\bAI\s*&\s*ML\b|\bAIML\b|ARTIFICIAL\s+INTELLIGENCE\s*(?:&|AND)\s*MACHINE\s+LEARNING"),
+        ("CIVIL", r"\bCIVIL\b"),
+        ("COMP", r"\bCOMP(?:S|UTER)?\b|\bCMPN\b"),
+        ("CSE", r"\bCSE\b|\bCS\s*&\s*E\b"),
+        ("E&CS", r"\bE\s*&\s*CS\b|\bECS\b|ELECTRONICS\s*(?:&|AND)\s*COMPUTER"),
+        ("E&TC", r"\bE\s*&\s*TC\b|\bEXTC\b|\bENTC\b|ELECTRONICS\s*(?:&|AND)\s*TELECOMMUNICATION"),
+        ("IOT", r"\bIOT\b|INTERNET\s+OF\s+THINGS"),
+        ("IT", r"\bIT\b|INFORMATION\s+TECHNOLOGY"),
+        ("MME", r"\bMME\b|MECHATRONICS|METALLURG"),
+        ("MECH", r"\bMECH(?:ANICAL)?\b"),
+    ]
+    found: List[str] = []
+    for dept, pat in patterns:
+        if re.search(pat, upper):
+            found.append(dept)
+    return found
+
+
+def extract_skills_from_text(text: Any) -> List[str]:
+    """Parse bulleted, newline-separated, or comma/semicolon-separated skills."""
+    if text is None or not str(text).strip():
+        return []
+    raw = str(text).strip()
+    # First split on newlines or bullet markers
+    parts = re.split(r"[\r\n]+|[•●▪◦]+", raw)
+    skills: List[str] = []
+    for part in parts:
+        cleaned = re.sub(r"^\s*(?:[-*–—]|\d+[.)])\s*", "", part).strip()
+        if not cleaned:
+            continue
+        # If a single line has short comma/semicolon-separated items, split them
+        if ";" in cleaned:
+            sub_items = [s.strip() for s in cleaned.split(";")]
+        elif "," in cleaned and len(cleaned) <= 120 and len(parts) == 1:
+            sub_items = [s.strip() for s in cleaned.split(",")]
+        else:
+            sub_items = [cleaned]
+        for item in sub_items:
+            if item and item.lower() not in ("na", "n/a", "-"):
+                skills.append(item[:120])
+    # Deduplicate preserving order
+    seen: Set[str] = set()
+    unique: List[str] = []
+    for s in skills:
+        k = s.lower()
+        if k not in seen:
+            seen.add(k)
+            unique.append(s)
+    return unique
+
+
 def parse_emolument_ctc(raw_ctc: Any) -> Tuple[Optional[float], str, str]:
-    """Parse CTC/emolument into (value, unit, raw_str).
+    """Parse CTC/emolument/stipend into (value, unit, raw_str).
 
     Examples:
     '7.5 LPA' -> (7.5, 'LPA', '7.5 LPA')
+    'INR 4.5 LPA' -> (4.5, 'LPA', 'INR 4.5 LPA')
+    'INR 6 to 12 LPA, subject to...' -> (6.0, 'LPA', '...')
     '₹25,000/month' -> (25000.0, 'MONTHLY_STIPEND', '₹25,000/month')
+    'INR 10,000 – 15,000 Per Month' -> (10000.0, 'MONTHLY_STIPEND', '...')
     '600000' -> (6.0, 'LPA', '600000')
+    'Unpaid' -> (0.0, 'UNPAID', 'Unpaid')
     """
     if raw_ctc is None or str(raw_ctc).strip() == "":
         return None, "", ""
     raw_str = str(raw_ctc).strip()
-    clean_str = raw_str.replace(",", "").replace("₹", "").replace("Rs.", "").replace("INR", "").strip()
+    if raw_str.lower() in ("na", "n/a", "nil", "-", "—"):
+        return None, "", raw_str
+    if "unpaid" in raw_str.lower():
+        return 0.0, "UNPAID", raw_str
 
-    # Case 1: Monthly stipend pattern (e.g. /month, pm, stipend)
-    if re.search(r"(?:/month|/m|pm|per month|stipend)", clean_str, re.IGNORECASE):
+    clean_str = (
+        raw_str.replace(",", "")
+        .replace("₹", "")
+        .replace("Rs.", "")
+        .replace("Rs", "")
+        .replace("INR", "")
+        .strip()
+    )
+
+    # Case 1: Monthly stipend pattern (e.g. /month, per month, pm, per hour)
+    if re.search(r"(?:/month|/m|\bpm\b|per\s+month|stipend)", clean_str, re.IGNORECASE):
         num_match = re.search(r"(\d+(?:\.\d+)?)", clean_str)
         if num_match:
             try:
@@ -81,8 +164,12 @@ def parse_emolument_ctc(raw_ctc: Any) -> Tuple[Optional[float], str, str]:
             except ValueError:
                 pass
 
-    # Case 2: Explicit LPA pattern (e.g. 7.5 LPA, 7.5L)
-    lpa_match = re.search(r"(\d+(?:\.\d+)?)\s*(?:lpa|lakhs?|l)\b", clean_str, re.IGNORECASE)
+    # Case 2: Explicit LPA pattern (handles '4.5 LPA', '6 to 12 LPA', '6-12 LPA', '7.5L')
+    lpa_match = re.search(
+        r"(\d+(?:\.\d+)?)\s*(?:(?:-|–|to)\s*\d+(?:\.\d+)?\s*)?(?:lpa|lakhs?|l)\b",
+        clean_str,
+        re.IGNORECASE,
+    )
     if lpa_match:
         try:
             val = float(lpa_match.group(1))
@@ -96,10 +183,8 @@ def parse_emolument_ctc(raw_ctc: Any) -> Tuple[Optional[float], str, str]:
         try:
             val = float(num_match.group(1))
             if val >= 100000:
-                # Convert raw rupees e.g. 600000 -> 6.0 LPA
                 return round(val / 100000.0, 2), "LPA", raw_str
             elif val <= 100:
-                # Likely given as direct LPA e.g. 6 or 7.5
                 return val, "LPA", raw_str
             else:
                 return val, "INR", raw_str
@@ -198,7 +283,7 @@ def validate_row(
     cache: ExistingCompaniesCache,
     seen_in_batch: Set[Tuple[str, str, str]],
 ) -> Dict[str, Any]:
-    """Validate and normalize a single row according to the 36-column specification."""
+    """Validate and normalize a single row according to the 24-column Notice specification (with legacy 36-col fallback)."""
     # Map raw columns to canonical fields
     mapped: Dict[str, Any] = {}
     for raw_k, val in raw_data.items():
@@ -208,8 +293,13 @@ def validate_row(
     validation_messages = []
     normalized = {}
 
-    # 1. Sr. No. (Reference only, never primary key)
-    source_sr_no = str(mapped.get("Sr. No.", "") or "").strip()
+    # 1. Serial / Notice Serial Reference
+    notice_serial_no = str(mapped.get("Notice Serial No.", "") or "").strip()
+    source_sr_no = notice_serial_no or str(mapped.get("Sr. No.", "") or "").strip()
+    normalized["notice_serial_no"] = notice_serial_no
+    normalized["notice_date"] = str(mapped.get("Notice Date", "") or "").strip()
+    normalized["to"] = str(mapped.get("To", "") or "").strip()
+    normalized["sub"] = str(mapped.get("Sub", "") or "").strip()
 
     # 2. Company Name (Required)
     raw_company_name = str(mapped.get("Name of the Company", "") or "").strip()
@@ -254,22 +344,31 @@ def validate_row(
     eligibility_criteria = str(mapped.get("Eligibility Criteria", "") or "").strip()
     normalized["eligibility_criteria"] = eligibility_criteria
 
-    # 6. Department Flags (11 columns)
-    department_flags = {}
-    eligible_depts_list = []
-    for dept in DEPARTMENT_COLUMNS:
-        flag = parse_boolean_flag(mapped.get(dept))
-        department_flags[dept] = flag
-        if flag:
-            eligible_depts_list.append(dept)
+    # 6. Department Flags (legacy 11 columns OR auto-extracted from Eligibility Criteria / Eligible Department)
+    raw_eligible_dept = str(mapped.get("Eligible Department", "") or "").strip()
+    has_legacy_dept_cols = any(dept in mapped for dept in DEPARTMENT_COLUMNS)
+    department_flags: Dict[str, bool] = {}
+    eligible_depts_list: List[str] = []
+
+    if has_legacy_dept_cols:
+        for dept in DEPARTMENT_COLUMNS:
+            flag = parse_boolean_flag(mapped.get(dept))
+            department_flags[dept] = flag
+            if flag:
+                eligible_depts_list.append(dept)
+    else:
+        extracted = extract_departments_from_text(raw_eligible_dept or eligibility_criteria)
+        for dept in DEPARTMENT_COLUMNS:
+            is_el = dept in extracted
+            department_flags[dept] = is_el
+            if is_el:
+                eligible_depts_list.append(dept)
 
     normalized["department_flags"] = department_flags
     normalized["eligible_departments"] = eligible_depts_list
-
-    # 7. Eligible Department consistency check
-    raw_eligible_dept = str(mapped.get("Eligible Department", "") or "").strip()
     normalized["eligible_department_text"] = raw_eligible_dept
-    if not check_department_consistency(department_flags, raw_eligible_dept):
+
+    if has_legacy_dept_cols and not check_department_consistency(department_flags, raw_eligible_dept):
         validation_messages.append({
             "field": "Eligible Department",
             "code": "DEPT_MISMATCH_WARNING",
@@ -278,9 +377,9 @@ def validate_row(
             "value": raw_eligible_dept,
         })
 
-    # 8. Tech / Non-Tech
+    # 7. Tech / Non-Tech (optional in 24-col Notice format, defaults to Tech)
     raw_tech = str(mapped.get("Tech / Non-Tech", "") or "").strip().lower()
-    tech_nontech = TECH_CHOICES.get(raw_tech, "Tech" if not raw_tech else "Tech")
+    tech_nontech = TECH_CHOICES.get(raw_tech, "Tech")
     if raw_tech and raw_tech not in TECH_CHOICES:
         validation_messages.append({
             "field": "Tech / Non-Tech",
@@ -291,11 +390,11 @@ def validate_row(
         })
     normalized["tech_nontech"] = tech_nontech
 
-    # 9. Placement / Internship
-    raw_type_original = str(mapped.get("Placement / Internship", "") or "").strip()
-    # Normalize for lookup: lowercase, collapse whitespace, remove extra spaces around /&
+    # 8. Notice Type / Placement / Internship
+    raw_type_original = str(
+        mapped.get("Notice Type") or mapped.get("Placement / Internship") or ""
+    ).strip()
     raw_type = re.sub(r"\s+", " ", raw_type_original).strip().lower()
-    # Also try stripping spaces around punctuation for variants like "AEDP &Placement"
     raw_type_clean = re.sub(r"\s*([/&])\s*", r" \1 ", raw_type).strip()
     placement_internship = (
         PLACEMENT_INTERNSHIP_CHOICES.get(raw_type)
@@ -304,7 +403,7 @@ def validate_row(
     )
     if raw_type and raw_type not in PLACEMENT_INTERNSHIP_CHOICES and raw_type_clean not in PLACEMENT_INTERNSHIP_CHOICES:
         validation_messages.append({
-            "field": "Placement / Internship",
+            "field": "Notice Type",
             "code": "NORMALIZED_WARNING",
             "message": f"Value '{raw_type_original}' normalized to '{placement_internship}'.",
             "severity": "info",
@@ -312,33 +411,60 @@ def validate_row(
         })
     normalized["placement_internship"] = placement_internship
 
-    # 10. Job Profiles 1–5
+    # 9. Job Profiles (legacy Job Profile 1–5, or fallback to Designation)
+    roles_responsibility = str(mapped.get("Roles & Responsibility", "") or "").strip()
+    normalized["roles_responsibility"] = roles_responsibility
     job_profiles = []
     for i in range(1, 6):
         p_val = str(mapped.get(f"Job Profile {i}", "") or "").strip()
         if p_val:
             job_profiles.append(p_val)
+    if not job_profiles and designation:
+        job_profiles = [designation[:500]]
     normalized["job_profiles"] = job_profiles
 
-    # 11. Skills 1–8
-    skills = []
-    for i in range(1, 9):
-        s_val = str(mapped.get(f"Skillset Required {i}", "") or "").strip()
-        if s_val:
-            skills.append(s_val)
+    # 10. Skills (24-col 'Skills Required' OR legacy Skillset Required 1–8)
+    skills = extract_skills_from_text(mapped.get("Skills Required"))
+    if not skills:
+        for i in range(1, 9):
+            s_val = str(mapped.get(f"Skillset Required {i}", "") or "").strip()
+            if s_val:
+                skills.append(s_val)
     normalized["skills"] = skills
 
-    # 12. Emolument / CTC
-    ctc_val, ctc_unit, ctc_raw = parse_emolument_ctc(mapped.get("Emolument (CTC)"))
+    # 11. Stipend & Compensation (CTC)
+    raw_stipend = str(mapped.get("Stipend", "") or "").strip()
+    raw_ctc = str(
+        mapped.get("Compensation (CTC)") or mapped.get("Emolument (CTC)") or ""
+    ).strip()
+    normalized["stipend"] = raw_stipend
+    normalized["compensation_ctc"] = raw_ctc
+
+    if placement_internship.lower() == "internship":
+        primary_pay = raw_stipend if raw_stipend else raw_ctc
+    else:
+        primary_pay = raw_ctc if raw_ctc and raw_ctc.lower() not in ("na", "n/a", "-", "—") else raw_stipend
+
+    ctc_val, ctc_unit, ctc_raw = parse_emolument_ctc(primary_pay)
     normalized["emolument_value"] = ctc_val
     normalized["emolument_unit"] = ctc_unit
     normalized["emolument_raw"] = ctc_raw
 
-    # 13. Selection Process
-    selection_process = str(mapped.get("Selection Process", "") or "").strip()
+    # 12. Notice Metadata (Duration, Location, Mode, Conditions, Deadlines, Signatory)
+    job_conditions = str(mapped.get("Job Conditions / Service Agreement", "") or "").strip()
+    selection_process = str(mapped.get("Selection Process", "") or "").strip() or job_conditions
     normalized["selection_process"] = selection_process
+    normalized["internship_duration"] = str(mapped.get("Internship Duration", "") or "").strip()
+    normalized["location"] = str(mapped.get("Location", "") or "").strip()
+    normalized["mode"] = str(mapped.get("Mode", "") or "").strip()
+    normalized["job_conditions"] = job_conditions
+    normalized["registration_deadline"] = str(mapped.get("Registration Deadline", "") or "").strip()
+    normalized["registration_link"] = str(mapped.get("Link for College Registration", "") or "").strip()
+    normalized["note"] = str(mapped.get("Note", "") or "").strip()
+    normalized["signatory"] = str(mapped.get("Signatory", "") or "").strip()
+    normalized["signatory_designation"] = str(mapped.get("Signatory Designation", "") or "").strip()
 
-    # 14. Company Website
+    # 13. Company Website
     raw_website = mapped.get("Company Website")
     clean_website, url_valid = validate_and_normalize_website(raw_website)
     if not url_valid and raw_website:
@@ -351,7 +477,7 @@ def validate_row(
         })
     normalized["website"] = clean_website
 
-    # 15. Number of Offers
+    # 14. Number of Offers (optional / legacy)
     raw_offers = mapped.get("No Of Offers")
     num_offers = None
     if raw_offers is not None and str(raw_offers).strip() != "":

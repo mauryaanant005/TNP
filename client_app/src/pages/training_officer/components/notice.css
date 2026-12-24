@@ -2,9 +2,10 @@
 
 /* ── Training & Jobinar Details Section & Table (Matching Standard Notice Theme & Font) ── */
 .training-details-section {
-  margin: 8px 0 10px 0;
+  margin: var(--notice-field-gap, 8px) 0 calc(var(--notice-field-gap, 8px) + 2px) 0;
   padding: 0;
   background-color: transparent !important;
+  line-height: var(--notice-line-height, 1.45);
 }
 
 .training-details-heading {
@@ -71,9 +72,10 @@
 
 /* ── Online Registration Block ── */
 .training-registration-block {
-  margin-top: 10px;
-  margin-bottom: 10px;
+  margin-top: var(--notice-field-gap, 10px);
+  margin-bottom: var(--notice-field-gap, 10px);
   padding: 0;
+  line-height: var(--notice-line-height, 1.5);
 }
 
 .training-registration-callout {

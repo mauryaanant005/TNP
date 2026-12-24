@@ -35,6 +35,12 @@ import OpportunitySearchCard, {
   OpportunityItem,
 } from "@/pages/staff/components/placement/OpportunitySearchCard";
 import SavedDraftsModal, { DraftItem } from "@/pages/staff/components/placement/SavedDraftsModal";
+import NoticeSpacingControls from "@/pages/staff/components/NoticeSpacingControls";
+import {
+  DEFAULT_NOTICE_SPACING,
+  NoticeLayoutSpacing,
+  normalizeNoticeSpacing,
+} from "@/pages/staff/components/placement/placementNoticeRoles";
 import { useReactToPrint } from "react-to-print";
 import toast from "react-hot-toast";
 
@@ -122,6 +128,9 @@ const TrainingNotice: React.FC = () => {
   const [isDirty, setIsDirty] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const [draftsOpen, setDraftsOpen] = useState<boolean>(false);
+  const [layoutSpacing, setLayoutSpacing] = useState<NoticeLayoutSpacing>({
+    ...DEFAULT_NOTICE_SPACING,
+  });
 
   // Printing ref
   const contentRef = useRef<HTMLDivElement>(null);
@@ -306,6 +315,7 @@ const TrainingNotice: React.FC = () => {
       )
     ) {
       setFormData(defaultInitialForm());
+      setLayoutSpacing({ ...DEFAULT_NOTICE_SPACING });
       setSelectedOpportunity(null);
       setDraftId(null);
       setFieldErrors({});
@@ -331,6 +341,7 @@ const TrainingNotice: React.FC = () => {
       setFieldErrors({});
       setIsSaved(true);
       setIsDirty(false);
+      setLayoutSpacing(normalizeNoticeSpacing(custom.layout_spacing));
       setFormData((prev) => ({
         ...prev,
         srNo: d.sr_no || prev.srNo,
@@ -425,6 +436,9 @@ const TrainingNotice: React.FC = () => {
         registration_note: formData.registration_note,
         from_field: formData.From,
         from_designation: formData.From_designation,
+        custom_data: {
+          layout_spacing: layoutSpacing,
+        },
       };
 
       const res = await api.post("/api/staff/placement-notices/drafts/", payload, {
@@ -907,8 +921,20 @@ const TrainingNotice: React.FC = () => {
               </Grid>
             </Grid>
 
-            {/* Quality / Missing Info Alerts */}
+            {/* Word-style Page Spacing & Signature Fit */}
             <Box sx={{ mt: 3 }}>
+              <NoticeSpacingControls
+                value={layoutSpacing}
+                onChange={(next) => {
+                  setIsDirty(true);
+                  setLayoutSpacing(next);
+                }}
+                note="Use Compact if the notice slightly spills to a second page. Signature (Sd/-) and Copy to always stay together."
+              />
+            </Box>
+
+            {/* Quality / Missing Info Alerts */}
+            <Box sx={{ mt: 2 }}>
               <NoticeQualityAlerts items={qualityChecklist} />
             </Box>
 
@@ -952,7 +978,7 @@ const TrainingNotice: React.FC = () => {
             onPrint={() => reactPrintFn()}
           >
             {/* Notice Component Render */}
-            <Notice formData={formData} ref={contentRef} />
+            <Notice formData={{ ...formData, layoutSpacing }} ref={contentRef} />
           </LiveInstitutionalPreview>
         </Grid>
       </Grid>

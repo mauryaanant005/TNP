@@ -119,9 +119,9 @@ class TestValidatorUnits:
 
 @pytest.mark.django_db
 class TestTemplateGeneration:
-    """Test official 36-column Excel template generation."""
+    """Test official 24-column Notice-based Excel template generation."""
 
-    def test_template_contains_all_36_headers(self):
+    def test_template_contains_all_24_headers(self):
         buf = generate_company_import_template()
         assert buf is not None
         buf.seek(0)
@@ -129,8 +129,57 @@ class TestTemplateGeneration:
         wb = openpyxl.load_workbook(buf)
         ws = wb["Company_Import_Template"]
         headers = [cell.value for cell in ws[1]]
-        assert len(headers) == 36
+        assert len(headers) == 24
         assert headers == CANONICAL_COLUMNS
+
+    def test_generated_exact_notices_xlsx_round_trips_zero_errors(self):
+        from pathlib import Path
+        xlsx_path = Path("TCET_All_Notices_Exact_Data.xlsx")
+        if not xlsx_path.exists():
+            pytest.skip("TCET_All_Notices_Exact_Data.xlsx not present")
+        from placements.bulk_import.parser import parse_uploaded_file
+
+        f = SimpleUploadedFile(
+            xlsx_path.name,
+            xlsx_path.read_bytes(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        headers, mapping, raw_rows = parse_uploaded_file(f)
+        assert headers == CANONICAL_COLUMNS
+        assert len(raw_rows) == 19
+
+        cache = ExistingCompaniesCache()
+        seen = set()
+        results = [validate_row(i + 1, r, mapping, cache, seen) for i, r in enumerate(raw_rows)]
+        errors = [res for res in results if res["status"] == "ERROR"]
+        assert errors == []
+        internships = [res for res in results if res["normalized_data"]["placement_internship"] == "Internship"]
+        placements = [res for res in results if res["normalized_data"]["placement_internship"] == "Placement"]
+        assert len(internships) == 2
+        assert len(placements) == 17
+
+    def test_legacy_36_column_headers_remain_compatible(self):
+        from placements.bulk_import.constants import LEGACY_CANONICAL_COLUMNS
+        from placements.bulk_import.parser import auto_map_columns
+
+        mapping = auto_map_columns(LEGACY_CANONICAL_COLUMNS)
+        raw_row = {col: "" for col in LEGACY_CANONICAL_COLUMNS}
+        raw_row["Batch"] = "2027"
+        raw_row["Name of the Company"] = "Legacy Corp"
+        raw_row["Designation"] = "Analyst"
+        raw_row["COMP"] = "Yes"
+        raw_row["IT"] = "Yes"
+        raw_row["Skillset Required 1"] = "Python"
+        raw_row["Skillset Required 2"] = "SQL"
+        raw_row["Emolument (CTC)"] = "8.5 LPA"
+        raw_row["Placement / Internship"] = "Internship"
+
+        res = validate_row(1, raw_row, mapping, ExistingCompaniesCache(), set())
+        assert res["status"] == "VALID"
+        assert res["normalized_data"]["placement_internship"] == "Internship"
+        assert res["normalized_data"]["eligible_departments"] == ["COMP", "IT"]
+        assert res["normalized_data"]["skills"] == ["Python", "SQL"]
+        assert res["normalized_data"]["emolument_value"] == 8.5
 
 
 @pytest.mark.django_db
@@ -371,14 +420,18 @@ class TestAdminPlacementImportExport:
         ws = wb.active
         ws.append(CANONICAL_COLUMNS)
         # Missing company name & designation -> ERROR row
+        batch_idx = CANONICAL_COLUMNS.index("Batch")
+        company_idx = CANONICAL_COLUMNS.index("Name of the Company")
+        desig_idx = CANONICAL_COLUMNS.index("Designation")
+
         row_err = [""] * len(CANONICAL_COLUMNS)
-        row_err[1] = "2027"
+        row_err[batch_idx] = "2027"
         ws.append(row_err)
         # Valid row
         row_ok = [""] * len(CANONICAL_COLUMNS)
-        row_ok[1] = "2027"
-        row_ok[2] = "Valid Corp"
-        row_ok[15] = "Software Engineer"
+        row_ok[batch_idx] = "2027"
+        row_ok[company_idx] = "Valid Corp"
+        row_ok[desig_idx] = "Software Engineer"
         ws.append(row_ok)
 
         out = io.BytesIO()
@@ -421,13 +474,16 @@ class TestAdminPlacementImportExport:
         from django.contrib import admin as django_admin
         from placements.admin import _is_session_expired
 
+        from django.utils import timezone
+
         naive_past = datetime(2020, 1, 1, 0, 0, 0)
+        aware_past = timezone.make_aware(naive_past, timezone.get_current_timezone())
         s = ImportSession.objects.create(
             uploaded_by=superuser,
             file_name="naive_test.xlsx",
             file_type="xlsx",
             status="VALIDATED",
-            expires_at=naive_past,
+            expires_at=aware_past,
         )
         assert _is_session_expired(s) is True
 

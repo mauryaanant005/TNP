@@ -6,6 +6,8 @@ import toast from "react-hot-toast";
 import "@/pages/DutyChart.css";
 import NoticePreview from "./NoticePreview";
 import SavedDraftsModal from "../placement/SavedDraftsModal";
+import NoticeSpacingControls from "../NoticeSpacingControls";
+import { normalizeNoticeSpacing } from "../placement/placementNoticeRoles";
 import LiveInstitutionalPreview, {
   A4_PRINT_PAGE_STYLE,
   NoticeQualityAlerts,
@@ -990,6 +992,15 @@ const InfrastructureBooking = () => {
                     </div>
                   )}
                 </div>
+
+                {/* Word-style Page Spacing & Signature Fit */}
+                <NoticeSpacingControls
+                  value={normalizeNoticeSpacing(formData.layoutSpacing)}
+                  onChange={(next) =>
+                    setFormData((prev) => ({ ...prev, layoutSpacing: next }))
+                  }
+                  note="Use Compact if the booking note spills to a second page. Closing paragraph, signatory, and Copy to always stay together."
+                />
 
                 {/* Quality / Missing Info Alerts */}
                 <NoticeQualityAlerts items={qualityChecklist} />

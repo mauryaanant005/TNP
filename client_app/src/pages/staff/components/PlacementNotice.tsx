@@ -49,11 +49,10 @@ import OpportunitySearchCard, { OpportunityItem } from "./placement/OpportunityS
 import NoticeVersionHistoryModal from "./placement/NoticeVersionHistoryModal";
 import NoticeAuditLogsModal from "./placement/NoticeAuditLogsModal";
 import SavedDraftsModal from "./placement/SavedDraftsModal";
+import NoticeSpacingControls from "./NoticeSpacingControls";
 import {
   DEFAULT_NOTICE_SPACING,
-  NOTICE_SPACING_PRESETS,
   NoticeLayoutSpacing,
-  NoticeSpacingPreset,
   PLACEMENT_BATCH_OPTIONS,
   PROGRAMME_TYPE_OPTIONS,
   PlacementBatch,
@@ -1453,167 +1452,14 @@ const PlacementNotice: React.FC = () => {
             </Grid>
 
             {/* Word-style Page Spacing & Signature Space Controls */}
-            <Box
-              sx={{
-                mb: 3,
-                p: 1.5,
-                border: "1px solid #cbd5e1",
-                borderRadius: 1.5,
-                bgcolor: "#f8fafc",
+            <NoticeSpacingControls
+              value={layoutSpacing}
+              onChange={(next) => {
+                setIsDirty(true);
+                setLayoutSpacing(next);
               }}
-            >
-              <Box
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  flexWrap: "wrap",
-                  gap: 1,
-                  mb: 1.25,
-                }}
-              >
-                <Typography variant="caption" sx={{ fontWeight: 700, color: "#153f74", fontSize: "12px" }}>
-                  Page Spacing &amp; Signature Fit (Word-style)
-                </Typography>
-                <ToggleButtonGroup
-                  size="small"
-                  exclusive
-                  value={layoutSpacing.preset === "custom" ? null : layoutSpacing.preset}
-                  onChange={(_e, val: Exclude<NoticeSpacingPreset, "custom"> | null) => {
-                    if (!val) return;
-                    setIsDirty(true);
-                    setLayoutSpacing({ preset: val, ...NOTICE_SPACING_PRESETS[val] });
-                  }}
-                  sx={{ bgcolor: "#ffffff" }}
-                >
-                  {(["compact", "standard", "relaxed"] as const).map((p) => (
-                    <ToggleButton
-                      key={p}
-                      value={p}
-                      sx={{ textTransform: "capitalize", fontSize: "11px", py: 0.25, px: 1.2 }}
-                    >
-                      {p}
-                    </ToggleButton>
-                  ))}
-                </ToggleButtonGroup>
-              </Box>
-              <Grid container spacing={1.5}>
-                <Grid item xs={12} sm={4}>
-                  <Typography variant="caption" sx={{ color: "#475569", display: "block", mb: 0.5 }}>
-                    Space between points: <strong>{layoutSpacing.fieldGapPx}px</strong>
-                  </Typography>
-                  <Box sx={{ display: "flex", gap: 0.75 }}>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      onClick={() => {
-                        setIsDirty(true);
-                        setLayoutSpacing((prev) => ({
-                          ...prev,
-                          preset: "custom",
-                          fieldGapPx: Math.max(2, prev.fieldGapPx - 1),
-                        }));
-                      }}
-                      sx={{ minWidth: 34, py: 0.2, fontSize: "13px" }}
-                    >
-                      −
-                    </Button>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      onClick={() => {
-                        setIsDirty(true);
-                        setLayoutSpacing((prev) => ({
-                          ...prev,
-                          preset: "custom",
-                          fieldGapPx: Math.min(24, prev.fieldGapPx + 1),
-                        }));
-                      }}
-                      sx={{ minWidth: 34, py: 0.2, fontSize: "13px" }}
-                    >
-                      +
-                    </Button>
-                  </Box>
-                </Grid>
-                <Grid item xs={12} sm={4}>
-                  <Typography variant="caption" sx={{ color: "#475569", display: "block", mb: 0.5 }}>
-                    Line spacing: <strong>{layoutSpacing.lineHeight.toFixed(2)}</strong>
-                  </Typography>
-                  <Box sx={{ display: "flex", gap: 0.75 }}>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      onClick={() => {
-                        setIsDirty(true);
-                        setLayoutSpacing((prev) => ({
-                          ...prev,
-                          preset: "custom",
-                          lineHeight: Math.max(1.15, Number((prev.lineHeight - 0.05).toFixed(2))),
-                        }));
-                      }}
-                      sx={{ minWidth: 34, py: 0.2, fontSize: "13px" }}
-                    >
-                      −
-                    </Button>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      onClick={() => {
-                        setIsDirty(true);
-                        setLayoutSpacing((prev) => ({
-                          ...prev,
-                          preset: "custom",
-                          lineHeight: Math.min(1.9, Number((prev.lineHeight + 0.05).toFixed(2))),
-                        }));
-                      }}
-                      sx={{ minWidth: 34, py: 0.2, fontSize: "13px" }}
-                    >
-                      +
-                    </Button>
-                  </Box>
-                </Grid>
-                <Grid item xs={12} sm={4}>
-                  <Typography variant="caption" sx={{ color: "#475569", display: "block", mb: 0.5 }}>
-                    Blank lines before Sd/-: <strong>{layoutSpacing.signatureGapLines}</strong>
-                  </Typography>
-                  <Box sx={{ display: "flex", gap: 0.75 }}>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      onClick={() => {
-                        setIsDirty(true);
-                        setLayoutSpacing((prev) => ({
-                          ...prev,
-                          preset: "custom",
-                          signatureGapLines: Math.max(0, prev.signatureGapLines - 1),
-                        }));
-                      }}
-                      sx={{ minWidth: 34, py: 0.2, fontSize: "12px" }}
-                    >
-                      − Line
-                    </Button>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      onClick={() => {
-                        setIsDirty(true);
-                        setLayoutSpacing((prev) => ({
-                          ...prev,
-                          preset: "custom",
-                          signatureGapLines: Math.min(12, prev.signatureGapLines + 1),
-                        }));
-                      }}
-                      sx={{ minWidth: 34, py: 0.2, fontSize: "12px" }}
-                    >
-                      + Enter
-                    </Button>
-                  </Box>
-                </Grid>
-              </Grid>
-              <Typography variant="caption" sx={{ color: "#64748b", display: "block", mt: 0.75, fontSize: "11px" }}>
-                Use <strong>Compact</strong> if the notice slightly spills to a second page. Signature (Sd/-) and Copy to always stay together with the final clause.
-              </Typography>
-            </Box>
+              note="Use Compact if the notice slightly spills to a second page. Signature (Sd/-) and Copy to always stay together with the final clause."
+            />
 
             {/* Quality / Missing Info Alerts */}
             {qualityChecklist.length > 0 && (

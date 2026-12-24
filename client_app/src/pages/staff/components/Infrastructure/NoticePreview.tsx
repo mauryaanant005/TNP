@@ -6,6 +6,7 @@ import noticeHeader from "@/assets/tcet header.png";
 import noticeFooter from "@/assets/tcet footer.png";
 import logoWatermark from "@/assets/img/logo.png";
 import type { InfraFormData } from "./infraDefaults";
+import { normalizeNoticeSpacing } from "../placement/placementNoticeRoles";
 
 const formatCityPin = (city?: string, pin?: string): string => {
   const c = (city ?? "").trim();
@@ -42,6 +43,9 @@ const NoticePreview = React.forwardRef<
   const formattedDate = formatDate(formData.date);
   const currentYear = new Date().getFullYear();
   const { containerRef, previewZoom } = useA4PreviewZoom();
+  const spacing = normalizeNoticeSpacing(formData.layoutSpacing);
+  const gapPx = spacing.fieldGapPx;
+  const lh = spacing.lineHeight;
 
   return (
     <div className="notice-document-wrapper" ref={containerRef}>
@@ -224,10 +228,10 @@ const NoticePreview = React.forwardRef<
                   {/* Main Body */}
                   <div
                     className="main-body"
-                    style={{ fontSize: "12px", color: "#000000" }}
+                    style={{ fontSize: "12px", color: "#000000", lineHeight: lh }}
                   >
                     {/* Subject */}
-                    <p style={{ margin: "8px 0 6px 0", fontWeight: 700 }}>
+                    <p style={{ margin: `${gapPx}px 0 ${gapPx}px 0`, fontWeight: 700 }}>
                       Sub:{" "}
                       {formData.subject && formData.subject.trim()
                         ? formData.subject
@@ -236,7 +240,7 @@ const NoticePreview = React.forwardRef<
 
                     {/* Salutation */}
                     {formData.salutation?.trim() && (
-                      <p style={{ margin: "6px 0 6px 0", fontWeight: 700 }}>
+                      <p style={{ margin: `${gapPx}px 0 ${gapPx}px 0`, fontWeight: 700 }}>
                         {formData.salutation}
                       </p>
                     )}
@@ -245,9 +249,9 @@ const NoticePreview = React.forwardRef<
                     {formData.introParagraph && formData.introParagraph.trim() && (
                       <p
                         style={{
-                          margin: "6px 0 10px 0",
+                          margin: `${gapPx}px 0 ${gapPx + 2}px 0`,
                           textAlign: "justify",
-                          lineHeight: "1.45",
+                          lineHeight: lh,
                         }}
                       >
                         {formData.introParagraph}
@@ -360,42 +364,52 @@ const NoticePreview = React.forwardRef<
                       </div>
                     )}
 
-                    {/* Closing paragraph */}
-                    {formData.closingParagraph && formData.closingParagraph.trim() && (
-                      <p
-                        style={{
-                          marginTop: "8px",
-                          marginBottom: "4px",
-                          textAlign: "justify",
-                          lineHeight: "1.45",
-                          pageBreakInside: "avoid",
-                        }}
-                      >
-                        {formData.closingParagraph}
-                      </p>
-                    )}
-
-                    {/* Thanking line */}
-                    {formData.thankingLine && (
-                      <p
-                        style={{
-                          marginTop: "6px",
-                          marginBottom: "2px",
-                          pageBreakInside: "avoid",
-                        }}
-                      >
-                        {formData.thankingLine}
-                      </p>
-                    )}
-
-                    {/* Signatory (Right, ABOVE) and Copy to (Left, BELOW) */}
+                    {/* Closing + Thanking + Signatory (Right) + Copy to (Left) kept atomic */}
                     <div
+                      className="notice-closing-atomic"
                       style={{
-                        marginTop: "14px",
-                        marginBottom: "8px",
+                        breakInside: "avoid",
                         pageBreakInside: "avoid",
                       }}
                     >
+                      {formData.closingParagraph && formData.closingParagraph.trim() && (
+                        <p
+                          style={{
+                            marginTop: `${gapPx}px`,
+                            marginBottom: `${Math.max(2, gapPx - 2)}px`,
+                            textAlign: "justify",
+                            lineHeight: lh,
+                          }}
+                        >
+                          {formData.closingParagraph}
+                        </p>
+                      )}
+
+                      {formData.thankingLine && (
+                        <p
+                          style={{
+                            marginTop: `${Math.max(2, gapPx - 1)}px`,
+                            marginBottom: "2px",
+                          }}
+                        >
+                          {formData.thankingLine}
+                        </p>
+                      )}
+
+                      {spacing.signatureGapLines > 0 && (
+                        <div
+                          aria-hidden="true"
+                          style={{ height: `${spacing.signatureGapLines * 14}px` }}
+                        />
+                      )}
+
+                      {/* Signatory (Right, ABOVE) and Copy to (Left, BELOW) */}
+                      <div
+                        style={{
+                          marginTop: "6px",
+                          marginBottom: "8px",
+                        }}
+                      >
                       {/* Signatory Block — Positioned on Right, ABOVE Copy to */}
                       <div
                         style={{
@@ -445,6 +459,7 @@ const NoticePreview = React.forwardRef<
                           <span>{formData.copyTo}</span>
                         </div>
                       )}
+                      </div>
                     </div>
                   </div>
                 </div>

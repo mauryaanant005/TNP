@@ -16,6 +16,8 @@ import toast from "react-hot-toast";
 import { apiFetch } from "@/lib/api";
 import { getCookie } from "@/utils";
 import SavedDraftsModal from "../placement/SavedDraftsModal";
+import NoticeSpacingControls from "../NoticeSpacingControls";
+import { normalizeNoticeSpacing } from "../placement/placementNoticeRoles";
 import LiveInstitutionalPreview, {
   A4_PRINT_PAGE_STYLE,
   NoticeQualityAlerts,
@@ -1235,6 +1237,17 @@ export const DutyChart: React.FC = () => {
                   />
                 </div>
               </div>
+            </div>
+
+            {/* Word-style Page Spacing & Signature Fit */}
+            <div style={{ marginTop: "12px" }}>
+              <NoticeSpacingControls
+                value={normalizeNoticeSpacing(formData.layoutSpacing)}
+                onChange={(next) =>
+                  setFormData((prev) => ({ ...prev, layoutSpacing: next }))
+                }
+                note="Use Compact if the duty chart spills to a second page. Notes, signatory, and Copy to always stay together."
+              />
             </div>
 
             {/* Quality / Missing Info Alerts */}

@@ -1,4 +1,4 @@
-"""Export Placement Opportunities and Company Master data in canonical 36-column format."""
+"""Export Placement Opportunities and Company Master data in canonical 24-column Notice format."""
 
 import csv
 import io
@@ -6,62 +6,65 @@ import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from placements.bulk_import.constants import (
-    CANONICAL_COLUMNS,
-    DEPARTMENT_COLUMNS,
-)
+from placements.bulk_import.constants import CANONICAL_COLUMNS
 from placements.models import PlacementOpportunity
 
 
 def build_row_data(index: int, opp: PlacementOpportunity) -> dict:
-    """Transform a PlacementOpportunity model instance into a canonical 36-column dictionary."""
+    """Transform a PlacementOpportunity model instance into a canonical 24-column dictionary."""
     company = opp.company
     departments = opp.eligible_departments or []
-
-    # Job profiles (up to 5)
-    profiles = opp.job_profiles or []
-    profile_dict = {}
-    for i in range(1, 6):
-        profile_dict[f"Job Profile {i}"] = profiles[i - 1] if len(profiles) >= i else ""
-
-    # Skills (up to 8)
     skills = opp.skills or []
-    skill_dict = {}
-    for i in range(1, 9):
-        skill_dict[f"Skillset Required {i}"] = skills[i - 1] if len(skills) >= i else ""
+    profiles = opp.job_profiles or []
 
-    # Department flags
-    dept_dict = {}
-    for dept in DEPARTMENT_COLUMNS:
-        dept_dict[dept] = "Yes" if dept in departments else "No"
-
-    # Emolument display
+    # Compensation vs Stipend display based on opportunity type / unit
     emolument = opp.emolument_raw
     if not emolument and opp.emolument_value:
-        emolument = f"{opp.emolument_value} {opp.emolument_unit}"
+        emolument = f"{opp.emolument_value} {opp.emolument_unit}".strip()
+
+    is_internship = (opp.placement_internship or "").strip().lower() == "internship"
+    is_monthly = (opp.emolument_unit or "").upper() == "MONTHLY_STIPEND"
+    stipend_val = emolument if (is_internship or is_monthly) else ""
+    ctc_val = "" if (is_internship or is_monthly) else emolument
+
+    eligibility_text = (opp.eligibility_criteria or "").strip()
+    if not eligibility_text and departments:
+        eligibility_text = ", ".join(departments)
+
+    skills_text = "\n".join(f"• {s}" for s in skills if str(s).strip())
+    roles_text = "\n".join(str(p) for p in profiles if str(p).strip() and str(p).strip().lower() != (opp.designation or "").strip().lower())
 
     row = {
         "Sr. No.": index,
-        "Batch": opp.batch,
+        "Notice Type": opp.placement_internship or "Placement",
+        "Notice Serial No.": opp.source_sr_no or "",
+        "Notice Date": "",
+        "Batch": opp.batch or "",
+        "To": "",
+        "Sub": f"{company.name} - {opp.designation}".strip(" -") if (company or opp.designation) else "",
         "Name of the Company": company.name if company else "",
-        "Eligibility Criteria": opp.eligibility_criteria or "",
-        **dept_dict,
+        "Eligibility Criteria": eligibility_text,
         "Designation": opp.designation or "",
-        "Tech / Non-Tech": opp.tech_nontech or "",
-        **profile_dict,
-        **skill_dict,
-        "Emolument (CTC)": emolument or "",
-        "Selection Process": opp.selection_process or "",
+        "Roles & Responsibility": roles_text,
+        "Skills Required": skills_text,
+        "Stipend": stipend_val or "",
+        "Compensation (CTC)": ctc_val or "",
+        "Internship Duration": "",
+        "Location": "",
+        "Mode": "",
+        "Job Conditions / Service Agreement": opp.selection_process or "",
+        "Registration Deadline": "",
+        "Link for College Registration": "",
         "Company Website": (company.website if company else ""),
-        "Placement / Internship": opp.placement_internship or "",
-        "Eligible Department": ", ".join(departments),
-        "No Of Offers": opp.number_of_offers or "",
+        "Note": "",
+        "Signatory": "",
+        "Signatory Designation": "",
     }
     return row
 
 
 def export_opportunities_to_csv(queryset) -> io.StringIO:
-    """Generate CSV string buffer containing opportunities in canonical 36-column format."""
+    """Generate CSV string buffer containing opportunities in canonical 24-column format."""
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=CANONICAL_COLUMNS)
     writer.writeheader()
@@ -79,7 +82,7 @@ def export_opportunities_to_csv(queryset) -> io.StringIO:
 
 
 def export_opportunities_to_excel(queryset) -> io.BytesIO:
-    """Generate professional Excel workbook with TCET header styling and 36 canonical columns."""
+    """Generate professional Excel workbook with TCET header styling and 24 canonical columns."""
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Placement Records"
@@ -94,8 +97,8 @@ def export_opportunities_to_excel(queryset) -> io.BytesIO:
         top=Side(style="thin", color="D1D5DB"),
         bottom=Side(style="thin", color="D1D5DB"),
     )
-    center_align = Alignment(horizontal="center", vertical="center")
-    left_align = Alignment(horizontal="left", vertical="center")
+    center_align = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    left_align = Alignment(horizontal="left", vertical="top", wrap_text=True)
 
     # Write Header Row
     ws.append(CANONICAL_COLUMNS)
@@ -105,7 +108,7 @@ def export_opportunities_to_excel(queryset) -> io.BytesIO:
         cell.font = header_font
         cell.alignment = center_align
         cell.border = thin_border
-    ws.row_dimensions[1].height = 28
+    ws.row_dimensions[1].height = 30
 
     # Write Data Rows
     # Apply select_related; only reorder if the queryset has not already been sliced
@@ -119,7 +122,7 @@ def export_opportunities_to_excel(queryset) -> io.BytesIO:
         ws.append(row_values)
 
         row_num = ws.max_row
-        ws.row_dimensions[row_num].height = 20
+        ws.row_dimensions[row_num].height = 24
 
         # Alternate row fill
         row_fill = PatternFill(
@@ -134,9 +137,8 @@ def export_opportunities_to_excel(queryset) -> io.BytesIO:
             cell.fill = row_fill
             cell.border = thin_border
 
-            # Alignment logic
             col_name = CANONICAL_COLUMNS[col_num - 1]
-            if col_name in ["Sr. No.", "Batch", "Placement / Internship", "No Of Offers"] or col_name in DEPARTMENT_COLUMNS:
+            if col_name in ("Sr. No.", "Notice Type", "Notice Date", "Batch", "Mode"):
                 cell.alignment = center_align
             else:
                 cell.alignment = left_align
@@ -144,9 +146,10 @@ def export_opportunities_to_excel(queryset) -> io.BytesIO:
     # Auto-adjust column widths
     for col in ws.columns:
         col_letter = get_column_letter(col[0].column)
-        max_len = max(len(str(cell.value or "")) for cell in col)
-        ws.column_dimensions[col_letter].width = min(max(max_len + 3, 10), 38)
+        max_len = max(len(str(cell.value or "").splitlines()[0]) if cell.value else 0 for cell in col)
+        ws.column_dimensions[col_letter].width = min(max(max_len + 3, 12), 40)
 
+    ws.freeze_panes = "A2"
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)

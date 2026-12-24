@@ -652,7 +652,7 @@ html.dark .pie-banner-neutral { color: #d1d5db; }
         <div>
             <h1 class="pie-title">Placement Import &amp; Export</h1>
             <p class="pie-subtitle">
-                Upload 36-column spreadsheets for validation before committing, or export existing placement opportunities.
+                Upload 24-column notice spreadsheets for validation before committing, or export existing placement opportunities.
             </p>
         </div>
         <div class="pie-actions">
@@ -840,11 +840,11 @@ html.dark .pie-banner-neutral { color: #d1d5db; }
                     <thead>
                         <tr>
                             <th>Row</th>
+                            <th>Notice Type</th>
                             <th>Company</th>
                             <th>Batch</th>
                             <th>Designation</th>
-                            <th>Type</th>
-                            <th>CTC</th>
+                            <th>CTC / Stipend</th>
                             <th>Status</th>
                             <th>Validation Notes</th>
                         </tr>
@@ -853,10 +853,10 @@ html.dark .pie-banner-neutral { color: #d1d5db; }
                         {% for row in preview_rows %}
                         <tr>
                             <td class="pie-mono">{{ row.row_number }}</td>
+                            <td>{{ row.normalized_data.placement_internship|default:"-" }}</td>
                             <td style="font-weight: 500;">{{ row.normalized_data.company_name|default:"-" }}</td>
                             <td>{{ row.normalized_data.batch|default:"-" }}</td>
                             <td>{{ row.normalized_data.designation|default:"-" }}</td>
-                            <td>{{ row.normalized_data.placement_internship|default:"-" }}</td>
                             <td>{{ row.normalized_data.emolument_raw|default:"-" }}</td>
                             <td>
                                 <span class="pie-badge pie-badge-{{ row.status|lower }}">{{ row.status }}</span>
@@ -959,7 +959,7 @@ html.dark .pie-banner-neutral { color: #d1d5db; }
                 <div>
                     <h2 class="pie-card-title">Upload Spreadsheet</h2>
                     <p class="pie-card-desc">
-                        Accepted formats: .xlsx, .xls, or .csv (max 15 MB, up to 5,000 rows). Uses the 36-column placement template.
+                        Accepted formats: .xlsx, .xls, or .csv (max 15 MB, up to 5,000 rows). Uses the 24-column notice-based placement template (legacy 36-column files also supported).
                     </p>
                 </div>
             </div>
@@ -1080,7 +1080,7 @@ html.dark .pie-banner-neutral { color: #d1d5db; }
             <div class="pie-card-header">
                 <div>
                     <h2 class="pie-card-title">Filter Opportunities</h2>
-                    <p class="pie-card-desc">Narrow records before downloading the 36-column Excel or CSV export.</p>
+                    <p class="pie-card-desc">Narrow records before downloading the 24-column notice-based Excel or CSV export.</p>
                 </div>
             </div>
             <form method="get" action="{% url 'admin:placements_placement_import_export' %}" class="pie-filter-grid">
@@ -1120,7 +1120,7 @@ html.dark .pie-banner-neutral { color: #d1d5db; }
 
         <div class="pie-banner">
             <div>
-                <strong>{{ total_export_count }}</strong> matching opportunit{{ total_export_count|pluralize:"y,ies" }} ready for export (36 columns).
+                <strong>{{ total_export_count }}</strong> matching opportunit{{ total_export_count|pluralize:"y,ies" }} ready for export (24 columns).
             </div>
             <div class="pie-actions">
                 <a href="?tab=export&amp;batch={{ selected_batch|urlencode }}&amp;type={{ selected_type|urlencode }}&amp;q={{ search_query|urlencode }}&amp;action=export_excel"

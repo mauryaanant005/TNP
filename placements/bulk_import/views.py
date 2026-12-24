@@ -49,7 +49,7 @@ def check_session_ownership(request, session: ImportSession):
 
 
 class TemplateDownloadView(APIView):
-    """Download official 36-column Excel template with sample rows and guidelines."""
+    """Download official 24-column Excel template with sample rows and guidelines."""
     permission_classes = [IsAuthenticated, HasRole.of(*ROLES.PLACEMENT_DRIVE)]
 
     def get(self, request, *args, **kwargs):

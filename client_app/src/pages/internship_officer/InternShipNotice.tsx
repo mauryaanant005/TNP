@@ -35,6 +35,12 @@ import { api } from "@/lib/api";
 import LiveInstitutionalPreview, { A4_PRINT_PAGE_STYLE } from "@/pages/staff/components/LiveInstitutionalPreview";
 import OpportunitySearchCard, { OpportunityItem } from "@/pages/staff/components/placement/OpportunitySearchCard";
 import SavedDraftsModal, { DraftItem } from "@/pages/staff/components/placement/SavedDraftsModal";
+import NoticeSpacingControls from "@/pages/staff/components/NoticeSpacingControls";
+import {
+  DEFAULT_NOTICE_SPACING,
+  NoticeLayoutSpacing,
+  normalizeNoticeSpacing,
+} from "@/pages/staff/components/placement/placementNoticeRoles";
 import InternshipNoticePreview, {
   InternshipNoticePreviewData,
   InternshipRoleItem,
@@ -202,6 +208,9 @@ const InternshipNotice: React.FC = () => {
   const [isSaved, setIsSaved] = useState<boolean>(false);
   const [isDirty, setIsDirty] = useState<boolean>(false);
   const [draftsOpen, setDraftsOpen] = useState<boolean>(false);
+  const [layoutSpacing, setLayoutSpacing] = useState<NoticeLayoutSpacing>({
+    ...DEFAULT_NOTICE_SPACING,
+  });
 
   const contentRef = useRef<HTMLDivElement>(null);
   const reactPrintFn = useReactToPrint({
@@ -428,6 +437,7 @@ const InternshipNotice: React.FC = () => {
   const handleResetForm = () => {
     setSelectedOpportunity(null);
     setFormData(getInitialFormState());
+    setLayoutSpacing({ ...DEFAULT_NOTICE_SPACING });
     setSelectedBatches([]);
     setEligibleBranches([]);
     setRoles([emptyRoleItem()]);
@@ -452,6 +462,7 @@ const InternshipNotice: React.FC = () => {
       setErrors({});
       setIsSaved(true);
       setIsDirty(false);
+      setLayoutSpacing(normalizeNoticeSpacing(custom.layout_spacing));
 
       const loadedBranches: string[] = Array.isArray(custom.eligible_branches)
         ? custom.eligible_branches.map((b: string) => (b === "ALL" ? "ALL BRANCHES" : b))
@@ -662,6 +673,7 @@ const InternshipNotice: React.FC = () => {
             college_registration_link: formData.collegeRegistrationLink.trim(),
             company_website: formData.companyWebsite.trim(),
             roles_data: cleanedRoles,
+            layout_spacing: layoutSpacing,
           },
         },
         { headers: { "X-CSRFToken": csrfToken || "" } }
@@ -711,8 +723,9 @@ const InternshipNotice: React.FC = () => {
       deadlineTime: formData.deadlineTime,
       collegeRegistrationLink: formData.collegeRegistrationLink,
       companyWebsite: formData.companyWebsite,
+      layoutSpacing,
     }),
-    [formData, batchDisplay, eligibleBranches, roles]
+    [formData, batchDisplay, eligibleBranches, roles, layoutSpacing]
   );
 
   return (
@@ -1258,6 +1271,17 @@ const InternshipNotice: React.FC = () => {
                   />
                 </Grid>
               </Grid>
+
+              <Box sx={{ mt: 2.5 }}>
+                <NoticeSpacingControls
+                  value={layoutSpacing}
+                  onChange={(next) => {
+                    setIsDirty(true);
+                    setLayoutSpacing(next);
+                  }}
+                  note="Use Compact if the internship notice spills onto a second page. Signature (Sd/-) and Copy to always stay together."
+                />
+              </Box>
 
               <Box
                 sx={{

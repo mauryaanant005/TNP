@@ -1,8 +1,12 @@
-import { forwardRef, useMemo } from "react";
+import React, { forwardRef, useMemo } from "react";
 import "./notice.css";
 import { useA4PreviewZoom } from "../../placement_officer/components/printConfig";
 import noticeHeader from "@/assets/tcet header.png";
 import noticeFooter from "@/assets/tcet footer.png";
+import {
+  NoticeLayoutSpacing,
+  normalizeNoticeSpacing,
+} from "../../staff/components/placement/placementNoticeRoles";
 
 export interface TableRow {
   BatchNo?: string;
@@ -34,6 +38,7 @@ export interface TrainingNoticeFormData {
   From_designation?: string;
   Note?: string;
   tableData?: TableRow[];
+  layoutSpacing?: NoticeLayoutSpacing;
 }
 
 interface NoticeProps {
@@ -109,11 +114,16 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(({ formData }, ref) => {
     formData.tableData.length > 0 &&
     Boolean(formData.tableData[0]?.BatchNo || formData.tableData[0]?.Program);
   const { containerRef, previewZoom } = useA4PreviewZoom();
+  const spacing = normalizeNoticeSpacing(formData.layoutSpacing);
+  const spacingVars = {
+    "--notice-field-gap": `${spacing.fieldGapPx}px`,
+    "--notice-line-height": `${spacing.lineHeight}`,
+  } as React.CSSProperties;
 
   return (
     <div className="notice-document-wrapper" ref={containerRef}>
       <div className="notice-zoom-stage" style={{ zoom: previewZoom }}>
-        <div className="main-notice" ref={ref}>
+        <div className="main-notice main-notice--flow-end" style={spacingVars} ref={ref}>
         {/* Multi-page table layout for printing with repeating header */}
         <table className="notice-page-table">
           <thead className="notice-page-thead">
@@ -308,11 +318,16 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(({ formData }, ref) => {
                     )}
                   </div>
 
-                  {/* Flexible Vertical Spacer to naturally push footer/signatory */}
-                  <div className="notice-flexible-spacer" />
-
-                  {/* Atomic Bottom Block: Issuing Authority (Right) & Copy To (Left) */}
-                  <div className="notice-bottom-section notice-footer-container">
+                  {/* Atomic Bottom Block: Spacer + Issuing Authority (Right) & Copy To (Left) */}
+                  <div className="notice-closing-atomic">
+                    {spacing.signatureGapLines > 0 && (
+                      <div
+                        className="notice-word-spacer"
+                        style={{ height: `${spacing.signatureGapLines * 14}px` }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <div className="notice-bottom-section notice-footer-container">
                     <div className="signature-row-wrapper">
                       <div className="fromto-signature-block signature-section">
                         <p className="sig-sd">Sd/-</p>
@@ -353,6 +368,7 @@ const Notice = forwardRef<HTMLDivElement, NoticeProps>(({ formData }, ref) => {
                         </div>
                       </div>
                     </div>
+                  </div>
                   </div>
                 </div>
               </td>

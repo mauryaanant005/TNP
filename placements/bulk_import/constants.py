@@ -1,7 +1,35 @@
-"""Constants and canonical schemas for the 36-column Bulk Company Import."""
+"""Constants and canonical schemas for the 24-column Notice-based Bulk Placement Import."""
 
-# The exact 36 supported columns in official order
+# The exact 24 supported columns matching the generated TCET Notice Excel format
 CANONICAL_COLUMNS = [
+    "Sr. No.",
+    "Notice Type",
+    "Notice Serial No.",
+    "Notice Date",
+    "Batch",
+    "To",
+    "Sub",
+    "Name of the Company",
+    "Eligibility Criteria",
+    "Designation",
+    "Roles & Responsibility",
+    "Skills Required",
+    "Stipend",
+    "Compensation (CTC)",
+    "Internship Duration",
+    "Location",
+    "Mode",
+    "Job Conditions / Service Agreement",
+    "Registration Deadline",
+    "Link for College Registration",
+    "Company Website",
+    "Note",
+    "Signatory",
+    "Signatory Designation",
+]
+
+# Legacy 36-column schema preserved for backwards-compatible parsing of older files
+LEGACY_CANONICAL_COLUMNS = [
     "Sr. No.",
     "Batch",
     "Name of the Company",

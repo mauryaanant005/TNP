@@ -107,13 +107,24 @@ def auto_map_columns(headers: List[str]) -> Dict[str, str]:
         re.sub(r"[^a-zA-Z0-9&]", "", col).lower(): col for col in CANONICAL_COLUMNS
     }
 
-    # Extra synonyms covering real-world TCET Excel variants
+    # Extra synonyms covering both 24-column Notice sheets and legacy 36-column TCET Excel variants
     synonyms = {
         # Sr. No. variants
         "srno": "Sr. No.",
-        "srno": "Sr. No.",
         "sno": "Sr. No.",
         "serialno": "Sr. No.",
+        # Notice Type / Placement-Internship
+        "noticetype": "Notice Type",
+        "placementinternship": "Notice Type",
+        "placementorinternsip": "Notice Type",
+        "type": "Notice Type",
+        # Notice Serial / Date / Addressing
+        "noticeserialno": "Notice Serial No.",
+        "noticeserialnumber": "Notice Serial No.",
+        "noticedate": "Notice Date",
+        "to": "To",
+        "sub": "Sub",
+        "subject": "Sub",
         # Batch
         "batch": "Batch",
         # Company name
@@ -124,37 +135,67 @@ def auto_map_columns(headers: List[str]) -> Dict[str, str]:
         "eligibility": "Eligibility Criteria",
         "eligibilitycriteria": "Eligibility Criteria",
         # Designation
+        "designation": "Designation",
         "role": "Designation",
         "profile": "Designation",
         "position": "Designation",
         "jobrole": "Designation",
-        # CTC
-        "ctc": "Emolument (CTC)",
-        "salary": "Emolument (CTC)",
-        "package": "Emolument (CTC)",
-        "emolumentctc": "Emolument (CTC)",
-        "emolument": "Emolument (CTC)",
-        # Website
+        # Roles & Responsibility
+        "roles&responsibility": "Roles & Responsibility",
+        "rolesandresponsibility": "Roles & Responsibility",
+        "rolesresponsibilities": "Roles & Responsibility",
+        "roles&responsibilities": "Roles & Responsibility",
+        "jobdescription": "Roles & Responsibility",
+        # Skills Required
+        "skillsrequired": "Skills Required",
+        "requiredskills": "Skills Required",
+        "skills": "Skills Required",
+        "skillset": "Skills Required",
+        # Stipend & Compensation (CTC)
+        "stipend": "Stipend",
+        "ctc": "Compensation (CTC)",
+        "compensation": "Compensation (CTC)",
+        "compensationctc": "Compensation (CTC)",
+        "salary": "Compensation (CTC)",
+        "package": "Compensation (CTC)",
+        "emolumentctc": "Compensation (CTC)",
+        "emolument": "Compensation (CTC)",
+        # Internship / Location / Mode / Conditions
+        "internshipduration": "Internship Duration",
+        "duration": "Internship Duration",
+        "location": "Location",
+        "joblocation": "Location",
+        "mode": "Mode",
+        "workmode": "Mode",
+        "jobconditionsserviceagreement": "Job Conditions / Service Agreement",
+        "jobconditions": "Job Conditions / Service Agreement",
+        "serviceagreement": "Job Conditions / Service Agreement",
+        "bond": "Job Conditions / Service Agreement",
+        # Registration / Links / Notes / Signatory
+        "registrationdeadline": "Registration Deadline",
+        "deadline": "Registration Deadline",
+        "lastdate": "Registration Deadline",
+        "linkforcollegeregistration": "Link for College Registration",
+        "collegeregistrationlink": "Link for College Registration",
+        "registrationlink": "Link for College Registration",
         "website": "Company Website",
         "url": "Company Website",
         "companywebsite": "Company Website",
-        # Placement/Internship — many spacing variants in real files
-        "placementinternship": "Placement / Internship",
-        "placementorinternsip": "Placement / Internship",
-        "type": "Placement / Internship",
-        # Offers
+        "note": "Note",
+        "notes": "Note",
+        "remarks": "Note",
+        "signatory": "Signatory",
+        "signatorydesignation": "Signatory Designation",
+        # Legacy columns preserved verbatim for validator fallback
         "offers": "No Of Offers",
         "noofoffers": "No Of Offers",
         "numberofoffers": "No Of Offers",
-        # Departments
         "branches": "Eligible Department",
         "eligibledepartment": "Eligible Department",
         "eligibledepartments": "Eligible Department",
         "department": "Eligible Department",
-        # Selection
         "process": "Selection Process",
         "selectionprocess": "Selection Process",
-        # Tech/Non-Tech
         "technontech": "Tech / Non-Tech",
         "techornon": "Tech / Non-Tech",
         "technical": "Tech / Non-Tech",

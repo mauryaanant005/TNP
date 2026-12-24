@@ -1,15 +1,15 @@
-"""Official 36-column Excel Template Generator for Bulk Company Import."""
+"""Official 24-column Notice-based Excel Template Generator for Bulk Placement Import."""
 
 import io
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
-from placements.bulk_import.constants import CANONICAL_COLUMNS, DEPARTMENT_COLUMNS
+from placements.bulk_import.constants import CANONICAL_COLUMNS
 
 
 def generate_company_import_template() -> io.BytesIO:
-    """Generate an official .xlsx workbook containing all 36 canonical headers,
+    """Generate an official .xlsx workbook containing all 24 notice-based canonical headers,
 
     sample demonstration rows, and styling aligned with TCET institutional guidelines.
     """
@@ -17,13 +17,9 @@ def generate_company_import_template() -> io.BytesIO:
     ws = wb.active
     ws.title = "Company_Import_Template"
 
-    # Header styling: Navy fill (#1B365D), white bold text, centered
+    # Header styling: Navy fill (#153F74), white bold text, centered
     header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
-    header_fill = PatternFill(start_color="1B365D", end_color="1B365D", fill_type="solid")
-    
-    # Department header styling: Royal Blue fill (#2C5282)
-    dept_header_fill = PatternFill(start_color="2C5282", end_color="2C5282", fill_type="solid")
-
+    header_fill = PatternFill(start_color="153F74", end_color="153F74", fill_type="solid")
     header_alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     thin_border = Border(
         left=Side(style="thin", color="CCCCCC"),
@@ -38,100 +34,165 @@ def generate_company_import_template() -> io.BytesIO:
         cell.font = header_font
         cell.alignment = header_alignment
         cell.border = thin_border
+        cell.fill = header_fill
 
-        if col_name in DEPARTMENT_COLUMNS:
-            cell.fill = dept_header_fill
-        else:
-            cell.fill = header_fill
-
-    ws.row_dimensions[1].height = 28
+    ws.row_dimensions[1].height = 30
 
     # 2. Sample Data Rows (Sample demonstration values, not persisted automatically)
     sample_rows = [
         [
-            1, "2027", "Tata Consultancy Services", "Min 60% in 10th, 12th & Engg, No Live Backlogs",
-            "Yes", "Yes", "No", "Yes", "Yes", "Yes", "Yes", "Yes", "Yes", "No", "No",
-            "Assistant System Engineer", "Tech",
-            "Ninja Developer", "Digital Specialist", "Prime Innovator", "", "",
-            "Java", "Python", "SQL", "Data Structures", "Cloud Fundamentals", "", "", "",
-            "7.5 LPA", "Online Test -> Technical Interview -> HR Round",
-            "https://www.tcs.com", "Placement", "COMP, IT, AI&DS, AI&ML, CSE, E&CS, E&TC, IOT", 50,
+            1,
+            "Placement",
+            "TCET/T&P/PMT 101 of 2027",
+            "15/01/2027",
+            "2027",
+            "All Final Year Students",
+            "Campus Recruitment Drive for Tata Consultancy Services",
+            "Tata Consultancy Services",
+            "BE / B.Tech (COMP, IT, AI&DS, AI&ML, CSE, E&CS, E&TC, IOT) - Min 60% throughout, No Live Backlogs",
+            "Assistant System Engineer",
+            "Develop, test, and maintain enterprise software applications across agile squads.",
+            "• Java\n• Python\n• SQL\n• Data Structures\n• Cloud Fundamentals",
+            "",
+            "7.5 LPA",
+            "",
+            "Mumbai / Pan India",
+            "Full-Time (On-site)",
+            "Online Test -> Technical Interview -> HR Round",
+            "20/01/2027 by 5:00 PM",
+            "https://forms.gle/example-tcs-2027",
+            "https://www.tcs.com",
+            "Students must carry updated resume and college ID card.",
+            "Dr. Zahir Aalam",
+            "Dean (TP&IL)",
         ],
         [
-            2, "2027", "JPMorgan Chase & Co.", "Min 7.5 CGPA, No active KT",
-            "Yes", "Yes", "No", "Yes", "Yes", "No", "No", "No", "Yes", "No", "No",
-            "Software Engineer Intern", "Tech",
-            "Summer Technology Analyst", "", "", "", "",
-            "Algorithms", "Problem Solving", "C++", "Java", "System Design", "", "", "",
-            "₹50,000/month", "Coding Assessment -> Superday Interview",
-            "https://www.jpmorganchase.com", "Internship", "COMP, IT, AI&DS, AI&ML, CSE", 15,
+            2,
+            "Internship",
+            "TCET/T&P/INT 25 of 2027",
+            "20/01/2027",
+            "2028",
+            "Third Year Students",
+            "Summer Internship Opportunity at JPMorgan Chase & Co.",
+            "JPMorgan Chase & Co.",
+            "TE (COMP, IT, AI&DS, AI&ML, CSE) - Min 7.5 CGPA, No active KT",
+            "Software Engineer Intern",
+            "Collaborate with engineering teams to design, build, and test fintech services.",
+            "• Algorithms\n• C++\n• Java\n• Problem Solving\n• System Design",
+            "INR 50,000 Per Month",
+            "",
+            "2 Months",
+            "Mumbai",
+            "Hybrid",
+            "Coding Assessment -> Superday Interview",
+            "25/01/2027 by 11:00 AM",
+            "https://forms.gle/example-jpm-2028",
+            "https://www.jpmorganchase.com",
+            "PPO consideration subject to internship performance.",
+            "Dr. Zahir Aalam",
+            "Dean (TP&IL)",
         ],
         [
-            3, "2026", "Deloitte USI", "Min 6.5 CGPA across all semesters",
-            "Yes", "Yes", "Yes", "Yes", "Yes", "Yes", "Yes", "Yes", "Yes", "Yes", "Yes",
-            "Business Technology Analyst", "Both",
-            "Advisory Analyst", "Consulting Analyst", "", "", "",
-            "Communication", "Analytics", "SQL", "Excel", "Python", "", "", "",
-            "₹6,50,000", "Aptitude -> Group Discussion -> Interview",
-            "https://www.deloitte.com", "Placement", "All Departments", 30,
+            3,
+            "Placement",
+            "TCET/T&P/PMT 105 of 2026",
+            "22/01/2026",
+            "2026",
+            "All Final Year Students",
+            "Campus Drive for Deloitte USI",
+            "Deloitte USI",
+            "All Branches - Min 6.5 CGPA across all semesters",
+            "Business Technology Analyst",
+            "Support client advisory engagements, data analysis, and technology implementation.",
+            "• Communication\n• Analytics\n• SQL\n• Excel\n• Python",
+            "",
+            "INR 6.5 LPA",
+            "",
+            "Mumbai / Hyderabad",
+            "Hybrid",
+            "Aptitude -> Group Discussion -> Personal Interview",
+            "28/01/2026 by 4:00 PM",
+            "https://forms.gle/example-deloitte-2026",
+            "https://www.deloitte.com",
+            "All selected students must complete onboarding formalities.",
+            "Dr. Zahir Aalam",
+            "Dean (TP&IL)",
         ],
     ]
 
     sample_font = Font(name="Calibri", size=10)
-    sample_alignment = Alignment(vertical="center")
+    sample_alignment = Alignment(vertical="top", wrap_text=True)
+    center_alignment = Alignment(horizontal="center", vertical="top", wrap_text=True)
 
     for row_idx, row_data in enumerate(sample_rows, start=2):
-        ws.row_dimensions[row_idx].height = 20
+        ws.row_dimensions[row_idx].height = 46
         for col_idx, value in enumerate(row_data, start=1):
             cell = ws.cell(row=row_idx, column=col_idx, value=value)
             cell.font = sample_font
-            cell.alignment = sample_alignment
+            cell.alignment = center_alignment if col_idx in (1, 2, 4, 5, 17) else sample_alignment
             cell.border = thin_border
 
-    # 3. Auto-fit column widths
-    for col_idx in range(1, len(CANONICAL_COLUMNS) + 1):
-        col_letter = get_column_letter(col_idx)
-        header_len = len(CANONICAL_COLUMNS[col_idx - 1])
-        ws.column_dimensions[col_letter].width = max(header_len + 4, 12)
+    # 3. Column widths
+    col_widths = {
+        "Sr. No.": 8,
+        "Notice Type": 14,
+        "Notice Serial No.": 24,
+        "Notice Date": 14,
+        "Batch": 14,
+        "To": 22,
+        "Sub": 32,
+        "Name of the Company": 26,
+        "Eligibility Criteria": 38,
+        "Designation": 26,
+        "Roles & Responsibility": 40,
+        "Skills Required": 30,
+        "Stipend": 22,
+        "Compensation (CTC)": 22,
+        "Internship Duration": 18,
+        "Location": 20,
+        "Mode": 16,
+        "Job Conditions / Service Agreement": 34,
+        "Registration Deadline": 22,
+        "Link for College Registration": 30,
+        "Company Website": 26,
+        "Note": 32,
+        "Signatory": 18,
+        "Signatory Designation": 20,
+    }
+    for col_idx, col_name in enumerate(CANONICAL_COLUMNS, start=1):
+        ws.column_dimensions[get_column_letter(col_idx)].width = col_widths.get(col_name, 18)
 
-    # Specific column width improvements
-    ws.column_dimensions["A"].width = 10  # Sr. No.
-    ws.column_dimensions["B"].width = 12  # Batch
-    ws.column_dimensions["C"].width = 32  # Name of the Company
-    ws.column_dimensions["D"].width = 40  # Eligibility Criteria
-    ws.column_dimensions["P"].width = 28  # Designation
-    ws.column_dimensions["AE"].width = 18 # Emolument (CTC)
-    ws.column_dimensions["AF"].width = 38 # Selection Process
-    ws.column_dimensions["AG"].width = 28 # Company Website
-    ws.column_dimensions["AI"].width = 40 # Eligible Department
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = f"A1:{get_column_letter(len(CANONICAL_COLUMNS))}{len(sample_rows) + 1}"
 
     # 4. Instructions worksheet
     instructions_ws = wb.create_sheet(title="Instructions")
     instructions = [
-        ("TCET Training & Placement Automation - Bulk Import Guidelines", True),
+        ("TCET Training & Placement Automation - Notice-Based Bulk Import Guidelines", True),
         ("", False),
         ("1. Required Fields:", True),
         ("   - 'Name of the Company', 'Batch', and 'Designation' must be provided on every row.", False),
-        ("2. Department Columns (AI&DS to MECH):", True),
-        ("   - Enter 'Yes', 'Y', '1', or 'True' if students from that branch are eligible; otherwise 'No'.", False),
-        ("3. Tech / Non-Tech Choices:", True),
-        ("   - Allowed values: 'Tech', 'Non-Tech', or 'Both'.", False),
-        ("4. Placement / Internship Choices:", True),
-        ("   - Allowed values: 'Placement', 'Internship', or 'Both'.", False),
-        ("5. Emolument (CTC):", True),
-        ("   - Supported formats: '7.5 LPA', '₹6 LPA', '600000', '₹25,000/month', etc.", False),
-        ("6. Website:", True),
-        ("   - Provide a valid corporate URL, e.g. 'https://www.company.com' or 'www.company.com'.", False),
+        ("2. Notice Type:", True),
+        ("   - Allowed values: 'Placement', 'Internship', or 'Both' (matches your Notice Excel export).", False),
+        ("3. Multiple Roles per Notice:", True),
+        ("   - Put each job profile / designation on its own row repeating the same Notice Serial No. & Company.", False),
+        ("4. Eligibility Criteria & Departments:", True),
+        ("   - Enter the exact eligibility text from the notice (e.g. 'All Branches', 'BE COMP, IT, AI&DS').", False),
+        ("   - Eligible branches are automatically extracted from this text during validation.", False),
+        ("5. Stipend & Compensation (CTC):", True),
+        ("   - Use 'Stipend' for internship/monthly pay (e.g. 'INR 30,000 Per Month' or 'Unpaid').", False),
+        ("   - Use 'Compensation (CTC)' for placement packages (e.g. 'INR 4.5 LPA', '7.5 LPA').", False),
+        ("6. Legacy Files:", True),
+        ("   - Existing 36-column spreadsheets are still automatically recognized during upload.", False),
         ("7. Important Note:", True),
-        ("   - Uploading this template will only create a preview session. No records are saved", False),
-        ("     to the database until you review the validation report and click Confirm Import.", False),
+        ("   - Uploading creates a staging preview only. Records are written only after you click Confirm.", False),
     ]
 
     for r_idx, (text, is_bold) in enumerate(instructions, start=1):
         cell = instructions_ws.cell(row=r_idx, column=1, value=text)
-        cell.font = Font(name="Calibri", size=11, bold=is_bold, color="1B365D" if is_bold else "000000")
+        cell.font = Font(name="Calibri", size=11, bold=is_bold, color="153F74" if is_bold else "000000")
 
-    instructions_ws.column_dimensions["A"].width = 85
+    instructions_ws.column_dimensions["A"].width = 92
 
     output = io.BytesIO()
     wb.save(output)

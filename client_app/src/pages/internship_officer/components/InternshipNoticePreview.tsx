@@ -1,6 +1,10 @@
-import { forwardRef, ReactNode } from "react";
+import React, { forwardRef, ReactNode } from "react";
 import "./InternshipNoticePreview.css";
 import { useA4PreviewZoom } from "../../placement_officer/components/printConfig";
+import {
+  NoticeLayoutSpacing,
+  normalizeNoticeSpacing,
+} from "../../staff/components/placement/placementNoticeRoles";
 import noticeHeader from "@/assets/tcet header.png";
 import noticeFooter from "@/assets/tcet footer.png";
 import tcetLogo from "@/assets/img/logo.png";
@@ -27,6 +31,7 @@ export interface InternshipNoticePreviewData {
   deadlineTime: string;
   collegeRegistrationLink: string;
   companyWebsite: string;
+  layoutSpacing?: NoticeLayoutSpacing;
 }
 
 const formatDisplayDate = (dateStr?: string): string => {
@@ -107,6 +112,11 @@ interface Props {
 
 const InternshipNoticePreview = forwardRef<HTMLDivElement, Props>(({ data }, ref) => {
   const { containerRef, previewZoom } = useA4PreviewZoom();
+  const spacing = normalizeNoticeSpacing(data.layoutSpacing);
+  const spacingVars = {
+    "--int-field-gap": `${spacing.fieldGapPx}px`,
+    "--int-line-height": `${spacing.lineHeight}`,
+  } as React.CSSProperties;
 
   const company = data.companyName.trim();
   const batch = data.batch.trim();
@@ -343,7 +353,7 @@ const InternshipNoticePreview = forwardRef<HTMLDivElement, Props>(({ data }, ref
   return (
     <div className="int-notice-wrapper" ref={containerRef}>
       <div className="int-notice-zoom-stage" style={{ zoom: previewZoom }}>
-        <div className="int-main-notice" ref={ref}>
+        <div className="int-main-notice" style={spacingVars} ref={ref}>
           {/* Faint centred TCET logo watermark */}
           <img src={tcetLogo} alt="" aria-hidden="true" className="int-watermark" />
 
@@ -413,6 +423,13 @@ const InternshipNoticePreview = forwardRef<HTMLDivElement, Props>(({ data }, ref
               <tr className="int-bottom-row">
                 <td>
                   <div className="int-bottom-block">
+                    {spacing.signatureGapLines > 0 && (
+                      <div
+                        className="int-word-spacer"
+                        style={{ height: `${spacing.signatureGapLines * 14}px` }}
+                        aria-hidden="true"
+                      />
+                    )}
                     <div className="int-signature-row">
                       <div className="int-signature-box">
                         <p className="int-sig-sd">Sd/-</p>

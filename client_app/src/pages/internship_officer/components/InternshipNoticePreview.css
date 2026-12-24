@@ -34,7 +34,7 @@
   box-shadow: 0 2px 12px rgba(15, 23, 42, 0.08);
   border-radius: 2px;
   margin: 0 auto;
-  line-height: 1.45;
+  line-height: var(--int-line-height, 1.45);
   overflow: hidden;
 }
 
@@ -195,7 +195,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: var(--int-field-gap, 7px);
   font-size: 9.8pt;
   color: #111827;
 }
@@ -204,7 +204,7 @@
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  line-height: 1.45;
+  line-height: var(--int-line-height, 1.45);
   overflow-wrap: anywhere;
   word-break: break-word;
   break-inside: avoid;

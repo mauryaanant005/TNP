@@ -3,6 +3,10 @@ import headerImage from "@/assets/tcet header.png";
 import { useA4PreviewZoom } from "../../../placement_officer/components/printConfig";
 import footerImage from "@/assets/tcet footer.png";
 import logoWatermark from "@/assets/img/logo.png";
+import {
+  NoticeLayoutSpacing,
+  normalizeNoticeSpacing,
+} from "../placement/placementNoticeRoles";
 
 export const PRINCIPAL_NAME = "Dr. B.K. Mishra";
 export const PRINCIPAL_DESIGNATION = "Principal";
@@ -50,6 +54,7 @@ export interface DutyChartFormData {
   signatoryName: string;
   signatoryDesignation: string;
   copyTo: string[];
+  layoutSpacing?: NoticeLayoutSpacing;
 }
 
 export interface DutyChartTableRow {
@@ -218,11 +223,14 @@ export const DutyChartPreview = React.forwardRef<HTMLDivElement, DutyChartPrevie
     };
 
     const { containerRef, previewZoom } = useA4PreviewZoom();
+    const spacing = normalizeNoticeSpacing(formData.layoutSpacing);
+    const gapPx = spacing.fieldGapPx;
+    const lh = spacing.lineHeight;
 
     return (
       <div className="dc-preview-wrapper" ref={containerRef}>
         <div className="notice-zoom-stage" style={{ zoom: previewZoom }}>
-          <div ref={ref} className="dc-document-container">
+          <div ref={ref} className="dc-document-container" style={{ lineHeight: lh }}>
           {/* Subtle Institutional Watermark */}
           <div className="dc-watermark-overlay" aria-hidden="true">
             <img src={logoWatermark} alt="" className="dc-watermark-img" />
@@ -270,17 +278,17 @@ export const DutyChartPreview = React.forwardRef<HTMLDivElement, DutyChartPrevie
                     </div>
 
                     {/* Recipient & Subject */}
-                    <div className="dc-recipient-section">
-                      <p className="dc-to-line">
+                    <div className="dc-recipient-section" style={{ lineHeight: lh }}>
+                      <p className="dc-to-line" style={{ marginBottom: `${gapPx}px` }}>
                         <strong>To:</strong> {formData.to || ""}
                       </p>
-                      <p className="dc-sub-line">
+                      <p className="dc-sub-line" style={{ marginBottom: `${gapPx}px` }}>
                         <strong>Sub:</strong> {formData.subject || ""}
                       </p>
                       {formData.intro && formData.intro.trim() ? (
-                        <p className="dc-intro-paragraph">{formData.intro}</p>
+                        <p className="dc-intro-paragraph" style={{ marginBottom: `${gapPx}px`, lineHeight: lh }}>{formData.intro}</p>
                       ) : (
-                        <div style={{ minHeight: "12px" }} />
+                        <div style={{ minHeight: `${Math.max(6, gapPx)}px` }} />
                       )}
                     </div>
 
@@ -401,20 +409,26 @@ export const DutyChartPreview = React.forwardRef<HTMLDivElement, DutyChartPrevie
                       })}
                     </table>
 
-                    {/* Notes Block — flows immediately after table */}
-                    {formData.notes && formData.notes.length > 0 && (
-                      <div className="dc-notes-block" style={{ marginTop: "8px", marginBottom: "8px", pageBreakInside: "avoid" }}>
-                        <p className="dc-note-title">Note:</p>
-                        <ol className="dc-notes-list">
-                          {formData.notes.map((note, nIdx) => (
-                            <li key={nIdx}>{note}</li>
-                          ))}
-                        </ol>
-                      </div>
-                    )}
+                    {/* Notes + Signatory & Copy to kept atomic so signature never strands on a new page */}
+                    <div className="dc-bottom-container" style={{ breakInside: "avoid", pageBreakInside: "avoid", marginTop: `${gapPx + 2}px` }}>
+                      {formData.notes && formData.notes.length > 0 && (
+                        <div className="dc-notes-block" style={{ marginTop: 0, marginBottom: `${gapPx + 2}px` }}>
+                          <p className="dc-note-title">Note:</p>
+                          <ol className="dc-notes-list" style={{ lineHeight: lh }}>
+                            {formData.notes.map((note, nIdx) => (
+                              <li key={nIdx} style={{ marginBottom: `${Math.max(1, Math.round(gapPx / 2))}px` }}>{note}</li>
+                            ))}
+                          </ol>
+                        </div>
+                      )}
 
-                    {/* Signatory & Copy to Section — Signatory on Right ABOVE Copy to on Left */}
-                    <div className="dc-bottom-container" style={{ pageBreakInside: "avoid", marginTop: "12px" }}>
+                      {spacing.signatureGapLines > 0 && (
+                        <div
+                          aria-hidden="true"
+                          style={{ height: `${spacing.signatureGapLines * 14}px` }}
+                        />
+                      )}
+
                       {/* Principal Signature Block — on right, ABOVE Copy to */}
                       {(formData.signatoryName !== undefined ? formData.signatoryName : PRINCIPAL_NAME).trim() ||
                       (formData.signatoryDesignation !== undefined ? formData.signatoryDesignation : PRINCIPAL_DESIGNATION).trim() ? (

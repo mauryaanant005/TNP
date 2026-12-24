@@ -1,3 +1,5 @@
+import { NoticeLayoutSpacing } from "../placement/placementNoticeRoles";
+
 export interface InfraTableRow {
   particulars: string;
   requirements: string;
@@ -35,6 +37,7 @@ export interface InfraFormData extends InfraAdditionalDefaults {
   introParagraph: string;
   note: string;
   tableRows: InfraTableRow[];
+  layoutSpacing?: NoticeLayoutSpacing;
 }
 
 export const INFRA_ADDITIONAL_DEFAULTS: Readonly<InfraAdditionalDefaults> = {
