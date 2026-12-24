@@ -93,7 +93,7 @@ const toFullRegistrationUrl = (rawLink?: string): string => {
 const isValidStipendValue = (val?: string): boolean => {
   const trimmed = (val || "").trim();
   if (!trimmed) return true;
-  if (trimmed.toLowerCase() === "not specified" || trimmed.toLowerCase() === "unpaid") return true;
+  if (trimmed.toLowerCase() === "not specified") return true;
   return /^\d+(?:\.\d{1,2})?$/.test(trimmed);
 };
 
