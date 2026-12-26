@@ -3,16 +3,8 @@ module.exports = {
   darkMode: ["class"],
   content: ["./index.html", "./src/**/*.{ts,tsx,js,jsx}"],
   safelist: [
-    { pattern: /data-\[.*\]/ },
-    { pattern: /aria-\[.*\]/ },
-    { pattern: /group-data-\[.*\]/ },
-    { pattern: /peer-disabled/ },
-    { pattern: /dark:/ },
     { pattern: /animate-/ },
   ],
-  corePlugins: {
-    preflight: false,
-  },
   theme: {
     extend: {
       borderRadius: {

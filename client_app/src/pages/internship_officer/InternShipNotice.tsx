@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
+  Alert,
   Container,
   TextField,
   Button,
@@ -21,25 +22,29 @@ import {
   FormHelperText,
   OutlinedInput,
   SelectChangeEvent,
+  ToggleButton,
+  ToggleButtonGroup,
 } from "@mui/material";
 import {
   Save,
   Plus,
   Trash2,
   RotateCcw,
-  FileText,
-  RefreshCw,
-  ArrowRight,
+  Columns3,
+  Rows3,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import LiveInstitutionalPreview, { A4_PRINT_PAGE_STYLE } from "@/pages/staff/components/LiveInstitutionalPreview";
 import OpportunitySearchCard, { OpportunityItem } from "@/pages/staff/components/placement/OpportunitySearchCard";
 import SavedDraftsModal, { DraftItem } from "@/pages/staff/components/placement/SavedDraftsModal";
+import SavedDraftsPanel from "@/pages/staff/components/placement/SavedDraftsPanel";
 import NoticeSpacingControls from "@/pages/staff/components/NoticeSpacingControls";
 import {
   DEFAULT_NOTICE_SPACING,
   NoticeLayoutSpacing,
+  RoleTableLayout,
   normalizeNoticeSpacing,
+  normalizeRoleTableLayout,
 } from "@/pages/staff/components/placement/placementNoticeRoles";
 import InternshipNoticePreview, {
   InternshipNoticePreviewData,
@@ -198,6 +203,7 @@ const InternshipNotice: React.FC = () => {
   const [eligibleBranches, setEligibleBranches] = useState<string[]>([]);
   const [selectedBatches, setSelectedBatches] = useState<string[]>([]);
   const [roles, setRoles] = useState<InternshipRoleItem[]>([emptyRoleItem()]);
+  const [roleTableLayout, setRoleTableLayout] = useState<RoleTableLayout>("horizontal");
   const [errors, setErrors] = useState<FormErrors>({});
 
   const [selectedOpportunity, setSelectedOpportunity] = useState<OpportunityItem | null>(null);
@@ -442,6 +448,7 @@ const InternshipNotice: React.FC = () => {
     setSelectedBatches([]);
     setEligibleBranches([]);
     setRoles([emptyRoleItem()]);
+    setRoleTableLayout("horizontal");
     setDraftId(null);
     setErrors({});
     setIsSaved(false);
@@ -464,6 +471,7 @@ const InternshipNotice: React.FC = () => {
       setIsSaved(true);
       setIsDirty(false);
       setLayoutSpacing(normalizeNoticeSpacing(custom.layout_spacing));
+      setRoleTableLayout(normalizeRoleTableLayout(custom.role_table_layout));
 
       const loadedBranches: string[] = Array.isArray(custom.eligible_branches)
         ? custom.eligible_branches.map((b: string) => (b === "ALL" ? "ALL BRANCHES" : b))
@@ -674,6 +682,7 @@ const InternshipNotice: React.FC = () => {
             college_registration_link: formData.collegeRegistrationLink.trim(),
             company_website: formData.companyWebsite.trim(),
             roles_data: cleanedRoles,
+            role_table_layout: roleTableLayout,
             layout_spacing: layoutSpacing,
           },
         },
@@ -724,9 +733,10 @@ const InternshipNotice: React.FC = () => {
       deadlineTime: formData.deadlineTime,
       collegeRegistrationLink: formData.collegeRegistrationLink,
       companyWebsite: formData.companyWebsite,
+      roleTableLayout,
       layoutSpacing,
     }),
-    [formData, batchDisplay, eligibleBranches, roles, layoutSpacing]
+    [formData, batchDisplay, eligibleBranches, roles, roleTableLayout, layoutSpacing]
   );
 
   return (
@@ -755,109 +765,15 @@ const InternshipNotice: React.FC = () => {
       />
 
       {/* Saved Drafts Section */}
-      <Paper
-        elevation={0}
-        sx={{
-          p: 2.5,
-          mb: 3,
-          borderRadius: 3,
-          border: "1px solid #e2e8f0",
-          bgcolor: "#ffffff",
-          boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
-        }}
-      >
-        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1.5, flexWrap: "wrap", gap: 1 }}>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-            <FileText size={18} color="#2563eb" />
-            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#0f172a" }}>
-              Saved Internship Drafts ({savedDrafts.length})
-            </Typography>
-          </Box>
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={<RefreshCw size={14} />}
-            onClick={fetchInternshipDrafts}
-            disabled={draftsLoading}
-            sx={{ textTransform: "none", borderRadius: 2 }}
-          >
-            Refresh Drafts
-          </Button>
-        </Box>
-
-        {draftsLoading ? (
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 2 }}>
-            <CircularProgress size={18} />
-            <Typography variant="body2" sx={{ color: "#64748b" }}>
-              Loading saved internship drafts...
-            </Typography>
-          </Box>
-        ) : savedDrafts.length === 0 ? (
-          <Typography variant="body2" sx={{ color: "#64748b", py: 1 }}>
-            No saved internship notice drafts yet. Save a draft to see it listed here.
-          </Typography>
-        ) : (
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(auto-fill, minmax(300px, 1fr))" }, gap: 1.5 }}>
-            {savedDrafts.map((d) => {
-              const isActive = draftId === Number(d.id);
-              return (
-                <Paper
-                  key={d.id}
-                  elevation={0}
-                  onClick={() => handleLoadDraft(Number(d.id))}
-                  sx={{
-                    p: 1.75,
-                    borderRadius: 2,
-                    border: isActive ? "1.5px solid #2563eb" : "1px solid #e2e8f0",
-                    bgcolor: isActive ? "#eff6ff" : "#f8fafc",
-                    cursor: "pointer",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 1,
-                    "&:hover": { borderColor: "#3b82f6", bgcolor: "#f1f5f9" },
-                  }}
-                >
-                  <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 0.5, flexWrap: "wrap" }}>
-                      <Chip
-                        label={d.sr_no || `Draft #${d.id}`}
-                        size="small"
-                        sx={{ height: 20, fontSize: "11px", fontWeight: 600, bgcolor: "#dbeafe", color: "#1d4ed8" }}
-                      />
-                      {isActive && (
-                        <Chip
-                          label="Editing"
-                          size="small"
-                          color="primary"
-                          sx={{ height: 20, fontSize: "11px", fontWeight: 600 }}
-                        />
-                      )}
-                    </Box>
-                    <Typography variant="body2" noWrap sx={{ fontWeight: 700, color: "#0f172a" }}>
-                      {d.subject || d.company_name || "Untitled Internship Notice"}
-                    </Typography>
-                    <Typography variant="caption" sx={{ color: "#64748b" }}>
-                      Date: {d.date || "N/A"}
-                    </Typography>
-                  </Box>
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                    <IconButton
-                      size="small"
-                      color="error"
-                      onClick={(e) => handleDeleteDraftItem(e, d.id)}
-                      title="Delete draft"
-                    >
-                      <Trash2 size={15} />
-                    </IconButton>
-                    <ArrowRight size={16} color="#2563eb" />
-                  </Box>
-                </Paper>
-              );
-            })}
-          </Box>
-        )}
-      </Paper>
+      <SavedDraftsPanel
+        noticeType="Internship"
+        activeDraftId={draftId}
+        onSelectDraft={(id) => handleLoadDraft(id)}
+        externalDrafts={savedDrafts}
+        externalLoading={draftsLoading}
+        onRefreshExternal={fetchInternshipDrafts}
+        onDeleteExternal={handleDeleteDraftItem}
+      />
 
       {/* Split-screen Form + Live Preview */}
       <Grid container spacing={2}>
@@ -1034,6 +950,60 @@ const InternshipNotice: React.FC = () => {
                   Add Role
                 </Button>
               </Box>
+
+              {roles.length >= 2 && (
+                <Box
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 1.5,
+                    p: 1.5,
+                    mb: 2,
+                    borderRadius: 2,
+                    bgcolor: "#eff6ff",
+                    border: "1px solid #bfdbfe",
+                  }}
+                >
+                  <Typography variant="caption" sx={{ fontWeight: 700, color: "#1e3a8a" }}>
+                    Table Layout for Multiple Roles
+                  </Typography>
+                  <ToggleButtonGroup
+                    size="small"
+                    exclusive
+                    value={roleTableLayout}
+                    onChange={(_e, nextLayout: RoleTableLayout | null) => {
+                      if (!nextLayout) return;
+                      markDirty();
+                      setRoleTableLayout(nextLayout);
+                    }}
+                    aria-label="Internship role table layout"
+                    sx={{ bgcolor: "#ffffff" }}
+                  >
+                    <ToggleButton
+                      value="horizontal"
+                      sx={{ textTransform: "none", px: 1.5, py: 0.5, fontSize: "12px", fontWeight: 600, gap: 0.75 }}
+                    >
+                      <Columns3 size={14} />
+                      Horizontal Table
+                    </ToggleButton>
+                    <ToggleButton
+                      value="vertical"
+                      sx={{ textTransform: "none", px: 1.5, py: 0.5, fontSize: "12px", fontWeight: 600, gap: 0.75 }}
+                    >
+                      <Rows3 size={14} />
+                      Vertical Table
+                    </ToggleButton>
+                  </ToggleButtonGroup>
+                </Box>
+              )}
+
+              {roles.length >= 4 && roleTableLayout === "horizontal" && (
+                <Alert severity="info" sx={{ mb: 2, py: 0.5, borderRadius: 2, fontSize: "12px" }}>
+                  With {roles.length} roles, Horizontal Table is split into readable column groups for A4 printing. Vertical Table is recommended for a single compact table.
+                </Alert>
+              )}
 
               {roles.map((role, index) => {
                 const rErr = errors.roles?.[index] || {};
@@ -1348,7 +1318,7 @@ const InternshipNotice: React.FC = () => {
                 const csrfToken = getCookie("csrftoken");
                 await api.post(
                   `/api/staff/placement-notices/${draftId}/publish/`,
-                  { notice_type: "Internship" },
+                  { notice_type: "Internship", custom_data: { role_table_layout: roleTableLayout } },
                   { headers: { "X-CSRFToken": csrfToken || "" } }
                 );
                 toast.success("Internship notice published & synced to register!");

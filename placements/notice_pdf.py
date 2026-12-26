@@ -431,29 +431,116 @@ def _render_internship_body(notice) -> str:
         )
 
     roles_data = _parse_json_list(custom.get("roles_data") or custom.get("table_data") or notice.roles)
-    if roles_data:
-        ths = "<th>Designation</th><th>Branches</th><th>Stipend</th><th>Duration</th><th>Skills / Role</th>"
-        trs = []
-        for r in roles_data:
-            desig = r.get("designation") or r.get("position") or "Intern"
-            branches = ", ".join(r.get("eligible_branches") or []) if isinstance(r.get("eligible_branches"), list) else str(r.get("eligible_branches") or "")
-            stipend = str(r.get("stipend") or r.get("salary") or "Not Specified")
-            dur = f"{r.get('duration_value', '')} {r.get('duration_unit', '')}".strip() or str(r.get("duration") or "")
-            resp = str(r.get("roles_responsibilities") or custom.get("roles_responsibilities") or "")
-            skills = str(r.get("skills") or notice.skill_required or "")
-            desc_html = _render_rich_bullets_html(resp or skills, compact=True)
-            trs.append(
-                f"<tr><td class=\"particular-cell\">{_esc(desig)}</td>"
-                f"<td class=\"val-center\">{_esc(branches)}</td>"
-                f"<td class=\"val-center\">{_esc(stipend)}</td>"
-                f"<td class=\"val-center\">{_esc(dur)}</td>"
-                f"<td>{desc_html}</td></tr>"
+    layout_mode = str(custom.get("roleTableLayout") or custom.get("role_table_layout") or "horizontal").strip().lower()
+    if layout_mode != "vertical":
+        layout_mode = "horizontal"
+
+    def _fmt_branches(raw_branches: Any) -> str:
+        if isinstance(raw_branches, list):
+            clean = [str(b).strip() for b in raw_branches if str(b).strip()]
+            return ", ".join(clean)
+        return str(raw_branches or "").strip()
+
+    if len(roles_data) == 1:
+        r = roles_data[0]
+        desig = str(r.get("designation") or r.get("position") or "").strip()
+        if desig:
+            parts.append(
+                f'<div class="clause"><span class="clause-num">{next_clause()}</span>'
+                f'<div class="clause-body"><strong>Designation:</strong> {_esc(desig)}</div></div>'
             )
+        resp = str(r.get("roles_responsibilities") or custom.get("roles_responsibilities") or "").strip()
+        if resp:
+            parts.append(
+                f'<div class="clause"><span class="clause-num">{next_clause()}</span>'
+                f'<div class="clause-body"><strong>Roles &amp; Responsibilities:</strong> {_render_rich_bullets_html(resp, compact=False)}</div></div>'
+            )
+        skills = str(r.get("skills") or notice.skill_required or "").strip()
+        if skills:
+            parts.append(
+                f'<div class="clause"><span class="clause-num">{next_clause()}</span>'
+                f'<div class="clause-body"><strong>Skills Required:</strong> {_render_rich_bullets_html(skills, compact=False)}</div></div>'
+            )
+        dur = f"{r.get('duration_value', '')} {r.get('duration_unit', '')}".strip() or str(r.get("duration") or "").strip()
+        if dur:
+            parts.append(
+                f'<div class="clause"><span class="clause-num">{next_clause()}</span>'
+                f'<div class="clause-body"><strong>Internship Duration:</strong> {_esc(dur)}</div></div>'
+            )
+        stipend = str(r.get("stipend") or r.get("salary") or "Not Specified").strip()
+        parts.append(
+            f'<div class="clause"><span class="clause-num">{next_clause()}</span>'
+            f'<div class="clause-body"><strong>Stipend:</strong> {_esc(stipend)}</div></div>'
+        )
+    elif len(roles_data) > 1:
         parts.append(
             f'<div class="clause" style="margin-bottom:4px;"><span class="clause-num">{next_clause()}</span>'
-            f'<div class="clause-body"><strong>Internship Details:</strong></div></div>'
-            f'<table class="role-table"><thead><tr>{ths}</tr></thead><tbody>{"".join(trs)}</tbody></table>'
+            f'<div class="clause-body"><strong>Role Details:</strong></div></div>'
         )
+        if layout_mode == "horizontal":
+            for start in range(0, len(roles_data), 3):
+                group = roles_data[start:start + 3]
+                label_w = 16 if len(group) == 3 else (19 if len(group) == 2 else 22)
+                col_w = (100 - label_w) / len(group)
+                ths = f'<th style="width:{label_w}%">Designations</th>' + "".join(
+                    f'<th style="width:{col_w:.2f}%">{_esc(str(r.get("designation") or r.get("position") or f"Role {i+1}").strip())}</th>'
+                    for i, r in enumerate(group)
+                )
+                rows_html = []
+                branches_vals = [_fmt_branches(r.get("eligible_branches") or custom.get("eligible_branches")) for r in group]
+                if any(branches_vals):
+                    rows_html.append(
+                        '<tr><td class="particular-cell">Eligible Branches</td>'
+                        + "".join(f'<td class="val-center">{_esc(v)}</td>' for v in branches_vals)
+                        + "</tr>"
+                    )
+                resp_vals = [str(r.get("roles_responsibilities") or custom.get("roles_responsibilities") or "").strip() for r in group]
+                if any(resp_vals):
+                    rows_html.append(
+                        '<tr><td class="particular-cell">Roles &amp; Responsibilities</td>'
+                        + "".join(f"<td>{_render_rich_bullets_html(v, compact=True) if v else ''}</td>" for v in resp_vals)
+                        + "</tr>"
+                    )
+                skill_vals = [str(r.get("skills") or notice.skill_required or "").strip() for r in group]
+                if any(skill_vals):
+                    rows_html.append(
+                        '<tr><td class="particular-cell">Skills Required</td>'
+                        + "".join(f"<td>{_render_rich_bullets_html(v, compact=True) if v else ''}</td>" for v in skill_vals)
+                        + "</tr>"
+                    )
+                stipend_vals = [str(r.get("stipend") or r.get("salary") or "Not Specified").strip() for r in group]
+                rows_html.append(
+                    '<tr><td class="particular-cell">Stipend</td>'
+                    + "".join(f'<td class="val-center">{_esc(v)}</td>' for v in stipend_vals)
+                    + "</tr>"
+                )
+                dur_vals = [f"{r.get('duration_value', '')} {r.get('duration_unit', '')}".strip() or str(r.get("duration") or "").strip() for r in group]
+                if any(dur_vals):
+                    rows_html.append(
+                        '<tr><td class="particular-cell">Duration</td>'
+                        + "".join(f'<td class="val-center">{_esc(v)}</td>' for v in dur_vals)
+                        + "</tr>"
+                    )
+                parts.append(f'<table class="role-table"><thead><tr>{ths}</tr></thead><tbody>{"".join(rows_html)}</tbody></table>')
+        else:
+            ths = "<th>Designation</th><th>Eligible Branches</th><th>Skills</th><th>Roles &amp; Responsibilities</th><th>Stipend</th><th>Duration</th>"
+            trs = []
+            for r in roles_data:
+                desig = r.get("designation") or r.get("position") or "Intern"
+                branches = _fmt_branches(r.get("eligible_branches") or custom.get("eligible_branches"))
+                stipend = str(r.get("stipend") or r.get("salary") or "Not Specified")
+                dur = f"{r.get('duration_value', '')} {r.get('duration_unit', '')}".strip() or str(r.get("duration") or "")
+                resp = str(r.get("roles_responsibilities") or custom.get("roles_responsibilities") or "")
+                skills = str(r.get("skills") or notice.skill_required or "")
+                trs.append(
+                    f"<tr><td class=\"particular-cell\">{_esc(desig)}</td>"
+                    f"<td class=\"val-center\">{_esc(branches)}</td>"
+                    f"<td>{_render_rich_bullets_html(skills, compact=True)}</td>"
+                    f"<td>{_render_rich_bullets_html(resp, compact=True)}</td>"
+                    f"<td class=\"val-center\">{_esc(stipend)}</td>"
+                    f"<td class=\"val-center\">{_esc(dur)}</td></tr>"
+                )
+            parts.append(f'<table class="role-table"><thead><tr>{ths}</tr></thead><tbody>{"".join(trs)}</tbody></table>')
     elif (custom.get("roles_responsibilities") or "").strip():
         parts.append(
             f'<div class="clause"><span class="clause-num">{next_clause()}</span>'

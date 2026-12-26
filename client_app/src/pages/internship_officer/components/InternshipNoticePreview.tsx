@@ -3,6 +3,8 @@ import "./InternshipNoticePreview.css";
 import { useA4PreviewZoom } from "../../placement_officer/components/printConfig";
 import {
   NoticeLayoutSpacing,
+  RoleTableLayout,
+  chunkRolesForHorizontalTable,
   normalizeNoticeSpacing,
 } from "../../staff/components/placement/placementNoticeRoles";
 import noticeHeader from "@/assets/tcet header.png";
@@ -31,6 +33,7 @@ export interface InternshipNoticePreviewData {
   deadlineTime: string;
   collegeRegistrationLink: string;
   companyWebsite: string;
+  roleTableLayout?: RoleTableLayout;
   layoutSpacing?: NoticeLayoutSpacing;
 }
 
@@ -234,44 +237,144 @@ const InternshipNoticePreview = forwardRef<HTMLDivElement, Props>(({ data }, ref
       ),
     });
   } else if (activeRoles.length > 1) {
+    const tableLayout: RoleTableLayout =
+      data.roleTableLayout === "vertical" ? "vertical" : "horizontal";
     points.push({
       isTable: true,
       content: (
         <>
           <span style={{ fontWeight: 700 }}>Role Details:</span>
           <div className="int-roles-table-wrapper">
-            <table className="int-roles-table">
-              <thead>
-                <tr>
-                  <th style={{ width: "16%" }}>Designation</th>
-                  <th style={{ width: "15%" }}>Eligible Branches</th>
-                  <th style={{ width: "19%" }}>Skills</th>
-                  <th style={{ width: "26%" }}>Roles &amp; Responsibilities</th>
-                  <th style={{ width: "13%" }}>Stipend</th>
-                  <th style={{ width: "11%" }}>Duration</th>
-                </tr>
-              </thead>
-              <tbody>
-                {activeRoles.map((role, idx) => {
-                  const rb = formatBranches(
-                    role.eligible_branches && role.eligible_branches.length > 0
-                      ? role.eligible_branches
-                      : data.eligibleBranches
+            {tableLayout === "horizontal" ? (
+              chunkRolesForHorizontalTable(activeRoles, 3).map(
+                (roleGroup, groupIdx, allGroups) => {
+                  const labelWidth = roleGroup.length === 3 ? 16 : roleGroup.length === 2 ? 19 : 22;
+                  const colWidth = (100 - labelWidth) / roleGroup.length;
+                  const rowHasBranches = roleGroup.some((r) =>
+                    Boolean(
+                      formatBranches(
+                        r.eligible_branches && r.eligible_branches.length > 0
+                          ? r.eligible_branches
+                          : data.eligibleBranches
+                      )
+                    )
                   );
-                  const dur = formatDuration(role.duration_value, role.duration_unit);
+                  const rowHasResp = roleGroup.some(
+                    (r) => splitLines(r.roles_responsibilities).length > 0
+                  );
+                  const rowHasSkills = roleGroup.some(
+                    (r) => splitLines(r.skills).length > 0
+                  );
+                  const rowHasDuration = roleGroup.some((r) =>
+                    Boolean(formatDuration(r.duration_value, r.duration_unit))
+                  );
                   return (
-                    <tr key={idx}>
-                      <td>{role.designation.trim() || "—"}</td>
-                      <td>{rb || "—"}</td>
-                      <td>{renderMultiline(role.skills, true) || "—"}</td>
-                      <td>{renderMultiline(role.roles_responsibilities, true) || "—"}</td>
-                      <td>{formatStipend(role.stipend)}</td>
-                      <td>{dur || "—"}</td>
-                    </tr>
+                    <div key={groupIdx} style={{ marginBottom: groupIdx < allGroups.length - 1 ? 8 : 0 }}>
+                      {allGroups.length > 1 && (
+                        <div className="int-roles-group-label">
+                          Roles Group {groupIdx + 1} of {allGroups.length}
+                        </div>
+                      )}
+                      <table className="int-roles-table int-roles-table--horizontal">
+                        <thead>
+                          <tr>
+                            <th style={{ width: `${labelWidth}%` }}>Designations</th>
+                            {roleGroup.map((role, rIdx) => (
+                              <th key={rIdx} style={{ width: `${colWidth}%` }}>
+                                {role.designation.trim() || `Role ${rIdx + 1}`}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rowHasBranches && (
+                            <tr>
+                              <td className="int-particular-cell">Eligible Branches</td>
+                              {roleGroup.map((role, rIdx) => (
+                                <td key={rIdx} className="int-val-center">
+                                  {formatBranches(
+                                    role.eligible_branches && role.eligible_branches.length > 0
+                                      ? role.eligible_branches
+                                      : data.eligibleBranches
+                                  )}
+                                </td>
+                              ))}
+                            </tr>
+                          )}
+                          {rowHasResp && (
+                            <tr>
+                              <td className="int-particular-cell">Roles &amp; Responsibilities</td>
+                              {roleGroup.map((role, rIdx) => (
+                                <td key={rIdx}>{renderMultiline(role.roles_responsibilities, true) || ""}</td>
+                              ))}
+                            </tr>
+                          )}
+                          {rowHasSkills && (
+                            <tr>
+                              <td className="int-particular-cell">Skills Required</td>
+                              {roleGroup.map((role, rIdx) => (
+                                <td key={rIdx}>{renderMultiline(role.skills, true) || ""}</td>
+                              ))}
+                            </tr>
+                          )}
+                          <tr>
+                            <td className="int-particular-cell">Stipend</td>
+                            {roleGroup.map((role, rIdx) => (
+                              <td key={rIdx} className="int-val-center">
+                                {formatStipend(role.stipend)}
+                              </td>
+                            ))}
+                          </tr>
+                          {rowHasDuration && (
+                            <tr>
+                              <td className="int-particular-cell">Duration</td>
+                              {roleGroup.map((role, rIdx) => (
+                                <td key={rIdx} className="int-val-center">
+                                  {formatDuration(role.duration_value, role.duration_unit) || ""}
+                                </td>
+                              ))}
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
                   );
-                })}
-              </tbody>
-            </table>
+                }
+              )
+            ) : (
+              <table className="int-roles-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: "16%" }}>Designation</th>
+                    <th style={{ width: "15%" }}>Eligible Branches</th>
+                    <th style={{ width: "19%" }}>Skills</th>
+                    <th style={{ width: "26%" }}>Roles &amp; Responsibilities</th>
+                    <th style={{ width: "13%" }}>Stipend</th>
+                    <th style={{ width: "11%" }}>Duration</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {activeRoles.map((role, idx) => {
+                    const rb = formatBranches(
+                      role.eligible_branches && role.eligible_branches.length > 0
+                        ? role.eligible_branches
+                        : data.eligibleBranches
+                    );
+                    const dur = formatDuration(role.duration_value, role.duration_unit);
+                    return (
+                      <tr key={idx}>
+                        <td>{role.designation.trim() || "—"}</td>
+                        <td>{rb || "—"}</td>
+                        <td>{renderMultiline(role.skills, true) || "—"}</td>
+                        <td>{renderMultiline(role.roles_responsibilities, true) || "—"}</td>
+                        <td>{formatStipend(role.stipend)}</td>
+                        <td>{dur || "—"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
           </div>
         </>
       ),

@@ -279,6 +279,35 @@
   color: #000000;
 }
 
+.int-roles-group-label {
+  font-size: 9pt;
+  font-weight: 700;
+  color: #000000;
+  margin: 4px 0;
+}
+
+.int-roles-table--horizontal th {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.int-roles-table--horizontal th,
+.int-roles-table--horizontal td {
+  padding: 4px 5px;
+}
+
+.int-particular-cell {
+  font-weight: 700;
+  color: #000000;
+  text-align: center !important;
+  vertical-align: middle !important;
+}
+
+.int-val-center {
+  text-align: center !important;
+  vertical-align: middle !important;
+}
+
 .int-roles-table tr {
   break-inside: avoid;
   page-break-inside: avoid;
@@ -632,6 +661,26 @@
   .int-roles-table th {
     background: transparent !important;
     color: #000000 !important;
+  }
+
+  .int-roles-table--horizontal th {
+    text-align: center !important;
+    vertical-align: middle !important;
+  }
+
+  .int-roles-table--horizontal th,
+  .int-roles-table--horizontal td {
+    padding: 4px 5px !important;
+  }
+
+  .int-particular-cell,
+  .int-val-center {
+    text-align: center !important;
+    vertical-align: middle !important;
+  }
+
+  .int-particular-cell {
+    font-weight: 700 !important;
   }
 
   .int-link {

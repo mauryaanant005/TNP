@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import "@/pages/DutyChart.css";
 import NoticePreview from "./NoticePreview";
 import SavedDraftsModal from "../placement/SavedDraftsModal";
+import SavedDraftsPanel from "../placement/SavedDraftsPanel";
 import NoticeSpacingControls from "../NoticeSpacingControls";
 import { normalizeNoticeSpacing } from "../placement/placementNoticeRoles";
 import LiveInstitutionalPreview, {
@@ -55,6 +56,7 @@ const InfrastructureBooking = () => {
   const [publishing, setPublishing] = useState(false);
   const [noticeId, setNoticeId] = useState<number | null>(null);
   const [showDraftsModal, setShowDraftsModal] = useState(false);
+  const [draftsRefreshKey, setDraftsRefreshKey] = useState(0);
   const [additionalOpen, setAdditionalOpen] = useState(false);
 
   // Fetch or generate a default refNo on mount
@@ -113,12 +115,14 @@ const InfrastructureBooking = () => {
       if (res.data?.notice?.id) {
         setNoticeId(res.data.notice.id);
       }
+      setDraftsRefreshKey((k) => k + 1);
       toast.success("Infrastructure draft saved successfully!");
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const apiErr = err as { response?: { data?: { error?: string; detail?: string } } };
       console.error("Error saving draft:", err);
       toast.error(
-        err?.response?.data?.error ||
-        err?.response?.data?.detail ||
+        apiErr?.response?.data?.error ||
+        apiErr?.response?.data?.detail ||
         "Failed to save infrastructure draft."
       );
     } finally {
@@ -157,11 +161,12 @@ const InfrastructureBooking = () => {
       setNoticeId(d.id || draftId);
       setShowDraftsModal(false);
       toast.success(`Loaded draft: ${d.subject || "Infrastructure Notice"}`);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const apiErr = err as { response?: { data?: { error?: string; detail?: string } } };
       console.error("Error loading draft:", err);
       toast.error(
-        err?.response?.data?.error ||
-        err?.response?.data?.detail ||
+        apiErr?.response?.data?.error ||
+        apiErr?.response?.data?.detail ||
         "Failed to load saved draft."
       );
     }
@@ -252,7 +257,10 @@ const InfrastructureBooking = () => {
       <div className="dc-toolbar dc-toolbar-top" style={{ justifyContent: "space-between" }}>
         <button
           type="button"
-          onClick={handleResetForm}
+          onClick={() => {
+            setNoticeId(null);
+            handleResetForm();
+          }}
           className="dc-btn dc-btn-secondary dc-btn-sm"
           title="Reset all variable fields to a clean blank state"
         >
@@ -282,6 +290,20 @@ const InfrastructureBooking = () => {
           Saved Draft
         </Button>
       </div>
+
+      {/* Inline Saved Infrastructure Drafts Card (mirrors Placement & Internship Notice UI) */}
+      <SavedDraftsPanel
+        noticeType="Infrastructure"
+        activeDraftId={noticeId}
+        refreshTrigger={draftsRefreshKey}
+        onSelectDraft={(id) => handleLoadDraft(id)}
+        onDeletedDraft={(deletedId) => {
+          if (noticeId === deletedId) {
+            setNoticeId(null);
+            handleResetForm();
+          }
+        }}
+      />
 
       {/* ── Split Screen: Form Editor (45%) & Live Preview (55%) ───── */}
       <Grid container spacing={2}>
@@ -1032,8 +1054,10 @@ const InfrastructureBooking = () => {
                   { headers: { "X-CSRFToken": csrfToken || "" } }
                 );
                 toast.success("Infrastructure notice published & synced to register!");
-              } catch (err: any) {
-                toast.error(err?.response?.data?.error || err?.response?.data?.detail || "Failed to publish infrastructure notice.");
+                setDraftsRefreshKey((k) => k + 1);
+              } catch (err: unknown) {
+                const apiErr = err as { response?: { data?: { error?: string; detail?: string } } };
+                toast.error(apiErr?.response?.data?.error || apiErr?.response?.data?.detail || "Failed to publish infrastructure notice.");
               } finally {
                 setPublishing(false);
               }

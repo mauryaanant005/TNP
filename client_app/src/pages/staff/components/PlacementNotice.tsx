@@ -51,6 +51,7 @@ import OpportunitySearchCard, { OpportunityItem } from "./placement/OpportunityS
 import NoticeVersionHistoryModal from "./placement/NoticeVersionHistoryModal";
 import NoticeAuditLogsModal from "./placement/NoticeAuditLogsModal";
 import SavedDraftsModal from "./placement/SavedDraftsModal";
+import SavedDraftsPanel from "./placement/SavedDraftsPanel";
 import NoticeSpacingControls from "./NoticeSpacingControls";
 import {
   DEFAULT_NOTICE_SPACING,
@@ -140,6 +141,7 @@ const PlacementNotice: React.FC = () => {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
   const [draftsOpen, setDraftsOpen] = useState(false);
+  const [draftsRefreshKey, setDraftsRefreshKey] = useState(0);
 
   // Printing & Live Preview Ref
   const contentRef = useRef<HTMLDivElement>(null);
@@ -153,8 +155,8 @@ const PlacementNotice: React.FC = () => {
     api
       .get("/api/staff/placement-notices/next-serial-number/")
       .then((res) => {
-        if (res.data?.sr_no && !formData.srNo) {
-          setFormData((prev) => ({ ...prev, srNo: res.data.sr_no }));
+        if (res.data?.sr_no) {
+          setFormData((prev) => (prev.srNo ? prev : { ...prev, srNo: res.data.sr_no }));
         }
       })
       .catch(() => { });
@@ -599,7 +601,10 @@ const PlacementNotice: React.FC = () => {
   // --- Save Draft Handler ---
   const handleSaveDraft = async () => {
     const csrfToken = getCookie("csrftoken");
-    const payload = buildNoticePayload();
+    const payload = {
+      ...(noticeId && noticeStatus === "DRAFT" ? { id: noticeId } : {}),
+      ...buildNoticePayload(),
+    };
 
     setLoading(true);
     try {
@@ -614,6 +619,7 @@ const PlacementNotice: React.FC = () => {
         setFormData((prev) => ({ ...prev, srNo: saved.sr_no }));
       }
       setIsDirty(false);
+      setDraftsRefreshKey((k) => k + 1);
       toast.success("Draft saved successfully!");
     } catch (err: any) {
       console.error("Error saving draft:", err);
@@ -690,6 +696,7 @@ const PlacementNotice: React.FC = () => {
       setNoticeStatus("PUBLISHED");
       setVersionCount(published.version_count);
       setIsDirty(false);
+      setDraftsRefreshKey((k) => k + 1);
       toast.success(`Notice published successfully as Version ${ver.version_number}!`);
     } catch (err: any) {
       console.error("Publish failed:", err);
@@ -803,6 +810,19 @@ const PlacementNotice: React.FC = () => {
         isDirty={isDirty}
         onOpenDrafts={() => setDraftsOpen(true)}
         noticeType="Placement"
+      />
+
+      {/* Inline Saved Placement Drafts Card (mirrors Internship & Infrastructure Notice UI) */}
+      <SavedDraftsPanel
+        noticeType="Placement"
+        activeDraftId={noticeStatus === "DRAFT" ? noticeId : null}
+        refreshTrigger={draftsRefreshKey}
+        onSelectDraft={(id) => loadNoticeById(id)}
+        onDeletedDraft={(deletedId) => {
+          if (noticeId === deletedId) {
+            handleResetNewNotice();
+          }
+        }}
       />
 
       {/* Step 2: Split-screen Form (45%) + Preview (55%) */}

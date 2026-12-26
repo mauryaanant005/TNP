@@ -148,6 +148,43 @@ class TestNoticePdfArchive:
             html_out = build_notice_html(n)
             assert html.escape(sr_no) in html_out
 
+    def test_internship_horizontal_and_vertical_role_layouts_in_pdf_html(self, staff_user):
+        roles = [
+            {"designation": "Frontend Intern", "eligible_branches": ["COMP"], "stipend": "15000", "duration_value": "6", "duration_unit": "Month", "roles_responsibilities": "• Build React UI"},
+            {"designation": "Backend Intern", "eligible_branches": ["IT"], "stipend": "Unpaid", "duration_value": "3", "duration_unit": "Month", "roles_responsibilities": "• Build APIs"},
+        ]
+        n_horiz = Notice.objects.create(
+            notice_type="Internship",
+            sr_no="TCET/T&P/INT 960 of 2026",
+            subject="Registrations for Internship Drive by LayoutCorp",
+            date=date(2026, 12, 26),
+            to="2028 batch",
+            intro="LayoutCorp drive.",
+            status="PUBLISHED",
+            created_by=staff_user,
+            updated_by=staff_user,
+            custom_data={"roles_data": roles, "role_table_layout": "horizontal"},
+        )
+        horiz_html = build_notice_html(n_horiz)
+        assert ">Designations</th>" in horiz_html
+        assert ">Frontend Intern</th>" in horiz_html
+        assert '<td class="particular-cell">Stipend</td>' in horiz_html
+
+        n_vert = Notice.objects.create(
+            notice_type="Internship",
+            sr_no="TCET/T&P/INT 961 of 2026",
+            subject="Registrations for Internship Drive by LayoutCorp Vertical",
+            date=date(2026, 12, 26),
+            to="2028 batch",
+            intro="LayoutCorp drive.",
+            status="PUBLISHED",
+            created_by=staff_user,
+            updated_by=staff_user,
+            custom_data={"roles_data": roles, "role_table_layout": "vertical"},
+        )
+        vert_html = build_notice_html(n_vert)
+        assert "<th>Designation</th><th>Eligible Branches</th>" in vert_html
+
     def test_republish_updates_pdf_version_and_cleans_old_file(self, temp_media, staff_user):
         draft = save_notice_draft(
             user=staff_user,

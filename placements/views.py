@@ -539,7 +539,7 @@ class GetTaskStatusView(APIView):
         result = AsyncResult(task_id)
         payload = {"task_id": task_id, "status": result.state}
         if result.state == "SUCCESS":
-            payload["url"] = result.result.get("file_url")
+            payload["url"] = result.result.get("file_url") if isinstance(result.result, dict) else None
         elif result.state == "FAILURE":
             logger.exception("Background task %s failed", task_id, exc_info=result.info)
             payload.update(safe_error_payload(result.info))
