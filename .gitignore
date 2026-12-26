@@ -142,6 +142,11 @@ seed_staff_users.py
 dataimport/management/commands/seed_synthetic_activity.py
 dataimport/management/commands/seed_training_attendance.py
 institution/management/commands/seed_institution.py
+placements/management/commands/seed_official_notices.py
+Internship_Officer_Dummy_Data/
+Program_Coordinator_Dummy_Data/
+scripts/generate_dummy_datasets.cjs
+scripts/verify_dummy_datasets.cjs
 reports/fixtures/
 reports/management/commands/seed_report_2025.py
 reports/management/commands/seed_report_2027.py

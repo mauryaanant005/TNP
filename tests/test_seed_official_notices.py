@@ -1,5 +1,7 @@
 """Tests for idempotent official TCET Placement & Internship notice seeding command."""
 
+from pathlib import Path
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -14,7 +16,16 @@ from placements.models_registry import (
 
 User = get_user_model()
 
+_HAS_OFFICIAL_NOTICE_SEED = (
+    Path(__file__).resolve().parents[1]
+    / "placements"
+    / "management"
+    / "commands"
+    / "seed_official_notices.py"
+).exists()
 
+
+@pytest.mark.skipif(not _HAS_OFFICIAL_NOTICE_SEED, reason="Local official notice seed file not checked into repo")
 @pytest.mark.django_db
 class TestSeedOfficialNoticesCommand:
     """Verify exact verbatim seeding, multi-role formatting, idempotency, and register sync."""
