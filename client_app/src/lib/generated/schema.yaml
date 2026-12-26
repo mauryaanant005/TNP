@@ -553,6 +553,51 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/notice-data/registers/{slug}/{id}/pdf/:
+    get:
+      operationId: notice_data_registers_pdf_retrieve
+      description: View, download, or regenerate the digitally stored PDF copy of
+        a register notice.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    post:
+      operationId: notice_data_registers_pdf_create
+      description: View, download, or regenerate the digitally stored PDF copy of
+        a register notice.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - notice-data
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
   /api/notice-data/registers/{slug}/export/:
     get:
       operationId: notice_data_registers_export_retrieve
@@ -2794,7 +2839,7 @@ paths:
   /api/staff/bulk-import/template/:
     get:
       operationId: staff_bulk_import_template_retrieve
-      description: Download official 36-column Excel template with sample rows and
+      description: Download official 24-column Excel template with sample rows and
         guidelines.
       tags:
       - staff
@@ -4858,6 +4903,8 @@ components:
       - start_time
     DutyChartRecord:
       type: object
+      description: Shared read-only metadata describing the archived PDF copy of the
+        source notice.
       properties:
         id:
           type: integer
@@ -4932,6 +4979,16 @@ components:
           readOnly: true
         extra_meta:
           readOnly: true
+        has_pdf:
+          type: boolean
+          readOnly: true
+        pdf_generated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        pdf_version:
+          type: integer
+          readOnly: true
       required:
       - academic_session
       - assignments
@@ -4941,6 +4998,7 @@ components:
       - event_dates
       - event_name
       - extra_meta
+      - has_pdf
       - id
       - last_synced_at
       - location
@@ -4948,6 +5006,8 @@ components:
       - notice
       - notice_date
       - notice_subject
+      - pdf_generated_at
+      - pdf_version
       - published_at
       - serial_number
       - source_version
@@ -5110,6 +5170,8 @@ components:
       - sort_order
     InfrastructureNoticeRecord:
       type: object
+      description: Shared read-only metadata describing the archived PDF copy of the
+        source notice.
       properties:
         id:
           type: integer
@@ -5204,6 +5266,16 @@ components:
           readOnly: true
         extra_meta:
           readOnly: true
+        has_pdf:
+          type: boolean
+          readOnly: true
+        pdf_generated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        pdf_version:
+          type: integer
+          readOnly: true
       required:
       - academic_session
       - activity_date
@@ -5213,6 +5285,7 @@ components:
       - description
       - end_time
       - extra_meta
+      - has_pdf
       - id
       - infra_category
       - instructions
@@ -5223,6 +5296,8 @@ components:
       - notice_date
       - notice_subject
       - notice_title
+      - pdf_generated_at
+      - pdf_version
       - published_at
       - responsible_person
       - serial_number
@@ -5304,6 +5379,8 @@ components:
       - type
     InternshipNoticeRecord:
       type: object
+      description: Shared read-only metadata describing the archived PDF copy of the
+        source notice.
       properties:
         id:
           type: integer
@@ -5417,6 +5494,16 @@ components:
           readOnly: true
         extra_meta:
           readOnly: true
+        has_pdf:
+          type: boolean
+          readOnly: true
+        pdf_generated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        pdf_version:
+          type: integer
+          readOnly: true
       required:
       - academic_session
       - batch_labels
@@ -5428,6 +5515,7 @@ components:
       - duration
       - eligibility_criteria
       - extra_meta
+      - has_pdf
       - id
       - internship_domain
       - job_location
@@ -5435,6 +5523,8 @@ components:
       - notice
       - notice_date
       - notice_subject
+      - pdf_generated_at
+      - pdf_version
       - ppo_available
       - published_at
       - registration_deadline
@@ -5766,6 +5856,20 @@ components:
           type: string
           format: date-time
           nullable: true
+        pdf_file:
+          type: string
+          format: uri
+          nullable: true
+        pdf_generated_at:
+          type: string
+          format: date-time
+          nullable: true
+        pdf_version:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
         company:
           type: integer
           nullable: true
@@ -5855,6 +5959,20 @@ components:
         published_at:
           type: string
           format: date-time
+          nullable: true
+        pdf_file:
+          type: string
+          format: binary
+          nullable: true
+        pdf_generated_at:
+          type: string
+          format: date-time
+          nullable: true
+        pdf_version:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
           nullable: true
         company:
           type: integer
@@ -6295,6 +6413,20 @@ components:
         published_at:
           type: string
           format: date-time
+          nullable: true
+        pdf_file:
+          type: string
+          format: binary
+          nullable: true
+        pdf_generated_at:
+          type: string
+          format: date-time
+          nullable: true
+        pdf_version:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
           nullable: true
         company:
           type: integer
@@ -6822,6 +6954,8 @@ components:
       - sort_order
     PlacementNoticeRecord:
       type: object
+      description: Shared read-only metadata describing the archived PDF copy of the
+        source notice.
       properties:
         id:
           type: integer
@@ -6949,6 +7083,16 @@ components:
           readOnly: true
         extra_meta:
           readOnly: true
+        has_pdf:
+          type: boolean
+          readOnly: true
+        pdf_generated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        pdf_version:
+          type: integer
+          readOnly: true
       required:
       - academic_session
       - backlogs_allowed
@@ -6962,6 +7106,7 @@ components:
       - department_labels
       - eligibility_criteria
       - extra_meta
+      - has_pdf
       - id
       - is_active
       - job_location
@@ -6972,6 +7117,8 @@ components:
       - notice
       - notice_date
       - notice_subject
+      - pdf_generated_at
+      - pdf_version
       - published_at
       - registration_deadline
       - registration_link
@@ -7809,6 +7956,8 @@ components:
         * `all_users` - All Users
     TrainingNoticeRecord:
       type: object
+      description: Shared read-only metadata describing the archived PDF copy of the
+        source notice.
       properties:
         id:
           type: integer
@@ -7923,6 +8072,16 @@ components:
           readOnly: true
         extra_meta:
           readOnly: true
+        has_pdf:
+          type: boolean
+          readOnly: true
+        pdf_generated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        pdf_version:
+          type: integer
+          readOnly: true
       required:
       - academic_session
       - batch_labels
@@ -7933,11 +8092,14 @@ components:
       - department_labels
       - end_date
       - extra_meta
+      - has_pdf
       - id
       - last_synced_at
       - notice
       - notice_date
       - notice_subject
+      - pdf_generated_at
+      - pdf_version
       - program_name
       - published_at
       - registration_deadline

@@ -693,6 +693,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notice-data/registers/{slug}/{id}/pdf/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description View, download, or regenerate the digitally stored PDF copy of a register notice. */
+        get: operations["notice_data_registers_pdf_retrieve"];
+        put?: never;
+        /** @description View, download, or regenerate the digitally stored PDF copy of a register notice. */
+        post: operations["notice_data_registers_pdf_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notice-data/registers/{slug}/export/": {
         parameters: {
             query?: never;
@@ -2115,7 +2133,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Download official 36-column Excel template with sample rows and guidelines. */
+        /** @description Download official 24-column Excel template with sample rows and guidelines. */
         get: operations["staff_bulk_import_template_retrieve"];
         put?: never;
         post?: never;
@@ -3610,6 +3628,7 @@ export interface components {
             readonly sort_order: number;
             readonly is_active: boolean;
         };
+        /** @description Shared read-only metadata describing the archived PDF copy of the source notice. */
         DutyChartRecord: {
             readonly id: number;
             readonly notice: number;
@@ -3642,6 +3661,10 @@ export interface components {
             readonly updated_at: string;
             readonly assignments: components["schemas"]["DutyAssignment"][];
             readonly extra_meta: unknown;
+            readonly has_pdf: boolean;
+            /** Format: date-time */
+            readonly pdf_generated_at: string;
+            readonly pdf_version: number;
         };
         /**
          * @description * `CAT-1` - CAT-1 (Super Dream)
@@ -3703,6 +3726,7 @@ export interface components {
             readonly sort_order: number;
             readonly is_active: boolean;
         };
+        /** @description Shared read-only metadata describing the archived PDF copy of the source notice. */
         InfrastructureNoticeRecord: {
             readonly id: number;
             readonly notice: number;
@@ -3742,6 +3766,10 @@ export interface components {
             readonly updated_at: string;
             readonly items: components["schemas"]["InfrastructureItem"][];
             readonly extra_meta: unknown;
+            readonly has_pdf: boolean;
+            /** Format: date-time */
+            readonly pdf_generated_at: string;
+            readonly pdf_version: number;
         };
         InterestedStudentApplication: {
             /** Format: uuid */
@@ -3771,6 +3799,7 @@ export interface components {
             /** Format: uuid */
             student?: string | null;
         };
+        /** @description Shared read-only metadata describing the archived PDF copy of the source notice. */
         InternshipNoticeRecord: {
             readonly id: number;
             readonly notice: number;
@@ -3816,6 +3845,10 @@ export interface components {
             readonly updated_at: string;
             readonly role_offers: components["schemas"]["InternshipRoleOffer"][];
             readonly extra_meta: unknown;
+            readonly has_pdf: boolean;
+            /** Format: date-time */
+            readonly pdf_generated_at: string;
+            readonly pdf_version: number;
         };
         InternshipRoleOffer: {
             readonly id: number;
@@ -3941,6 +3974,12 @@ export interface components {
             readonly updated_at: string | null;
             /** Format: date-time */
             published_at?: string | null;
+            /** Format: uri */
+            pdf_file?: string | null;
+            /** Format: date-time */
+            pdf_generated_at?: string | null;
+            /** Format: int64 */
+            pdf_version?: number | null;
             company?: number | null;
             opportunity?: number | null;
             cloned_from?: number | null;
@@ -3978,6 +4017,12 @@ export interface components {
             custom_data?: unknown;
             /** Format: date-time */
             published_at?: string | null;
+            /** Format: binary */
+            pdf_file?: string | null;
+            /** Format: date-time */
+            pdf_generated_at?: string | null;
+            /** Format: int64 */
+            pdf_version?: number | null;
             company?: number | null;
             opportunity?: number | null;
             cloned_from?: number | null;
@@ -4215,6 +4260,12 @@ export interface components {
             custom_data?: unknown;
             /** Format: date-time */
             published_at?: string | null;
+            /** Format: binary */
+            pdf_file?: string | null;
+            /** Format: date-time */
+            pdf_generated_at?: string | null;
+            /** Format: int64 */
+            pdf_version?: number | null;
             company?: number | null;
             opportunity?: number | null;
             cloned_from?: number | null;
@@ -4440,6 +4491,7 @@ export interface components {
             readonly sort_order: number;
             readonly is_active: boolean;
         };
+        /** @description Shared read-only metadata describing the archived PDF copy of the source notice. */
         PlacementNoticeRecord: {
             readonly id: number;
             readonly notice: number;
@@ -4493,6 +4545,10 @@ export interface components {
             readonly updated_at: string;
             readonly job_profiles: components["schemas"]["PlacementJobProfile"][];
             readonly extra_meta: unknown;
+            readonly has_pdf: boolean;
+            /** Format: date-time */
+            readonly pdf_generated_at: string;
+            readonly pdf_version: number;
         };
         PlacementRegisterEntry: {
             readonly id: number;
@@ -4833,6 +4889,7 @@ export interface components {
          * @enum {string}
          */
         TargetAudienceEnum: "all_students" | "all_faculty" | "all_staff" | "all_placement_officers" | "all_training_officers" | "all_internship_officers" | "department_students" | "year_students" | "department_faculty" | "all_users";
+        /** @description Shared read-only metadata describing the archived PDF copy of the source notice. */
         TrainingNoticeRecord: {
             readonly id: number;
             readonly notice: number;
@@ -4882,6 +4939,10 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
             readonly extra_meta: unknown;
+            readonly has_pdf: boolean;
+            /** Format: date-time */
+            readonly pdf_generated_at: string;
+            readonly pdf_version: number;
         };
         TrainingPerformance: {
             training_type: string;
@@ -5616,6 +5677,48 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    notice_data_registers_pdf_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    notice_data_registers_pdf_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                slug: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
