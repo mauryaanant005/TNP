@@ -104,6 +104,9 @@ class Notice(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, null=True)
     updated_at = models.DateTimeField(auto_now=True, null=True)
     published_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    pdf_file = models.FileField(upload_to="notice_register_pdfs/%Y/%m/", blank=True, null=True)
+    pdf_generated_at = models.DateTimeField(null=True, blank=True)
+    pdf_version = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         db_table = "staff_notice"

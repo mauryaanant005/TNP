@@ -41,6 +41,11 @@ def serve_media(request, path):
     if ".." in normalized_path.split("/") or normalized_path.startswith(".."):
         return HttpResponseForbidden("Access denied: Invalid path traversal attempt.")
 
+    # Notice register PDF archive is strictly internal (never exposed to students via /media/)
+    if normalized_path.startswith("notice_register_pdfs/"):
+        if getattr(user, "role", None) == "student" and not getattr(user, "is_superuser", False):
+            return HttpResponseForbidden("Access denied: Students cannot access internal register PDFs.")
+
     # Object-level authorization for sensitive offer letters
     if normalized_path.startswith("offer_letters/"):
         if getattr(user, "role", None) == "student" and not getattr(user, "is_superuser", False):

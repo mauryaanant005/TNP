@@ -4,6 +4,7 @@ from typing import Dict, Set
 
 from django.core.paginator import Paginator
 from django.db.models import Q
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
@@ -619,3 +620,99 @@ class NoticeResyncAPIView(APIView):
         category = (request.data or {}).get("category") or None
         stats = resync_all_published_notices(user=request.user, category=category)
         return Response({"message": "Resync completed.", "stats": stats}, status=status.HTTP_200_OK)
+
+
+_SLUG_REGISTER_MAP = {
+    "placement": ("Placement", PlacementNoticeRecord),
+    "internship": ("Internship", InternshipNoticeRecord),
+    "training": ("Training", TrainingNoticeRecord),
+    "infrastructure": ("Infrastructure", InfrastructureNoticeRecord),
+    "duty-chart": ("Duty Chart", DutyChartRecord),
+}
+
+_PDF_REGEN_ROLES = {
+    "system_admin",
+    "staff",
+    "placement_officer",
+    "internship_officer",
+    "training_officer",
+    "department_coordinator",
+}
+
+
+class NoticeRegisterPdfAPIView(APIView):
+    """View, download, or regenerate the digitally stored PDF copy of a register notice."""
+
+    permission_classes = [IsAuthenticated]
+
+    def _resolve_record(self, request, slug: str, pk: int):
+        entry = _SLUG_REGISTER_MAP.get(str(slug or "").lower())
+        if not entry:
+            return None, None, Response({"error": "Unknown register category."}, status=status.HTTP_404_NOT_FOUND)
+        category, model_cls = entry
+        allowed = allowed_categories_for_user(request.user)
+        if category not in allowed:
+            return None, None, Response(
+                {"error": f"Access denied to {category} Register PDF."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        qs = _scope_register_qs(model_cls.objects.select_related("notice"), request.user, category)
+        record = get_object_or_404(qs, pk=pk)
+        return category, record, None
+
+    def get(self, request, slug: str, pk: int):
+        from placements.notice_pdf import archive_notice_pdf, build_notice_pdf_filename
+
+        _cat, record, err_resp = self._resolve_record(request, slug, pk)
+        if err_resp is not None:
+            return err_resp
+
+        notice = record.notice
+        archive_notice_pdf(notice, force=False)
+        if not notice.pdf_file or not notice.pdf_file.storage.exists(notice.pdf_file.name):
+            return Response(
+                {"error": "Notice PDF copy could not be generated."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+        with notice.pdf_file.open("rb") as fh:
+            pdf_bytes = fh.read()
+
+        filename = build_notice_pdf_filename(notice)
+        inline_mode = str(request.query_params.get("inline") or "").strip().lower() in ("1", "true")
+        disposition = "inline" if inline_mode else "attachment"
+
+        resp = HttpResponse(pdf_bytes, content_type="application/pdf")
+        resp["Content-Disposition"] = f'{disposition}; filename="{filename}"'
+        resp["X-Content-Type-Options"] = "nosniff"
+        resp["Cache-Control"] = "private, no-cache, must-revalidate"
+        return resp
+
+    def post(self, request, slug: str, pk: int):
+        from placements.notice_pdf import archive_notice_pdf
+
+        if not getattr(request.user, "is_superuser", False) and getattr(request.user, "role", "") not in _PDF_REGEN_ROLES:
+            return Response(
+                {"error": "You do not have permission to regenerate stored notice PDFs."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        _cat, record, err_resp = self._resolve_record(request, slug, pk)
+        if err_resp is not None:
+            return err_resp
+
+        notice = record.notice
+        ok = archive_notice_pdf(notice, force=True)
+        if not ok or not notice.pdf_file:
+            return Response(
+                {"error": "Failed to generate and store notice PDF copy."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        return Response(
+            {
+                "has_pdf": True,
+                "pdf_version": notice.pdf_version,
+                "pdf_generated_at": notice.pdf_generated_at.isoformat() if notice.pdf_generated_at else None,
+            },
+            status=status.HTTP_200_OK,
+        )

@@ -21,6 +21,8 @@ urlpatterns = [
     # Duty Chart Register
     path("registers/duty-chart/", registry_views.DutyChartRegisterListAPIView.as_view(), name="notice-data-duty-chart-list"),
     path("registers/duty-chart/<int:pk>/", registry_views.DutyChartRegisterDetailAPIView.as_view(), name="notice-data-duty-chart-detail"),
+    # Stored Digital Notice PDF (view / download / regenerate)
+    path("registers/<slug:slug>/<int:pk>/pdf/", registry_views.NoticeRegisterPdfAPIView.as_view(), name="notice-data-register-pdf"),
     # Exports (Excel / CSV)
     path("registers/<slug:slug>/export/", registry_analytics.NoticeRegisterExportAPIView.as_view(), name="notice-data-register-export"),
     # Analytics (all 5 categories + Excel/CSV export with native charts)

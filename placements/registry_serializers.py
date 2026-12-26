@@ -3,6 +3,21 @@
 from rest_framework import serializers
 
 from placements.models import NoticeAuditLog
+
+
+class _NoticePdfFieldsMixin(serializers.ModelSerializer):
+    """Shared read-only metadata describing the archived PDF copy of the source notice."""
+
+    has_pdf = serializers.SerializerMethodField()
+    pdf_generated_at = serializers.DateTimeField(source="notice.pdf_generated_at", read_only=True, default=None)
+    pdf_version = serializers.IntegerField(source="notice.pdf_version", read_only=True, default=None)
+
+    def get_has_pdf(self, obj) -> bool:
+        notice = getattr(obj, "notice", None)
+        return bool(notice and notice.pdf_file)
+
+
+_PDF_ARCHIVE_FIELDS = ["has_pdf", "pdf_generated_at", "pdf_version"]
 from placements.models_registry import (
     DutyAssignment,
     DutyChartRecord,
@@ -79,7 +94,7 @@ class PlacementJobProfileSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class PlacementNoticeRecordSerializer(serializers.ModelSerializer):
+class PlacementNoticeRecordSerializer(_NoticePdfFieldsMixin):
     job_profiles = PlacementJobProfileSerializer(many=True, read_only=True)
     skills = serializers.SlugRelatedField(many=True, read_only=True, slug_field="name")
     created_by_email = serializers.EmailField(source="created_by.email", read_only=True, default="")
@@ -124,6 +139,7 @@ class PlacementNoticeRecordSerializer(serializers.ModelSerializer):
             "updated_at",
             "job_profiles",
             "extra_meta",
+            *_PDF_ARCHIVE_FIELDS,
         ]
         read_only_fields = fields
 
@@ -145,7 +161,7 @@ class InternshipRoleOfferSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class InternshipNoticeRecordSerializer(serializers.ModelSerializer):
+class InternshipNoticeRecordSerializer(_NoticePdfFieldsMixin):
     role_offers = InternshipRoleOfferSerializer(many=True, read_only=True)
     skills = serializers.SlugRelatedField(many=True, read_only=True, slug_field="name")
     created_by_email = serializers.EmailField(source="created_by.email", read_only=True, default="")
@@ -186,11 +202,12 @@ class InternshipNoticeRecordSerializer(serializers.ModelSerializer):
             "updated_at",
             "role_offers",
             "extra_meta",
+            *_PDF_ARCHIVE_FIELDS,
         ]
         read_only_fields = fields
 
 
-class TrainingNoticeRecordSerializer(serializers.ModelSerializer):
+class TrainingNoticeRecordSerializer(_NoticePdfFieldsMixin):
     semester_label = serializers.CharField(source="semester.code", read_only=True, default="")
     created_by_email = serializers.EmailField(source="created_by.email", read_only=True, default="")
     created_by_name = serializers.CharField(source="created_by.full_name", read_only=True, default="")
@@ -231,6 +248,7 @@ class TrainingNoticeRecordSerializer(serializers.ModelSerializer):
             "last_synced_at",
             "updated_at",
             "extra_meta",
+            *_PDF_ARCHIVE_FIELDS,
         ]
         read_only_fields = fields
 
@@ -250,7 +268,7 @@ class InfrastructureItemSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class InfrastructureNoticeRecordSerializer(serializers.ModelSerializer):
+class InfrastructureNoticeRecordSerializer(_NoticePdfFieldsMixin):
     items = InfrastructureItemSerializer(many=True, read_only=True)
     department_code = serializers.CharField(source="department.code", read_only=True, default="")
     created_by_email = serializers.EmailField(source="created_by.email", read_only=True, default="")
@@ -286,6 +304,7 @@ class InfrastructureNoticeRecordSerializer(serializers.ModelSerializer):
             "updated_at",
             "items",
             "extra_meta",
+            *_PDF_ARCHIVE_FIELDS,
         ]
         read_only_fields = fields
 
@@ -315,7 +334,7 @@ class DutyAssignmentSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class DutyChartRecordSerializer(serializers.ModelSerializer):
+class DutyChartRecordSerializer(_NoticePdfFieldsMixin):
     assignments = DutyAssignmentSerializer(many=True, read_only=True)
     created_by_email = serializers.EmailField(source="created_by.email", read_only=True, default="")
     created_by_name = serializers.CharField(source="created_by.full_name", read_only=True, default="")
@@ -345,5 +364,6 @@ class DutyChartRecordSerializer(serializers.ModelSerializer):
             "updated_at",
             "assignments",
             "extra_meta",
+            *_PDF_ARCHIVE_FIELDS,
         ]
         read_only_fields = fields

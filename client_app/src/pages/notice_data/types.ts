@@ -147,6 +147,9 @@ export interface BaseRegisterRecord {
   created_by_name: string;
   last_synced_at: string;
   updated_at: string;
+  has_pdf?: boolean;
+  pdf_generated_at?: string | null;
+  pdf_version?: number | null;
   extra_meta?: Record<string, unknown>;
   audit_history?: AuditEntry[];
 }

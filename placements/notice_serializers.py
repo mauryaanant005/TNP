@@ -70,6 +70,7 @@ class NoticeDetailSerializer(serializers.ModelSerializer):
     created_by_name = serializers.CharField(source="created_by.full_name", read_only=True, default="")
     updated_by_email = serializers.EmailField(source="updated_by.email", read_only=True, default="")
     latest_version = serializers.SerializerMethodField()
+    has_pdf = serializers.SerializerMethodField()
 
     class Meta:
         model = Notice
@@ -119,9 +120,15 @@ class NoticeDetailSerializer(serializers.ModelSerializer):
             "details_heading",
             "custom_data",
             "latest_version",
+            "has_pdf",
+            "pdf_generated_at",
+            "pdf_version",
             "created_at",
             "updated_at",
         ]
+
+    def get_has_pdf(self, obj) -> bool:
+        return bool(obj.pdf_file)
 
     def _custom_str(self, obj, key: str) -> str:
         if obj.custom_data and isinstance(obj.custom_data, dict):

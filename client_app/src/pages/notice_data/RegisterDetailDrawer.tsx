@@ -1,12 +1,13 @@
-import React from "react";
+import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { Button, Drawer, Box, IconButton, Typography, Divider, Chip, CircularProgress } from "@mui/material";
-import { X, ExternalLink } from "lucide-react";
+import { Download, ExternalLink, FileText, RefreshCw, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { authAtom } from "@/authAtom";
 import { api } from "@/lib/api";
 import { getCookie } from "@/utils";
+import NoticePdfViewerDialog, { downloadStoredNoticePdf } from "./NoticePdfViewerDialog";
 import {
   RegisterSlug,
   PlacementRecord,
@@ -35,6 +36,8 @@ const FieldRow: React.FC<{ label: string; value?: React.ReactNode }> = ({ label,
 const RegisterDetailDrawer: React.FC<RegisterDetailDrawerProps> = ({ open, onClose, slug, recordId }) => {
   const authUser = useAtomValue(authAtom);
   const queryClient = useQueryClient();
+  const [pdfOpen, setPdfOpen] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const canTransition =
     Boolean(authUser?.role) &&
     ["system_admin", "staff", "placement_officer", "internship_officer", "training_officer"].includes(
@@ -69,6 +72,38 @@ const RegisterDetailDrawer: React.FC<RegisterDetailDrawerProps> = ({ open, onClo
       toast.error(msg?.error || msg?.detail || "Could not update notice status.");
     },
   });
+
+  const regenPdfMutation = useMutation({
+    mutationFn: async () => {
+      const csrfToken = getCookie("csrftoken");
+      const res = await api.post(
+        `/api/notice-data/registers/${slug}/${recordId}/pdf/`,
+        {},
+        { headers: { "X-CSRFToken": csrfToken || "" } }
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      toast.success("Stored Notice PDF copy updated.");
+      queryClient.invalidateQueries({ queryKey: ["notice-data"] });
+    },
+    onError: () => {
+      toast.error("Failed to regenerate stored PDF copy.");
+    },
+  });
+
+  const handleDownloadPdf = async () => {
+    if (recordId === null) return;
+    try {
+      setDownloadingPdf(true);
+      const hint = data?.serial_number || data?.notice_subject || `notice_${recordId}`;
+      await downloadStoredNoticePdf(slug, recordId, `${String(hint).replace(/\s+/g, "_")}.pdf`);
+    } catch {
+      toast.error("Could not download stored Notice PDF.");
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   return (
     <Drawer
@@ -161,6 +196,66 @@ const RegisterDetailDrawer: React.FC<RegisterDetailDrawerProps> = ({ open, onClo
                 ))}
               </Box>
             )}
+
+            <Box
+              sx={{
+                mb: 2,
+                p: 1.5,
+                borderRadius: 1.5,
+                border: "1px solid #d6e4f5",
+                bgcolor: "#f8fafc",
+                display: "flex",
+                flexDirection: "column",
+                gap: 1,
+              }}
+            >
+              <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                  <FileText size={16} color="#153f74" />
+                  <Typography sx={{ fontSize: "13px", fontWeight: 600, color: "#0f172a" }}>
+                    Digital Notice PDF Copy
+                  </Typography>
+                </Box>
+                <Typography sx={{ fontSize: "11px", color: "#475569" }}>
+                  {data.has_pdf
+                    ? `Stored · v${data.pdf_version || data.source_version}${data.pdf_generated_at ? ` · ${new Date(data.pdf_generated_at).toLocaleDateString()}` : ""}`
+                    : "Will generate on first view"}
+                </Typography>
+              </Box>
+              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+                <Button
+                  size="small"
+                  variant="contained"
+                  startIcon={<FileText size={14} />}
+                  onClick={() => setPdfOpen(true)}
+                  sx={{ textTransform: "none", fontSize: "12px", bgcolor: "#153f74", "&:hover": { bgcolor: "#0f2f57" } }}
+                >
+                  View PDF
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<Download size={14} />}
+                  disabled={downloadingPdf}
+                  onClick={handleDownloadPdf}
+                  sx={{ textTransform: "none", fontSize: "12px", borderColor: "#cbd5e1", color: "#1e293b", bgcolor: "#ffffff" }}
+                >
+                  {downloadingPdf ? "Downloading..." : "Download PDF"}
+                </Button>
+                {canTransition && (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    startIcon={<RefreshCw size={13} />}
+                    disabled={regenPdfMutation.isPending}
+                    onClick={() => regenPdfMutation.mutate()}
+                    sx={{ textTransform: "none", fontSize: "12px", borderColor: "#cbd5e1", color: "#475569", bgcolor: "#ffffff" }}
+                  >
+                    {regenPdfMutation.isPending ? "Updating..." : "Refresh PDF"}
+                  </Button>
+                )}
+              </Box>
+            </Box>
 
             <FieldRow label="Original Notice" value={`#${data.notice} — ${data.notice_subject}`} />
             <FieldRow label="Serial Number" value={data.serial_number} />
@@ -332,6 +427,13 @@ const RegisterDetailDrawer: React.FC<RegisterDetailDrawerProps> = ({ open, onClo
           </>
         )}
       </Box>
+      <NoticePdfViewerDialog
+        open={pdfOpen}
+        onClose={() => setPdfOpen(false)}
+        slug={slug}
+        recordId={recordId}
+        title={data?.serial_number ? `${data.serial_number} — ${data.notice_subject}` : data?.notice_subject}
+      />
     </Drawer>
   );
 };

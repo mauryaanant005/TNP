@@ -680,6 +680,12 @@ def sync_notice_to_register(
             else:
                 record, created_c, updated_c, deact_c = handler(notice, user)
 
+            from placements.notice_pdf import archive_notice_pdf
+            archive_notice_pdf(
+                notice,
+                force=event_type in ("PUBLISHED", "UPDATED_VERSION", "RESTORED", "MANUAL_RESYNC"),
+            )
+
             sync_log = NoticeSyncLog.objects.create(
                 notice=notice,
                 category=category,
@@ -689,7 +695,11 @@ def sync_notice_to_register(
                 records_created=created_c,
                 records_updated=updated_c,
                 records_deactivated=deact_c,
-                details={"register_id": record.id, "notice_status": notice.status},
+                details={
+                    "register_id": record.id,
+                    "notice_status": notice.status,
+                    "pdf_archived": bool(notice.pdf_file),
+                },
                 triggered_by=user or notice.updated_by,
             )
 

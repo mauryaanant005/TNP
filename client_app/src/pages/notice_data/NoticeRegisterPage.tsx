@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Columns3,
   Download,
+  FileText,
   RefreshCw,
   Search,
   X,
@@ -21,6 +22,7 @@ import {
 } from "@mui/material";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
+import NoticePdfViewerDialog, { downloadStoredNoticePdf } from "./NoticePdfViewerDialog";
 import RegisterDetailDrawer from "./RegisterDetailDrawer";
 import {
   DutyChartRecord,
@@ -590,9 +592,81 @@ const NoticeRegisterPage: React.FC<NoticeRegisterPageProps> = ({ slug }) => {
   const [pageSize, setPageSize] = useState(25);
   const [ordering, setOrdering] = useState("-notice_date");
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [pdfPreview, setPdfPreview] = useState<{ id: number; title: string } | null>(null);
   const [colAnchor, setColAnchor] = useState<HTMLButtonElement | null>(null);
   const [visibleCols, setVisibleCols] = useState<Record<string, boolean>>({});
   const [exportingFmt, setExportingFmt] = useState<"xlsx" | "csv" | null>(null);
+
+  const allColumns = useMemo<ColumnDef<Record<string, unknown>>[]>(() => {
+    const pdfColumn: ColumnDef<Record<string, unknown>> = {
+      key: "pdf_copy",
+      label: "Notice PDF",
+      minWidth: 135,
+      render: (raw) => {
+        const id = Number(raw.id);
+        const srNo = String(raw.serial_number || "");
+        const title = String(
+          raw.company_name || raw.program_name || raw.notice_title || raw.title || raw.notice_subject || `Notice #${raw.notice || id}`
+        );
+        const displayTitle = srNo ? `${srNo} — ${title}` : title;
+        return (
+          <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setPdfPreview({ id, title: displayTitle });
+              }}
+              title="View stored Notice PDF copy"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "4px",
+                padding: "3px 8px",
+                borderRadius: "4px",
+                border: "1px solid #153f74",
+                backgroundColor: "#eef4fb",
+                color: "#153f74",
+                fontSize: "11px",
+                fontWeight: 600,
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              <FileText size={12} /> View PDF
+            </button>
+            <button
+              type="button"
+              aria-label="Download stored Notice PDF"
+              title="Download stored Notice PDF copy"
+              onClick={async (e) => {
+                e.stopPropagation();
+                try {
+                  await downloadStoredNoticePdf(slug, id, `${(srNo || title).replace(/\s+/g, "_")}.pdf`);
+                } catch {
+                  toast.error("Failed to download Notice PDF.");
+                }
+              }}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: "4px 6px",
+                borderRadius: "4px",
+                border: "1px solid #cbd5e1",
+                backgroundColor: "#ffffff",
+                color: "#334155",
+                cursor: "pointer",
+              }}
+            >
+              <Download size={12} />
+            </button>
+          </div>
+        );
+      },
+    };
+    return [...config.columns, pdfColumn];
+  }, [config.columns, slug]);
 
   const handleExport = async (fmt: "xlsx" | "csv") => {
     try {
@@ -630,6 +704,7 @@ const NoticeRegisterPage: React.FC<NoticeRegisterPageProps> = ({ slug }) => {
     REGISTER_CONFIGS[slug].columns.forEach((c) => {
       defaults[c.key] = c.defaultVisible !== false;
     });
+    defaults.pdf_copy = true;
     setVisibleCols(defaults);
   }, [slug]);
 
@@ -679,7 +754,7 @@ const NoticeRegisterPage: React.FC<NoticeRegisterPageProps> = ({ slug }) => {
     },
   });
 
-  const activeColumns = config.columns.filter((c) => visibleCols[c.key] !== false);
+  const activeColumns = allColumns.filter((c) => visibleCols[c.key] !== false);
 
   const toggleSort = (sortKey?: string) => {
     if (!sortKey) return;
@@ -1261,7 +1336,7 @@ const NoticeRegisterPage: React.FC<NoticeRegisterPageProps> = ({ slug }) => {
           <span style={{ fontSize: "12px", fontWeight: 600, color: "#0f172a", marginBottom: "6px" }}>
             Visible Columns
           </span>
-          {config.columns.map((col) => (
+          {allColumns.map((col) => (
             <FormControlLabel
               key={col.key}
               control={
@@ -1286,6 +1361,15 @@ const NoticeRegisterPage: React.FC<NoticeRegisterPageProps> = ({ slug }) => {
         onClose={() => setSelectedId(null)}
         slug={slug}
         recordId={selectedId}
+      />
+
+      {/* Stored Notice PDF Preview Modal */}
+      <NoticePdfViewerDialog
+        open={pdfPreview !== null}
+        onClose={() => setPdfPreview(null)}
+        slug={slug}
+        recordId={pdfPreview?.id ?? null}
+        title={pdfPreview?.title}
       />
     </div>
   );
